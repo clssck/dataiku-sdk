@@ -2,15 +2,46 @@
 	"meta": {
 		"title": "DSS 15 REST API coverage matrix",
 		"source": "https://doc.dataiku.com/dss/api/15/rest/",
-		"sourceSnapshot": "official static HTML-to-markdown text, retrieved 2026-09-09",
+		"sourceSnapshot": "official REST reference page fetched 2026-12-11 (HTTP Last-Modified Wed, 30 Sep 2026 15:39:28 GMT); 407 operation entries in 42 sections",
+		"retrievedAt": "2026-12-11",
+		"docLastModified": "Wed, 30 Sep 2026 15:39:28 GMT",
 		"dssMajorVersion": 15,
-		"officialEndpointRows": 372,
-		"sdkSnapshot": "Endpoint rows: src/resources + src/cli working tree 2026-10-03. CLI catalogue totals (cliResources, cliActions, cliApiResourceSubset) = buildCommandRegistry(), kept equal to the registry by tests/api-coverage-matrix.test.ts; the API-facing subset excludes the meta-commands, which drive no REST endpoint. Mappings machine-validated: every nonempty CLI mapping exists in the catalogue and every cited SDK method is a public method on its client resource class (private helpers are cited only via their public callers).",
-		"cliResources": 58,
-		"cliActions": 555,
+		"versionSupport": {
+			"documented": "DSS 15.x REST reference (the page carries no patch version; /dss/api/latest/rest/ serves the same page)",
+			"liveVerifiedTrial": "15.0.1 (live runs against a disposable trial account, 2026-09-14 to 2026-10-12); route deviations below record what the 15.0.1 trial or the official Python client confirmed",
+			"olderLines": "DSS 14 documented /admin/users/actions/external-users and /admin/users/actions/external-groups; the SDK falls back to them on a 404 only"
+		},
+		"officialSections": 42,
+		"officialEndpointRows": 407,
+		"officialDistinctMethodUriPairs": 406,
+		"implementedOfficialRows": 407,
+		"notImplementedOfficialRows": 0,
+		"sources": [
+			{
+				"id": "rest-doc",
+				"url": "https://doc.dataiku.com/dss/api/15/rest/",
+				"use": "operation inventory: method, URI, name, section, doc anchor",
+				"retrievedAt": "2026-12-11"
+			},
+			{
+				"id": "python-client",
+				"url": "https://github.com/dataiku/dataiku-api-client-python (master, dataikuapi/dss/*.py)",
+				"use": "tie-breaker where the page rendering omits path segments or verbs",
+				"retrievedAt": "2026-12-11"
+			},
+			{
+				"id": "source-tree",
+				"url": "src/resources/**, src/client.ts, src/cli/commands/**",
+				"use": "SDK method and CLI action mappings, checked against the working tree",
+				"retrievedAt": "2026-12-11"
+			}
+		],
+		"sdkSnapshot": "Rows: src/resources + src/cli working tree 2026-12-11. verification=\"request-trace\": at least one mapped SDK method was driven against a fake local transport and sent exactly the documented verb and path (or the deviation recorded on the row); verification=\"source-review\": the route was confirmed by reading the resource code because the request needs a valid body, a helper, or an indirection a trace cannot drive. CLI mappings are derived from the handler source (actions that call the mapped SDK method, including pre-check calls) and validated against buildCommandRegistry() by tests/api-coverage-matrix.test.ts.",
+		"cliResources": 63,
+		"cliActions": 591,
 		"cliApiResourceSubset": {
-			"resources": 50,
-			"actions": 547,
+			"resources": 55,
+			"actions": 583,
 			"metaCommands": [
 				"agent",
 				"auth",
@@ -22,11 +53,8 @@
 				"version"
 			]
 		},
-		"implementedOfficialRows": 371,
-		"notImplementedOfficialRows": 1,
-		"countingCaveat": "Rows are documented operation entries (method + documented URI, identity by doc anchor). The 372 official entries resolve to 371 distinct (method, URI) pairs: the official page documents GET /admin/connections/{connectionName} twice (a known doc duplication); both entries are retained. Query variants on one row are not double-counted. Where the SDK reaches the same capability via a different verb/path it is recorded as implemented with a drift note, never counted twice.",
+		"countingCaveat": "Rows are documented operation entries (method + documented URI, identity by doc anchor). The 407 official entries resolve to 406 distinct (method, URI) pairs because the page documents GET /admin/connections/{connectionName} twice; both entries are retained. Query variants on one row are not double-counted. Where the SDK reaches the same capability on a different path, the row is recorded as implemented with a deviation entry, never counted twice.",
 		"parityPolicy": "No coverage percentage is claimed; counts are raw row tallies validated against the programmatic CLI registry (buildCommandRegistry()) at snapshot time.",
-		"officialDistinctMethodUriPairs": 371,
 		"duplicateDocOperations": [
 			{
 				"method": "GET",
@@ -35,7 +63,7 @@
 					"#connections-connection-get",
 					"#connections-connection-get-1"
 				],
-				"explanation": "The official DSS 15 REST page documents this operation twice (the second entry is a doc bug); both documented operation entries are kept because each carries its own doc anchor. 372 documented operations resolve to 371 distinct (method, URI) pairs."
+				"explanation": "The official DSS 15 REST page documents this operation twice (entries \"Get connection\" and \"Test connection\"); both entries are kept because each carries its own doc anchor."
 			}
 		]
 	},
@@ -55,7 +83,8 @@
 				"cli": [
 					"dss project-folder root"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Folders",
@@ -72,7 +101,8 @@
 					"dss project-folder delete",
 					"dss project-folder get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Folders",
@@ -88,7 +118,8 @@
 				"cli": [
 					"dss project-folder settings-get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Folders",
@@ -104,7 +135,8 @@
 				"cli": [
 					"dss project-folder settings-set"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Folders",
@@ -120,7 +152,8 @@
 				"cli": [
 					"dss project-folder move"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Folders",
@@ -136,7 +169,8 @@
 				"cli": [
 					"dss project-folder delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Folders",
@@ -152,7 +186,8 @@
 				"cli": [
 					"dss project-folder create-child"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Folders",
@@ -168,7 +203,8 @@
 				"cli": [
 					"dss project-folder move-project"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Projects": [
@@ -177,7 +213,7 @@
 				"subsection": "Projects",
 				"name": "List projects",
 				"method": "GET",
-				"uri": "/projects/{tags}",
+				"uri": "/projects/{?tags}",
 				"docAnchor": "#projects-projects-get",
 				"status": "implemented",
 				"sdk": [
@@ -186,14 +222,15 @@
 				"cli": [
 					"dss project list"
 				],
-				"note": "Docs publish the list endpoint as GET /projects/{tags} with an optional tags selector; the SDK GETs /projects/ and filters client-side. The same normalized shape also matches GET /projects/{projectKey}/ (project details), so both list and get land on this row."
+				"note": "Docs publish the list endpoint as GET /projects/{tags} with an optional tags selector; the SDK GETs /projects/ and filters client-side. The same normalized shape also matches GET /projects/{projectKey}/ (project details), so both list and get land on this row.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
 				"subsection": "Projects",
 				"name": "Create project",
 				"method": "POST",
-				"uri": "/projects{?projectFolderId}",
+				"uri": "/projects/{?projectFolderId}",
 				"docAnchor": "#projects-projects-post",
 				"status": "implemented",
 				"sdk": [
@@ -202,7 +239,8 @@
 				"cli": [
 					"dss project create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -218,7 +256,8 @@
 				"cli": [
 					"dss project metadata"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -234,7 +273,8 @@
 				"cli": [
 					"dss project metadata-set"
 				],
-				"note": "Already wrapped at snapshot time; the earlier not-implemented mark was stale."
+				"note": "Already wrapped at snapshot time; the earlier not-implemented mark was stale.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -253,7 +293,8 @@
 					"dss app permissions-snapshot",
 					"dss project permissions-get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -270,7 +311,8 @@
 					"dss app permissions-restore",
 					"dss project permissions-set"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -288,7 +330,8 @@
 					"dss variable get",
 					"dss variable set"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -304,12 +347,13 @@
 				"cli": [
 					"dss variable set"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Projects",
 				"subsection": "Project",
-				"name": "Delete project",
+				"name": "Delete  project",
 				"method": "DELETE",
 				"uri": "/projects/{projectKey}{?dropData}",
 				"docAnchor": "#projects-project-delete",
@@ -322,7 +366,8 @@
 					"dss app delete-instance",
 					"dss project delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -338,7 +383,13 @@
 				"cli": [
 					"dss project export"
 				],
-				"note": "Verb drift: official GET /export{?exportUploads}{?exportManaged}{?exportAnalysisModels}{?exportSavedModels}; SDK POSTs /export and streams the archive."
+				"note": "Verb drift: official GET /export{?exportUploads}{?exportManaged}{?exportAnalysisModels}{?exportSavedModels}; SDK POSTs /export and streams the archive.",
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "POST /projects/{projectKey}/export (default); GET /projects/{projectKey}/export{?exportUploads}{?exportManaged}{?exportAnalysisModels}{?exportSavedModels} with { method: \"GET\" }",
+					"reason": "ProjectsResource.exportArchive POSTs the options as a JSON body by default, as the official Python client (DSSProject.get_export_stream) does and as live DSS accepted; the documented GET form is available through the method option (dss project export --method GET).",
+					"evidence": "dataikuapi/dss/project.py"
+				}
 			},
 			{
 				"section": "Projects",
@@ -354,7 +405,8 @@
 				"cli": [
 					"dss project duplicate"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -370,7 +422,8 @@
 				"cli": [
 					"dss project push-to-git-remote"
 				],
-				"note": "One-shot push of the public API; the project-git resource covers the per-project Git family (branches, commits, pull, remotes)."
+				"note": "One-shot push of the public API; the project-git resource covers the per-project Git family (branches, commits, pull, remotes).",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -386,7 +439,8 @@
 				"cli": [
 					"dss project tags-get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Projects",
@@ -402,7 +456,8 @@
 				"cli": [
 					"dss project tags-set"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Workspaces": [
@@ -411,7 +466,7 @@
 				"subsection": "Workspaces",
 				"name": "List workspaces",
 				"method": "GET",
-				"uri": "/workspaces",
+				"uri": "/workspaces/",
 				"docAnchor": "#workspaces-workspaces-get",
 				"status": "implemented",
 				"sdk": [
@@ -420,14 +475,15 @@
 				"cli": [
 					"dss workspace list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Workspaces",
 				"subsection": "Workspaces",
 				"name": "Create workspace",
 				"method": "POST",
-				"uri": "/workspaces",
+				"uri": "/workspaces/",
 				"docAnchor": "#workspaces-workspaces-post",
 				"status": "implemented",
 				"sdk": [
@@ -436,7 +492,8 @@
 				"cli": [
 					"dss workspace create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Workspaces",
@@ -452,7 +509,8 @@
 				"cli": [
 					"dss workspace get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Workspaces",
@@ -468,7 +526,8 @@
 				"cli": [
 					"dss workspace update-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Workspaces",
@@ -484,7 +543,8 @@
 				"cli": [
 					"dss workspace delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Workspaces",
@@ -500,7 +560,8 @@
 				"cli": [
 					"dss workspace list-objects"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Workspaces",
@@ -516,7 +577,8 @@
 				"cli": [
 					"dss workspace add-object"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Workspaces",
@@ -532,7 +594,8 @@
 				"cli": [
 					"dss workspace remove-object"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Collections": [
@@ -550,7 +613,8 @@
 				"cli": [
 					"dss data-collection list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Collections",
@@ -566,7 +630,8 @@
 				"cli": [
 					"dss data-collection create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Collections",
@@ -582,7 +647,8 @@
 				"cli": [
 					"dss data-collection get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Collections",
@@ -598,7 +664,8 @@
 				"cli": [
 					"dss data-collection settings-set"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Collections",
@@ -614,7 +681,8 @@
 				"cli": [
 					"dss data-collection delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Collections",
@@ -630,7 +698,8 @@
 				"cli": [
 					"dss data-collection list-objects"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Collections",
@@ -646,7 +715,8 @@
 				"cli": [
 					"dss data-collection add-object"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Collections",
@@ -662,7 +732,8 @@
 				"cli": [
 					"dss data-collection remove-dataset"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Data Quality": [
@@ -680,7 +751,8 @@
 				"cli": [
 					"dss data-quality instance-status"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -696,7 +768,8 @@
 				"cli": [
 					"dss data-quality project-status"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -712,7 +785,8 @@
 				"cli": [
 					"dss data-quality project-timeline"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -735,7 +809,8 @@
 					"dss data-quality rules",
 					"dss data-quality update-rule"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -751,7 +826,8 @@
 				"cli": [
 					"dss data-quality create-rule"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -767,7 +843,8 @@
 				"cli": [
 					"dss data-quality partitions-status"
 				],
-				"note": "`partitions` is a repeated query parameter (dataikuapi). DSS 15 throws a NullPointerException without it, so the SDK sends `NP` when no partition is given."
+				"note": "`partitions` is a repeated query parameter (dataikuapi). DSS 15 throws a NullPointerException without it, so the SDK sends `NP` when no partition is given.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -784,7 +861,8 @@
 				"cli": [
 					"dss data-quality compute"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -795,12 +873,13 @@
 				"docAnchor": "#data-quality-dataset-get-1",
 				"status": "implemented",
 				"sdk": [
-					"DataQualityResource.status"
+					"DataQualityResource.currentStatus"
 				],
 				"cli": [
-					"dss data-quality status"
+					"dss data-quality current-status"
 				],
-				"note": null
+				"note": "DataQualityResource.currentStatus reads this route; `DataQualityResource.status` reads /status-by-partition (previously mis-mapped to this row).",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -818,7 +897,8 @@
 					"dss data-quality status",
 					"dss data-quality status-by-partition"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -835,7 +915,8 @@
 					"dss data-quality assert-results",
 					"dss data-quality last-results"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -851,7 +932,8 @@
 				"cli": [
 					"dss data-quality history"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -867,7 +949,8 @@
 				"cli": [
 					"dss data-quality update-rule"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Data Quality",
@@ -883,7 +966,8 @@
 				"cli": [
 					"dss data-quality delete-rule"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Data Quality",
@@ -899,7 +983,8 @@
 				"cli": [
 					"dss data-quality delete-history"
 				],
-				"note": "URI corrected from the earlier `/{partition}/rules-history` transcription to the documented `/history/{partition}` (dataikuapi `clear_rules_history` uses the same path)."
+				"note": "URI corrected from the earlier `/{partition}/rules-history` transcription to the documented `/history/{partition}` (dataikuapi `clear_rules_history` uses the same path).",
+				"verification": "request-trace"
 			}
 		],
 		"Flow": [
@@ -917,7 +1002,8 @@
 				"cli": [
 					"dss flow generate-documentation"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Flow",
@@ -933,7 +1019,8 @@
 				"cli": [
 					"dss flow generate-documentation"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Flow",
@@ -949,7 +1036,8 @@
 				"cli": [
 					"dss flow generate-documentation"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Flow",
@@ -966,7 +1054,8 @@
 					"dss flow download-documentation",
 					"dss flow generate-documentation"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Datasets": [
@@ -984,28 +1073,31 @@
 				],
 				"cli": [
 					"dss dataset create",
+					"dss dataset import-file",
 					"dss dataset list",
 					"dss project map"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
 				"subsection": "Datasets",
 				"name": "Create dataset",
 				"method": "POST",
-				"uri": "/projects/{projectKey}/datasets",
+				"uri": "/projects/{projectKey}/datasets/",
 				"docAnchor": "#datasets-datasets-post",
 				"status": "implemented",
 				"sdk": [
 					"DatasetsResource.create",
-					"RecipesResource.create"
+					"DatasetsResource.clone"
 				],
 				"cli": [
-					"dss dataset create",
-					"dss recipe create"
+					"dss dataset clone",
+					"dss dataset create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1021,7 +1113,8 @@
 				"cli": [
 					"dss dataset create-managed"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Datasets",
@@ -1041,7 +1134,8 @@
 					"dss dataset source",
 					"dss dataset update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1057,7 +1151,8 @@
 				"cli": [
 					"dss dataset update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1075,7 +1170,8 @@
 					"dss dataset delete",
 					"dss recipe create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1091,7 +1187,8 @@
 				"cli": [
 					"dss dataset metadata"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1107,7 +1204,8 @@
 				"cli": [
 					"dss dataset metadata-set"
 				],
-				"note": "Already wrapped at snapshot time; the earlier not-implemented mark was stale."
+				"note": "Already wrapped at snapshot time; the earlier not-implemented mark was stale.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1123,7 +1221,8 @@
 				"cli": [
 					"dss dataset info"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1142,7 +1241,8 @@
 					"dss dataset refresh-schema",
 					"dss dataset schema"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1158,7 +1258,8 @@
 				"cli": [
 					"dss dataset refresh-schema"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1174,7 +1275,13 @@
 				"cli": [
 					"dss dataset column-lineage"
 				],
-				"note": "Path drift: docs render a merged project-scoped route GET /projects/{pk}/datasets/column-lineage{?columnName}{?maxDatasetCount}; the SDK (matching the official Python client) calls dataset-scoped GET /projects/{pk}/datasets/{datasetName}/column-lineage?columnName=...&maxDatasetCount=..."
+				"note": "Path drift: docs render a merged project-scoped route GET /projects/{pk}/datasets/column-lineage{?columnName}{?maxDatasetCount}; the SDK (matching the official Python client) calls dataset-scoped GET /projects/{pk}/datasets/{datasetName}/column-lineage?columnName=...&maxDatasetCount=...",
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "GET /projects/{projectKey}/datasets/{datasetName}/column-lineage{?columnName}{?maxDatasetCount}",
+					"reason": "The REST page renders a route without the project and dataset segments; the SDK calls the dataset-scoped route used by the official Python client (DSSDataset.get_column_lineage).",
+					"evidence": "dataikuapi/dss/dataset.py"
+				}
 			},
 			{
 				"section": "Datasets",
@@ -1185,12 +1292,17 @@
 				"docAnchor": "#datasets-dataset-data-get",
 				"status": "implemented",
 				"sdk": [
-					"DatasetsResource.assertRowCount"
+					"DatasetsResource.assertRowCount",
+					"DatasetsResource.download",
+					"DatasetsResource.preview"
 				],
 				"cli": [
-					"dss dataset assert-count"
+					"dss dataset assert-count",
+					"dss dataset download",
+					"dss dataset preview"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1205,10 +1317,11 @@
 					"DatasetsResource.download"
 				],
 				"cli": [
-					"dss dataset preview",
-					"dss dataset download"
+					"dss dataset download",
+					"dss dataset preview"
 				],
-				"note": "A read, not a write: the POST variant of Get data. Used when --columns/--partitions select data; DSS 15 also needs `format` in the body and honors `sampling` (HEAD_SEQUENTIAL maxRecords) for the row cap. There is still no public endpoint that writes dataset rows."
+				"note": "A read, not a write: the POST variant of Get data. Used when --columns/--partitions select data; DSS 15 also needs `format` in the body and honors `sampling` (HEAD_SEQUENTIAL maxRecords) for the row cap. There is still no public endpoint that writes dataset rows.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Datasets",
@@ -1224,7 +1337,8 @@
 				"cli": [
 					"dss dataset clear"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1240,14 +1354,15 @@
 				"cli": [
 					"dss dataset list-partitions"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
 				"subsection": "Dataset status",
 				"name": "Get last metric values",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/datasets/{datasetName}/metrics/last/{?partition}",
+				"uri": "/projects/{projectKey}/datasets/{datasetName}/metrics/last/{partition}",
 				"docAnchor": "#datasets-dataset-status-get-1",
 				"status": "implemented",
 				"sdk": [
@@ -1256,14 +1371,15 @@
 				"cli": [
 					"dss metrics dataset-get"
 				],
-				"note": "SDK appends literal NP (no-partition) segment; official uses optional {?partition} query."
+				"note": "The partition path segment is sent (percent-encoded); omitted or empty means the non-partitioned `NP` values.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
 				"subsection": "Dataset status",
 				"name": "Get single metric history",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/datasets/{datasetName}/metrics/history/{?partition}{?metricLookup}",
+				"uri": "/projects/{projectKey}/datasets/{datasetName}/metrics/history/{partition}{?metricLookup}",
 				"docAnchor": "#datasets-dataset-status-get-2",
 				"status": "implemented",
 				"sdk": [
@@ -1272,7 +1388,8 @@
 				"cli": [
 					"dss metrics dataset-history"
 				],
-				"note": null
+				"note": "The partition path segment is sent (percent-encoded); omitted or empty means `NP`.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1288,7 +1405,8 @@
 				"cli": [
 					"dss dataset sync-hive-metastore"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1304,7 +1422,8 @@
 				"cli": [
 					"dss dataset update-from-hive"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1320,7 +1439,8 @@
 				"cli": [
 					"dss metrics dataset-compute"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1336,7 +1456,8 @@
 				"cli": [
 					"dss metrics dataset-run-checks"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1352,7 +1473,8 @@
 				"cli": [
 					"dss connection schemas"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1368,7 +1490,8 @@
 				"cli": [
 					"dss connection tables"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Datasets",
@@ -1384,7 +1507,8 @@
 				"cli": [
 					"dss connection prepare-import"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Datasets",
@@ -1400,7 +1524,8 @@
 				"cli": [
 					"dss connection execute-import"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			}
 		],
 		"LLM Mesh": [
@@ -1418,7 +1543,8 @@
 				"cli": [
 					"dss llm list"
 				],
-				"note": "Optional ?purpose query forwarded; SDK path keeps the trailing slash (/llms/)."
+				"note": "Optional ?purpose query forwarded; SDK path keeps the trailing slash (/llms/).",
+				"verification": "request-trace"
 			},
 			{
 				"section": "LLM Mesh",
@@ -1434,7 +1560,8 @@
 				"cli": [
 					"dss llm completions"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "LLM Mesh",
@@ -1450,7 +1577,8 @@
 				"cli": [
 					"dss llm embeddings"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			}
 		],
 		"Knowledge Banks": [
@@ -1468,7 +1596,8 @@
 				"cli": [
 					"dss knowledge-bank search"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Knowledge Banks",
@@ -1484,7 +1613,8 @@
 				"cli": [
 					"dss knowledge-bank clear"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Dataset Statistics": [
@@ -1502,14 +1632,15 @@
 				"cli": [
 					"dss statistics list-worksheets"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Dataset Statistics",
 				"subsection": "Worksheets",
 				"name": "Create worksheet",
 				"method": "POST",
-				"uri": "/projects/{projectKey}/datasets/{datasetName}/statistics/worksheets",
+				"uri": "/projects/{projectKey}/datasets/{datasetName}/statistics/worksheets/",
 				"docAnchor": "#dataset-statistics-worksheets-post",
 				"status": "implemented",
 				"sdk": [
@@ -1518,7 +1649,8 @@
 				"cli": [
 					"dss statistics create-worksheet"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Dataset Statistics",
@@ -1536,7 +1668,8 @@
 					"dss statistics get-worksheet",
 					"dss statistics run-worksheet"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Dataset Statistics",
@@ -1552,7 +1685,8 @@
 				"cli": [
 					"dss statistics update-worksheet"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Dataset Statistics",
@@ -1568,7 +1702,13 @@
 				"cli": [
 					"dss statistics delete-worksheet"
 				],
-				"note": "Docs quirk: official DELETE URI omits {datasetName}; SDK scopes worksheets under the dataset path."
+				"note": "Docs quirk: official DELETE URI omits {datasetName}; SDK scopes worksheets under the dataset path.",
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "DELETE /projects/{projectKey}/datasets/{datasetName}/statistics/worksheets/{worksheetId}",
+					"reason": "The REST page omits the dataset segment from this URI; the official Python client (DSSStatisticsWorksheet.delete) sends it.",
+					"evidence": "dataikuapi/dss/statistics.py"
+				}
 			},
 			{
 				"section": "Dataset Statistics",
@@ -1584,7 +1724,8 @@
 				"cli": [
 					"dss statistics run-card"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Dataset Statistics",
@@ -1600,7 +1741,8 @@
 				"cli": [
 					"dss statistics run-computation"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Jobs": [
@@ -1618,7 +1760,8 @@
 				"cli": [
 					"dss job list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Jobs",
@@ -1637,7 +1780,8 @@
 					"dss job build",
 					"dss job build-and-wait"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Jobs",
@@ -1657,7 +1801,8 @@
 					"dss job wait",
 					"dss job watch"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Jobs",
@@ -1673,7 +1818,8 @@
 				"cli": [
 					"dss job abort"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Jobs",
@@ -1689,7 +1835,8 @@
 				"cli": [
 					"dss job log"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Scenarios": [
@@ -1698,7 +1845,7 @@
 				"subsection": "Scenarios",
 				"name": "List scenarios of a project",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/scenarios",
+				"uri": "/projects/{projectKey}/scenarios/",
 				"docAnchor": "#scenarios-scenarios-get",
 				"status": "implemented",
 				"sdk": [
@@ -1708,14 +1855,15 @@
 					"dss scenario create",
 					"dss scenario list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
 				"subsection": "Scenarios",
 				"name": "Create scenario",
 				"method": "POST",
-				"uri": "/projects/{projectKey}/scenarios",
+				"uri": "/projects/{projectKey}/scenarios/",
 				"docAnchor": "#scenarios-scenarios-post",
 				"status": "implemented",
 				"sdk": [
@@ -1726,7 +1874,8 @@
 					"dss code run",
 					"dss scenario create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1743,9 +1892,11 @@
 				"cli": [
 					"dss scenario delete",
 					"dss scenario get",
+					"dss scenario run-as-set",
 					"dss scenario update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1760,10 +1911,11 @@
 					"ScenariosResource.setActive"
 				],
 				"cli": [
-					"dss scenario status",
-					"dss scenario active-set"
+					"dss scenario active-set",
+					"dss scenario status"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1779,7 +1931,8 @@
 				"cli": [
 					"dss scenario payload-get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1795,7 +1948,8 @@
 				"cli": [
 					"dss scenario delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1813,7 +1967,8 @@
 					"dss scenario run",
 					"dss scenario run-and-wait"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1829,7 +1984,8 @@
 				"cli": [
 					"dss scenario abort"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1846,7 +2002,8 @@
 					"dss scenario get-run",
 					"dss scenario last-runs"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1867,7 +2024,8 @@
 					"dss scenario run",
 					"dss scenario run-and-wait"
 				],
-				"note": "`scenario get-run-for-trigger` resolves a trigger run id to its scenario run (PENDING/RUNNING/FINISHED/CANCELLED). Run tracking also reads GET /scenarios/trigger/{scenarioId}/{triggerId} through a private helper to detect a cancelled fire; public entry points are runAndWait/runScript."
+				"note": "`scenario get-run-for-trigger` resolves a trigger run id to its scenario run (PENDING/RUNNING/FINISHED/CANCELLED). Run tracking also reads GET /scenarios/trigger/{scenarioId}/{triggerId} through a private helper to detect a cancelled fire; public entry points are runAndWait/runScript.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1883,7 +2041,8 @@
 				"cli": [
 					"dss scenario get-run"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1899,7 +2058,8 @@
 				"cli": [
 					"dss scenario log"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1918,7 +2078,8 @@
 					"dss scenario run",
 					"dss scenario run-and-wait"
 				],
-				"note": "Same private tracking helper as get-run-for-trigger; public entry points are runAndWait/runScript."
+				"note": "Same private tracking helper as get-run-for-trigger; public entry points are runAndWait/runScript.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Scenarios",
@@ -1934,7 +2095,8 @@
 				"cli": [
 					"dss scenario update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1950,7 +2112,8 @@
 				"cli": [
 					"dss scenario active-set"
 				],
-				"note": "SDK setActive verifies via GET before/after PUT of the light form."
+				"note": "SDK setActive verifies via GET before/after PUT of the light form.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Scenarios",
@@ -1966,7 +2129,8 @@
 				"cli": [
 					"dss scenario payload-set"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Machine Learning - Lab": [
@@ -1984,7 +2148,8 @@
 				"cli": [
 					"dss analysis list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2000,14 +2165,15 @@
 				"cli": [
 					"dss analysis create"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
 				"subsection": "Machine Learning Lab - Analysis",
 				"name": "Get details about analysis",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/lab/{analysisId}",
+				"uri": "/projects/{projectKey}/lab/{analysisId}/",
 				"docAnchor": "#machine-learning-lab-machine-learning-lab-analysis-get-1",
 				"status": "implemented",
 				"sdk": [
@@ -2017,14 +2183,15 @@
 					"dss analysis delete",
 					"dss analysis get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
 				"subsection": "Machine Learning Lab - Analysis",
 				"name": "Update a visual analysis",
 				"method": "PUT",
-				"uri": "/projects/{projectKey}/lab/{analysisId}",
+				"uri": "/projects/{projectKey}/lab/{analysisId}/",
 				"docAnchor": "#machine-learning-lab-machine-learning-lab-analysis-put",
 				"status": "implemented",
 				"sdk": [
@@ -2033,14 +2200,15 @@
 				"cli": [
 					"dss analysis update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
 				"subsection": "Machine Learning Lab - Analysis",
 				"name": "Delete a visual analyis",
 				"method": "DELETE",
-				"uri": "/projects/{projectKey}/lab/{analysisId}",
+				"uri": "/projects/{projectKey}/lab/{analysisId}/",
 				"docAnchor": "#machine-learning-lab-machine-learning-lab-analysis-delete",
 				"status": "implemented",
 				"sdk": [
@@ -2049,14 +2217,15 @@
 				"cli": [
 					"dss analysis delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
 				"subsection": "Machine Learning Lab - Analysis",
 				"name": "List ML tasks",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/lab/{analysisId}/models",
+				"uri": "/projects/{projectKey}/lab/{analysisId}/models/",
 				"docAnchor": "#machine-learning-lab-machine-learning-lab-analysis-get-2",
 				"status": "implemented",
 				"sdk": [
@@ -2065,14 +2234,15 @@
 				"cli": [
 					"dss analysis list-ml-tasks"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
 				"subsection": "Machine Learning Lab - Analysis",
 				"name": "Create a new ML task",
 				"method": "POST",
-				"uri": "/projects/{projectKey}/lab/{analysisId}/models",
+				"uri": "/projects/{projectKey}/lab/{analysisId}/models/",
 				"docAnchor": "#machine-learning-lab-machine-learning-lab-analysis-post-1",
 				"status": "implemented",
 				"sdk": [
@@ -2081,7 +2251,8 @@
 				"cli": [
 					"dss ml-task create"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2097,7 +2268,8 @@
 				"cli": [
 					"dss ml-task list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2113,7 +2285,8 @@
 				"cli": [
 					"dss ml-task create-for-dataset"
 				],
-				"note": "Creates the visual analysis and the task; supports time series forecasting (timeVariable, timeseriesIdentifiers)."
+				"note": "Creates the visual analysis and the task; supports time series forecasting (timeVariable, timeseriesIdentifiers).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2129,7 +2302,8 @@
 				"cli": [
 					"dss ml-task get-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2147,7 +2321,8 @@
 					"dss ml-task list-models",
 					"dss ml-task status"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2163,7 +2338,8 @@
 				"cli": [
 					"dss ml-task reguess"
 				],
-				"note": "Documented POST (dataikuapi sends PUT; DSS 15 accepts both)."
+				"note": "Documented POST (dataikuapi sends PUT; DSS 15 accepts both).",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2179,7 +2355,8 @@
 				"cli": [
 					"dss ml-task reguess-forecasting"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2195,7 +2372,8 @@
 				"cli": [
 					"dss ml-task train"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2204,10 +2382,15 @@
 				"method": "GET",
 				"uri": "/projects/{projectKey}/models/lab/{analysisId}/{mlTaskId}/models-snippets",
 				"docAnchor": "#machine-learning-lab-machine-learning-lab-mltask-get-2",
-				"status": "not-implemented",
-				"sdk": [],
-				"cli": [],
-				"note": "Not wrappable over fetch: DSS 15 requires a JSON body ({modelsIds}) on this GET and rejects the call without one or as POST/PUT, while fetch (Bun and Node) refuses GET bodies. `dss ml-task model-details` returns the full details of each model."
+				"status": "implemented",
+				"sdk": [
+					"MlTasksResource.modelsSnippets"
+				],
+				"cli": [
+					"dss ml-task models-snippets"
+				],
+				"note": "DSS 15 reads the optional `{modelsIds}` filter from a JSON body on this GET, which `fetch` cannot send; MlTasksResource.modelsSnippets goes through DataikuClient.getWithBody (node:http, one attempt, no redirect following).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2223,7 +2406,8 @@
 				"cli": [
 					"dss ml-task model-details"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2240,7 +2424,8 @@
 				"cli": [
 					"dss ml-task set-user-meta"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2256,7 +2441,8 @@
 				"cli": [
 					"dss ml-task deploy"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2273,7 +2459,8 @@
 				"cli": [
 					"dss ml-task download-scoring-jar"
 				],
-				"note": "License-gated: DSS answers 403 \"Model export is not licensed\" without the export license."
+				"note": "License-gated: DSS answers 403 \"Model export is not licensed\" without the export license.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2290,7 +2477,8 @@
 				"cli": [
 					"dss ml-task download-scoring-pmml"
 				],
-				"note": "License-gated: DSS answers 403 \"Model export is not licensed\" without the export license."
+				"note": "License-gated: DSS answers 403 \"Model export is not licensed\" without the export license.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2307,7 +2495,8 @@
 				"cli": [
 					"dss ml-task compute-diagnostics"
 				],
-				"note": "`--kind subpopulation-analyses`; DSS rejects multiclass models."
+				"note": "`--kind subpopulation-analyses`; DSS rejects multiclass models.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2324,7 +2513,8 @@
 				"cli": [
 					"dss ml-task diagnostics"
 				],
-				"note": "`--kind subpopulation-analyses`."
+				"note": "`--kind subpopulation-analyses`.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2341,7 +2531,8 @@
 				"cli": [
 					"dss ml-task compute-diagnostics"
 				],
-				"note": "`--kind partial-dependencies`."
+				"note": "`--kind partial-dependencies`.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2358,7 +2549,8 @@
 				"cli": [
 					"dss ml-task diagnostics"
 				],
-				"note": "`--kind partial-dependencies`."
+				"note": "`--kind partial-dependencies`.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2375,7 +2567,8 @@
 				"cli": [
 					"dss ml-task compute-diagnostics"
 				],
-				"note": "`--kind timeseries-residuals` (forecasting models)."
+				"note": "`--kind timeseries-residuals` (forecasting models).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2392,7 +2585,8 @@
 				"cli": [
 					"dss ml-task diagnostics"
 				],
-				"note": "`--kind timeseries-residuals` (forecasting models)."
+				"note": "`--kind timeseries-residuals` (forecasting models).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2409,7 +2603,8 @@
 				"cli": [
 					"dss ml-task diagnostics"
 				],
-				"note": "`--kind per-timeseries-metrics` (forecasting models)."
+				"note": "`--kind per-timeseries-metrics` (forecasting models).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2426,7 +2621,8 @@
 				"cli": [
 					"dss ml-task diagnostics"
 				],
-				"note": "`--kind per-timeseries-evaluation-forecasts` (forecasting models)."
+				"note": "`--kind per-timeseries-evaluation-forecasts` (forecasting models).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2443,7 +2639,8 @@
 				"cli": [
 					"dss ml-task generate-documentation"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2460,7 +2657,8 @@
 				"cli": [
 					"dss ml-task generate-documentation"
 				],
-				"note": "`--template-file PATH` (multipart `file`)."
+				"note": "`--template-file PATH` (multipart `file`).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2477,7 +2675,8 @@
 				"cli": [
 					"dss ml-task generate-documentation"
 				],
-				"note": "`--folder FOLDER_ID --path PATH`."
+				"note": "`--folder FOLDER_ID --path PATH`.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Lab",
@@ -2491,9 +2690,11 @@
 					"MlTasksResource.downloadModelDocumentation"
 				],
 				"cli": [
-					"dss ml-task download-documentation"
+					"dss ml-task download-documentation",
+					"dss ml-task reguess-forecasting"
 				],
-				"note": "`generate-documentation --output PATH` waits and downloads in one call."
+				"note": "`generate-documentation --output PATH` waits and downloads in one call.",
+				"verification": "request-trace"
 			}
 		],
 		"Machine Learning - Saved models": [
@@ -2502,7 +2703,7 @@
 				"subsection": "Saved models",
 				"name": "List saved models",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/savedmodels",
+				"uri": "/projects/{projectKey}/savedmodels/",
 				"docAnchor": "#machine-learning-saved-models-saved-models-get",
 				"status": "implemented",
 				"sdk": [
@@ -2511,14 +2712,15 @@
 				"cli": [
 					"dss saved-model list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
 				"subsection": "Saved models",
 				"name": "Create saved model",
 				"method": "POST",
-				"uri": "/projects/{projectKey}/savedmodels/create-external",
+				"uri": "/projects/{projectKey}/savedmodels/",
 				"docAnchor": "#machine-learning-saved-models-saved-models-post",
 				"status": "implemented",
 				"sdk": [
@@ -2527,7 +2729,8 @@
 				"cli": [
 					"dss saved-model create-external"
 				],
-				"note": null
+				"note": "The SDK POSTs the collection root; the former `/savedmodels/create-external` path answers 405 on DSS 15.0.1.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2544,7 +2747,8 @@
 					"dss saved-model delete",
 					"dss saved-model get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2560,7 +2764,8 @@
 				"cli": [
 					"dss saved-model update-settings"
 				],
-				"note": "Already implemented; the row was stale."
+				"note": "Already implemented; the row was stale.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2576,7 +2781,8 @@
 				"cli": [
 					"dss saved-model list-versions"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2594,7 +2800,8 @@
 					"dss saved-model import-mlflow-version",
 					"dss saved-model import-mlflow-version-from-folder"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2610,7 +2817,8 @@
 				"cli": [
 					"dss saved-model version-snippet"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2626,7 +2834,8 @@
 				"cli": [
 					"dss saved-model version-details"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2642,7 +2851,8 @@
 				"cli": [
 					"dss saved-model set-active"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2658,23 +2868,25 @@
 				"cli": [
 					"dss saved-model set-user-meta"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
 				"subsection": "Saved model versions",
 				"name": "Delete versions",
-				"method": "GET",
-				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/delete-versions{?versions}{?removeIntermediate}",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-3",
+				"method": "POST",
+				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/actions/delete-versions",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-2",
 				"status": "implemented",
 				"sdk": [
-					"SavedModelsResource.delete"
+					"SavedModelsResource.deleteVersions"
 				],
 				"cli": [
-					"dss saved-model delete"
+					"dss saved-model delete-versions"
 				],
-				"note": "DRIFT (documented): official REST page shows mutating GET /projects/{projectKey}/savedmodels/{savedModelId}/delete-versions{?versions}{?removeIntermediate}; the official Python client and this SDK instead POST /projects/{projectKey}/savedmodels/{savedModelId}/actions/delete-versions with JSON body {versions, removeIntermediate}. Python-verified against dataiku-api-client-python master on 2026-09-09."
+				"note": "Destructive; sent exactly once (retryMaxAttempts 1) with JSON body {versions, removeIntermediate}, as the official Python client (DSSSavedModel.delete_versions) does. Earlier matrix text that described a mutating GET /delete-versions came from a stale page render.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2682,7 +2894,7 @@
 				"name": "Get MLflow model version metadata",
 				"method": "GET",
 				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/external-ml/metadata",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-4",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-3",
 				"status": "implemented",
 				"sdk": [
 					"SavedModelsResource.externalMetadataGet"
@@ -2690,7 +2902,8 @@
 				"cli": [
 					"dss saved-model external-metadata-get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2706,7 +2919,8 @@
 				"cli": [
 					"dss saved-model external-metadata-put"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2714,7 +2928,7 @@
 				"name": "Evaluate MLflow model version",
 				"method": "POST",
 				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/external-ml/actions/evaluate",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-2",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-3",
 				"status": "implemented",
 				"sdk": [
 					"SavedModelsResource.evaluateVersion"
@@ -2722,7 +2936,8 @@
 				"cli": [
 					"dss saved-model evaluate-version"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2730,7 +2945,7 @@
 				"name": "Get scoring jar of a version",
 				"method": "GET",
 				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/scoring-jar{?fullClassName}{?includeLibs}",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-5",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-4",
 				"status": "implemented",
 				"sdk": [
 					"SavedModelsResource.downloadScoringJar"
@@ -2738,7 +2953,8 @@
 				"cli": [
 					"dss saved-model download-scoring-jar"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2746,7 +2962,7 @@
 				"name": "Get scoring PMML of a version",
 				"method": "GET",
 				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/scoring-pmml",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-6",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-5",
 				"status": "implemented",
 				"sdk": [
 					"SavedModelsResource.downloadScoringPmml"
@@ -2754,7 +2970,8 @@
 				"cli": [
 					"dss saved-model download-scoring-pmml"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2762,40 +2979,6 @@
 				"name": "Compute subpopulation analyses of a version",
 				"method": "POST",
 				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/subpopulation-analyses",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-3",
-				"status": "implemented",
-				"sdk": [
-					"SavedModelsResource.version",
-					"TrainedModel.compute"
-				],
-				"cli": [
-					"dss saved-model compute-diagnostics"
-				],
-				"note": "`--kind subpopulation-analyses`; DSS rejects multiclass models."
-			},
-			{
-				"section": "Machine Learning - Saved models",
-				"subsection": "Saved model versions",
-				"name": "Get subpopulation analyses of a version",
-				"method": "GET",
-				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/subpopulation-analyses",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-7",
-				"status": "implemented",
-				"sdk": [
-					"SavedModelsResource.version",
-					"TrainedModel.get"
-				],
-				"cli": [
-					"dss saved-model diagnostics"
-				],
-				"note": "`--kind subpopulation-analyses`."
-			},
-			{
-				"section": "Machine Learning - Saved models",
-				"subsection": "Saved model versions",
-				"name": "Compute partial dependencies of a version",
-				"method": "POST",
-				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/partial-dependencies",
 				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-4",
 				"status": "implemented",
 				"sdk": [
@@ -2805,15 +2988,16 @@
 				"cli": [
 					"dss saved-model compute-diagnostics"
 				],
-				"note": "`--kind partial-dependencies`."
+				"note": "`--kind subpopulation-analyses`; DSS rejects multiclass models.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
 				"subsection": "Saved model versions",
-				"name": "Get partial dependencies of a version",
+				"name": "Get subpopulation analyses of a version",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/partial-dependencies",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-8",
+				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/subpopulation-analyses",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-6",
 				"status": "implemented",
 				"sdk": [
 					"SavedModelsResource.version",
@@ -2822,14 +3006,15 @@
 				"cli": [
 					"dss saved-model diagnostics"
 				],
-				"note": "`--kind partial-dependencies`."
+				"note": "`--kind subpopulation-analyses`.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
 				"subsection": "Saved model versions",
-				"name": "Compute residuals of a timeseries saved model version",
+				"name": "Compute partial dependencies of a version",
 				"method": "POST",
-				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/timeseries-residuals",
+				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/partial-dependencies",
 				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-5",
 				"status": "implemented",
 				"sdk": [
@@ -2839,7 +3024,44 @@
 				"cli": [
 					"dss saved-model compute-diagnostics"
 				],
-				"note": "`--kind timeseries-residuals` (forecasting models)."
+				"note": "`--kind partial-dependencies`.",
+				"verification": "source-review"
+			},
+			{
+				"section": "Machine Learning - Saved models",
+				"subsection": "Saved model versions",
+				"name": "Get partial dependencies of a version",
+				"method": "GET",
+				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/partial-dependencies",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-7",
+				"status": "implemented",
+				"sdk": [
+					"SavedModelsResource.version",
+					"TrainedModel.get"
+				],
+				"cli": [
+					"dss saved-model diagnostics"
+				],
+				"note": "`--kind partial-dependencies`.",
+				"verification": "source-review"
+			},
+			{
+				"section": "Machine Learning - Saved models",
+				"subsection": "Saved model versions",
+				"name": "Compute residuals of a timeseries saved model version",
+				"method": "POST",
+				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/timeseries-residuals",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-6",
+				"status": "implemented",
+				"sdk": [
+					"SavedModelsResource.version",
+					"TrainedModel.compute"
+				],
+				"cli": [
+					"dss saved-model compute-diagnostics"
+				],
+				"note": "`--kind timeseries-residuals` (forecasting models).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2847,6 +3069,24 @@
 				"name": "Get residuals of a timeseries saved model version",
 				"method": "GET",
 				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/timeseries-residuals",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-8",
+				"status": "implemented",
+				"sdk": [
+					"SavedModelsResource.version",
+					"TrainedModel.get"
+				],
+				"cli": [
+					"dss saved-model diagnostics"
+				],
+				"note": "`--kind timeseries-residuals` (forecasting models).",
+				"verification": "source-review"
+			},
+			{
+				"section": "Machine Learning - Saved models",
+				"subsection": "Saved model versions",
+				"name": "Get per timeseries metrics of a timeseries trained model",
+				"method": "GET",
+				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/per-timeseries-metrics",
 				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-9",
 				"status": "implemented",
 				"sdk": [
@@ -2856,14 +3096,15 @@
 				"cli": [
 					"dss saved-model diagnostics"
 				],
-				"note": "`--kind timeseries-residuals` (forecasting models)."
+				"note": "`--kind per-timeseries-metrics` (forecasting models).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
 				"subsection": "Saved model versions",
-				"name": "Get per timeseries metrics of a timeseries trained model",
+				"name": "Get per timeseries evaluation forecasts of a timeseries trained model",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/per-timeseries-metrics",
+				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/per-timeseries-evaluation-forecasts",
 				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-10",
 				"status": "implemented",
 				"sdk": [
@@ -2873,24 +3114,8 @@
 				"cli": [
 					"dss saved-model diagnostics"
 				],
-				"note": "`--kind per-timeseries-metrics` (forecasting models)."
-			},
-			{
-				"section": "Machine Learning - Saved models",
-				"subsection": "Saved model versions",
-				"name": "Get per timeseries evaluation forecasts of a timeseries trained model",
-				"method": "GET",
-				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/per-timeseries-evaluation-forecasts",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-11",
-				"status": "implemented",
-				"sdk": [
-					"SavedModelsResource.version",
-					"TrainedModel.get"
-				],
-				"cli": [
-					"dss saved-model diagnostics"
-				],
-				"note": "`--kind per-timeseries-evaluation-forecasts` (forecasting models)."
+				"note": "`--kind per-timeseries-evaluation-forecasts` (forecasting models).",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2898,23 +3123,6 @@
 				"name": "Generate model documentation from default template",
 				"method": "POST",
 				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/generate-documentation-from-default-template",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-6",
-				"status": "implemented",
-				"sdk": [
-					"SavedModelsResource.version",
-					"TrainedModel.generateDocumentation"
-				],
-				"cli": [
-					"dss saved-model generate-documentation"
-				],
-				"note": null
-			},
-			{
-				"section": "Machine Learning - Saved models",
-				"subsection": "Saved model versions",
-				"name": "Generate model documentation from a custom template",
-				"method": "POST",
-				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/generate-documentation-from-custom-template",
 				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-7",
 				"status": "implemented",
 				"sdk": [
@@ -2924,14 +3132,15 @@
 				"cli": [
 					"dss saved-model generate-documentation"
 				],
-				"note": "`--template-file PATH` (multipart `file`)."
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
 				"subsection": "Saved model versions",
-				"name": "Generate model documentation from a template file in a managed folder",
+				"name": "Generate model documentation from a custom template",
 				"method": "POST",
-				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/generate-documentation-from-template-in-folder{?folderId}{?path}",
+				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/generate-documentation-from-custom-template",
 				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-8",
 				"status": "implemented",
 				"sdk": [
@@ -2941,7 +3150,26 @@
 				"cli": [
 					"dss saved-model generate-documentation"
 				],
-				"note": "`--folder FOLDER_ID --path PATH`."
+				"note": "`--template-file PATH` (multipart `file`).",
+				"verification": "source-review"
+			},
+			{
+				"section": "Machine Learning - Saved models",
+				"subsection": "Saved model versions",
+				"name": "Generate model documentation from a template file in a managed folder",
+				"method": "POST",
+				"uri": "/projects/{projectKey}/savedmodels/{savedModelId}/versions/{versionId}/generate-documentation-from-template-in-folder{?folderId}{?path}",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-post-9",
+				"status": "implemented",
+				"sdk": [
+					"SavedModelsResource.version",
+					"TrainedModel.generateDocumentation"
+				],
+				"cli": [
+					"dss saved-model generate-documentation"
+				],
+				"note": "`--folder FOLDER_ID --path PATH`.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Saved models",
@@ -2949,15 +3177,17 @@
 				"name": "Download model documentation of a version",
 				"method": "GET",
 				"uri": "/projects/{projectKey}/savedmodels/documentations/{exportId}",
-				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-12",
+				"docAnchor": "#machine-learning-saved-models-saved-model-versions-get-11",
 				"status": "implemented",
 				"sdk": [
 					"SavedModelsResource.downloadDocumentation"
 				],
 				"cli": [
-					"dss saved-model download-documentation"
+					"dss saved-model download-documentation",
+					"dss saved-model evaluate-version"
 				],
-				"note": "`generate-documentation --output PATH` waits and downloads in one call."
+				"note": "`generate-documentation --output PATH` waits and downloads in one call.",
+				"verification": "request-trace"
 			}
 		],
 		"Machine Learning - Experiment tracking": [
@@ -2975,7 +3205,8 @@
 				"cli": [
 					"dss mlflow list-models"
 				],
-				"note": "Sends `x-dku-mlflow-project-key`."
+				"note": "Sends `x-dku-mlflow-project-key`.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Experiment tracking",
@@ -2991,7 +3222,8 @@
 				"cli": [
 					"dss mlflow set-inference-info"
 				],
-				"note": "Validates prediction type and classes like dataikuapi; DSS stores them as run tags `dku-ext.predictionType`, `dku-ext.targetClasses`."
+				"note": "Validates prediction type and classes like dataikuapi; DSS stores them as run tags `dku-ext.predictionType`, `dku-ext.targetClasses`.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Machine Learning - Experiment tracking",
@@ -3007,7 +3239,8 @@
 				"cli": [
 					"dss mlflow deploy-run"
 				],
-				"note": "Query parameters as dataikuapi `deploy_run_model` sends them; synchronous, so long model loads need `--request-timeout`."
+				"note": "Query parameters as dataikuapi `deploy_run_model` sends them; synchronous, so long model loads need `--request-timeout`.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Experiment tracking",
@@ -3023,7 +3256,8 @@
 				"cli": [
 					"dss mlflow create-experiments-dataset"
 				],
-				"note": "Creates an `ExperimentsDB` dataset."
+				"note": "Creates an `ExperimentsDB` dataset.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Experiment tracking",
@@ -3039,7 +3273,8 @@
 				"cli": [
 					"dss mlflow garbage-collect"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Machine Learning - Experiment tracking",
@@ -3055,7 +3290,8 @@
 				"cli": [
 					"dss mlflow clean-db"
 				],
-				"note": "Admin; classified destructive, supports `--plan`/`--dry-run`."
+				"note": "Admin; classified destructive, supports `--plan`/`--dry-run`.",
+				"verification": "request-trace"
 			}
 		],
 		"Managed Folders": [
@@ -3077,7 +3313,8 @@
 					"dss folder list",
 					"dss project map"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Managed Folders",
@@ -3093,7 +3330,8 @@
 				"cli": [
 					"dss folder create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Managed Folders",
@@ -3112,7 +3350,8 @@
 					"dss folder get",
 					"dss folder update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Managed Folders",
@@ -3128,7 +3367,8 @@
 				"cli": [
 					"dss folder update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Managed Folders",
@@ -3144,7 +3384,8 @@
 				"cli": [
 					"dss folder delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Managed Folders",
@@ -3160,7 +3401,8 @@
 				"cli": [
 					"dss folder contents"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Managed Folders",
@@ -3176,7 +3418,8 @@
 				"cli": [
 					"dss folder download"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Managed Folders",
@@ -3192,7 +3435,8 @@
 				"cli": [
 					"dss folder delete-file"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Managed Folders",
@@ -3208,7 +3452,8 @@
 				"cli": [
 					"dss folder upload"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Recipes": [
@@ -3229,14 +3474,15 @@
 					"dss recipe create",
 					"dss recipe list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Recipes",
 				"subsection": "Recipes",
 				"name": "Create recipe",
 				"method": "POST",
-				"uri": "/projects/{projectKey}/recipes",
+				"uri": "/projects/{projectKey}/recipes/",
 				"docAnchor": "#recipes-recipes-post",
 				"status": "implemented",
 				"sdk": [
@@ -3245,7 +3491,8 @@
 				"cli": [
 					"dss recipe create"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Recipes",
@@ -3272,7 +3519,8 @@
 					"dss recipe update",
 					"dss recipe validate-graph"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Recipes",
@@ -3292,7 +3540,8 @@
 					"dss recipe restore",
 					"dss recipe set-payload"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Recipes",
@@ -3308,7 +3557,8 @@
 				"cli": [
 					"dss recipe delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Recipes",
@@ -3324,7 +3574,8 @@
 				"cli": [
 					"dss recipe metadata"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Recipes",
@@ -3340,7 +3591,8 @@
 				"cli": [
 					"dss recipe metadata-set"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Streaming endpoints": [
@@ -3358,7 +3610,8 @@
 				"cli": [
 					"dss streaming-endpoint list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Streaming endpoints",
@@ -3374,7 +3627,8 @@
 				"cli": [
 					"dss streaming-endpoint create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Streaming endpoints",
@@ -3390,7 +3644,8 @@
 				"cli": [
 					"dss streaming-endpoint create-managed"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Streaming endpoints",
@@ -3407,7 +3662,8 @@
 				"cli": [
 					"dss streaming-endpoint get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Streaming endpoints",
@@ -3423,7 +3679,8 @@
 				"cli": [
 					"dss streaming-endpoint update-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Streaming endpoints",
@@ -3439,7 +3696,8 @@
 				"cli": [
 					"dss streaming-endpoint delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Streaming endpoints",
@@ -3455,7 +3713,8 @@
 				"cli": [
 					"dss streaming-endpoint schema"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Streaming endpoints",
@@ -3471,7 +3730,8 @@
 				"cli": [
 					"dss streaming-endpoint set-schema"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Continuous activities": [
@@ -3480,7 +3740,7 @@
 				"subsection": "Continuous activities",
 				"name": "List latest continuous activities",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/continuous-activities",
+				"uri": "/projects/{projectKey}/continuous-activities/",
 				"docAnchor": "#continuous-activities-continuous-activities-get",
 				"status": "implemented",
 				"sdk": [
@@ -3489,7 +3749,8 @@
 				"cli": [
 					"dss continuous-activity list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Continuous activities",
@@ -3507,7 +3768,8 @@
 					"dss continuous-activity status",
 					"dss continuous-activity stop"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Continuous activities",
@@ -3523,7 +3785,8 @@
 				"cli": [
 					"dss continuous-activity start"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Continuous activities",
@@ -3539,7 +3802,8 @@
 				"cli": [
 					"dss continuous-activity stop"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Webapps": [
@@ -3557,7 +3821,8 @@
 				"cli": [
 					"dss webapp list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Webapps",
@@ -3575,7 +3840,8 @@
 					"dss webapp get-settings",
 					"dss webapp update-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Webapps",
@@ -3591,7 +3857,8 @@
 				"cli": [
 					"dss webapp update-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Webapps",
@@ -3607,7 +3874,8 @@
 				"cli": [
 					"dss webapp trust"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Webapps",
@@ -3624,7 +3892,8 @@
 				"cli": [
 					"dss webapp restart-backend"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Webapps",
@@ -3640,7 +3909,8 @@
 				"cli": [
 					"dss webapp stop-backend"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Webapps",
@@ -3656,7 +3926,8 @@
 				"cli": [
 					"dss webapp backend-state"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Notebooks": [
@@ -3676,7 +3947,8 @@
 					"dss notebook list-jupyter",
 					"dss notebook unload-jupyter"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Notebooks",
@@ -3695,7 +3967,8 @@
 					"dss notebook get-jupyter",
 					"dss notebook save-jupyter"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Notebooks",
@@ -3708,8 +3981,11 @@
 				"sdk": [
 					"NotebooksResource.saveJupyter"
 				],
-				"cli": [],
-				"note": null
+				"cli": [
+					"dss notebook save-jupyter"
+				],
+				"note": "CLI route goes through a helper that calls this SDK method (NotebooksResource.saveOrCreateJupyter).",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Notebooks",
@@ -3722,8 +3998,11 @@
 				"sdk": [
 					"NotebooksResource.createJupyter"
 				],
-				"cli": [],
-				"note": null
+				"cli": [
+					"dss notebook save-jupyter"
+				],
+				"note": "CLI route goes through a helper that calls this SDK method (NotebooksResource.saveOrCreateJupyter).",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Notebooks",
@@ -3739,7 +4018,8 @@
 				"cli": [
 					"dss notebook delete-jupyter"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Notebooks",
@@ -3755,7 +4035,8 @@
 				"cli": [
 					"dss notebook clear-jupyter-outputs"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Notebooks",
@@ -3772,7 +4053,8 @@
 					"dss notebook sessions-jupyter",
 					"dss notebook unload-jupyter"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Notebooks",
@@ -3788,7 +4070,8 @@
 				"cli": [
 					"dss notebook unload-jupyter"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Macros": [
@@ -3797,7 +4080,7 @@
 				"subsection": "Macros",
 				"name": "List macros",
 				"method": "GET",
-				"uri": "/projects/{projectKey}/runnables",
+				"uri": "/projects/{projectKey}/runnables/",
 				"docAnchor": "#macros-macros-get",
 				"status": "implemented",
 				"sdk": [
@@ -3806,7 +4089,8 @@
 				"cli": [
 					"dss macro list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Macros",
@@ -3822,7 +4106,8 @@
 				"cli": [
 					"dss macro get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Macros",
@@ -3838,7 +4123,8 @@
 				"cli": [
 					"dss macro run"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Macros",
@@ -3854,7 +4140,8 @@
 				"cli": [
 					"dss macro abort"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Macros",
@@ -3870,7 +4157,8 @@
 				"cli": [
 					"dss macro state"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Macros",
@@ -3886,7 +4174,8 @@
 				"cli": [
 					"dss macro result"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Long tasks": [
@@ -3904,7 +4193,8 @@
 				"cli": [
 					"dss future list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Long tasks",
@@ -3927,7 +4217,8 @@
 					"dss future peek",
 					"dss future wait"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Long tasks",
@@ -3943,7 +4234,8 @@
 				"cli": [
 					"dss future abort"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Meanings": [
@@ -3961,7 +4253,8 @@
 				"cli": [
 					"dss meaning list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Meanings",
@@ -3977,7 +4270,8 @@
 				"cli": [
 					"dss meaning create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Meanings",
@@ -3994,7 +4288,8 @@
 					"dss meaning delete",
 					"dss meaning get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Meanings",
@@ -4010,7 +4305,8 @@
 				"cli": [
 					"dss meaning update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Plugins": [
@@ -4028,7 +4324,8 @@
 				"cli": [
 					"dss plugin list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4044,7 +4341,8 @@
 				"cli": [
 					"dss plugin install-from-zip"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4060,7 +4358,8 @@
 				"cli": [
 					"dss plugin install-from-store"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4073,8 +4372,11 @@
 				"sdk": [
 					"PluginsResource.installFromGit"
 				],
-				"cli": [],
-				"note": null
+				"cli": [
+					"dss plugin install-from-git"
+				],
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Plugins",
@@ -4090,7 +4392,8 @@
 				"cli": [
 					"dss plugin download"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4106,7 +4409,8 @@
 				"cli": [
 					"dss plugin update-from-zip"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4122,14 +4426,15 @@
 				"cli": [
 					"dss plugin update-from-store"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
 				"subsection": "Plugin",
 				"name": "Update a plugin from Git",
 				"method": "POST",
-				"uri": "/plugins/{pluginId}/actions/updateFromGit",
+				"uri": "/plugins/actions/updateFromGit",
 				"docAnchor": "#plugins-plugin-post-2",
 				"status": "implemented",
 				"sdk": [
@@ -4138,7 +4443,13 @@
 				"cli": [
 					"dss plugin update-from-git"
 				],
-				"note": "The DSS 15 reference lists /plugins/actions/updateFromGit without pluginId, but that route answers 404 on live DSS 15; the server serves the per-plugin route used by the official Python client: /plugins/{pluginId}/actions/updateFromGit."
+				"note": "The DSS 15 reference lists /plugins/actions/updateFromGit without pluginId, but that route answers 404 on live DSS 15; the server serves the per-plugin route used by the official Python client: /plugins/{pluginId}/actions/updateFromGit.",
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "POST /plugins/{pluginId}/actions/updateFromGit",
+					"reason": "The REST page omits the plugin id segment and that route answered 404 on the DSS 15.0.1 trial; the per-plugin route is the one the official Python client (DSSPlugin.update_from_git) calls.",
+					"evidence": "dataikuapi/dss/plugin.py"
+				}
 			},
 			{
 				"section": "Plugins",
@@ -4154,7 +4465,8 @@
 				"cli": [
 					"dss plugin settings-get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4170,7 +4482,8 @@
 				"cli": [
 					"dss plugin settings-set"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4186,7 +4499,8 @@
 				"cli": [
 					"dss plugin code-env-create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4202,7 +4516,8 @@
 				"cli": [
 					"dss plugin code-env-update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4218,7 +4533,8 @@
 				"cli": [
 					"dss plugin move-to-dev"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4234,7 +4550,8 @@
 				"cli": [
 					"dss plugin usages"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4250,7 +4567,8 @@
 				"cli": [
 					"dss plugin delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4266,7 +4584,8 @@
 				"cli": [
 					"dss plugin create-dev"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Plugins",
@@ -4282,7 +4601,8 @@
 				"cli": [
 					"dss plugin get-git-remote"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4298,7 +4618,8 @@
 				"cli": [
 					"dss plugin set-git-remote"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4314,15 +4635,16 @@
 				"cli": [
 					"dss plugin delete-git-remote"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
 				"subsection": "Development plugins",
 				"name": "List Git branches",
-				"method": "POST",
+				"method": "GET",
 				"uri": "/plugins/{pluginId}/gitBranches",
-				"docAnchor": "#plugins-development-plugins-post-2",
+				"docAnchor": "#plugins-development-plugins-get-1",
 				"status": "implemented",
 				"sdk": [
 					"PluginsResource.listGitBranches"
@@ -4330,7 +4652,8 @@
 				"cli": [
 					"dss plugin git-branches"
 				],
-				"note": null
+				"note": "The matrix previously listed this row as POST; the page and the SDK use GET.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4338,7 +4661,7 @@
 				"name": "Push to Git remote",
 				"method": "POST",
 				"uri": "/plugins/{pluginId}/actions/push",
-				"docAnchor": "#plugins-development-plugins-post-3",
+				"docAnchor": "#plugins-development-plugins-post-2",
 				"status": "implemented",
 				"sdk": [
 					"PluginsResource.push"
@@ -4346,7 +4669,8 @@
 				"cli": [
 					"dss plugin push"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4354,7 +4678,7 @@
 				"name": "Pull from Git remote",
 				"method": "POST",
 				"uri": "/plugins/{pluginId}/actions/pullRebase",
-				"docAnchor": "#plugins-development-plugins-post-4",
+				"docAnchor": "#plugins-development-plugins-post-3",
 				"status": "implemented",
 				"sdk": [
 					"PluginsResource.pull"
@@ -4362,7 +4686,8 @@
 				"cli": [
 					"dss plugin pull"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4370,7 +4695,7 @@
 				"name": "Fetch from Git remote",
 				"method": "POST",
 				"uri": "/plugins/{pluginId}/actions/fetch",
-				"docAnchor": "#plugins-development-plugins-post-5",
+				"docAnchor": "#plugins-development-plugins-post-4",
 				"status": "implemented",
 				"sdk": [
 					"PluginsResource.fetch"
@@ -4378,7 +4703,8 @@
 				"cli": [
 					"dss plugin fetch"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4386,7 +4712,7 @@
 				"name": "Reset to local HEAD state",
 				"method": "POST",
 				"uri": "/plugins/{pluginId}/actions/resetToLocalHeadState",
-				"docAnchor": "#plugins-development-plugins-post-6",
+				"docAnchor": "#plugins-development-plugins-post-5",
 				"status": "implemented",
 				"sdk": [
 					"PluginsResource.resetToLocalHeadState"
@@ -4394,7 +4720,8 @@
 				"cli": [
 					"dss plugin reset-local"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4402,7 +4729,7 @@
 				"name": "Reset to remote HEAD state",
 				"method": "POST",
 				"uri": "/plugins/{pluginId}/actions/resetToRemoteHeadState",
-				"docAnchor": "#plugins-development-plugins-post-7",
+				"docAnchor": "#plugins-development-plugins-post-6",
 				"status": "implemented",
 				"sdk": [
 					"PluginsResource.resetToRemoteHeadState"
@@ -4410,7 +4737,8 @@
 				"cli": [
 					"dss plugin reset-remote"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4426,7 +4754,8 @@
 				"cli": [
 					"dss plugin contents-list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4444,7 +4773,8 @@
 				"cli": [
 					"dss plugin contents-get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4460,7 +4790,8 @@
 				"cli": [
 					"dss plugin details"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4476,7 +4807,8 @@
 				"cli": [
 					"dss plugin contents-put"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4492,7 +4824,8 @@
 				"cli": [
 					"dss plugin contents-delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4508,7 +4841,8 @@
 				"cli": [
 					"dss plugin folder-add"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4524,7 +4858,8 @@
 				"cli": [
 					"dss plugin rename"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Plugins",
@@ -4540,7 +4875,8 @@
 				"cli": [
 					"dss plugin move"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Libraries": [
@@ -4562,7 +4898,8 @@
 					"dss project-library create-folder",
 					"dss project-library list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Libraries",
@@ -4580,7 +4917,8 @@
 					"dss project-library create-file",
 					"dss project-library get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Libraries",
@@ -4600,7 +4938,8 @@
 					"dss project-library create-folder",
 					"dss project-library put"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Libraries",
@@ -4616,7 +4955,8 @@
 				"cli": [
 					"dss project-library delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Libraries",
@@ -4632,7 +4972,8 @@
 				"cli": [
 					"dss project-library create-folder"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Libraries",
@@ -4648,7 +4989,8 @@
 				"cli": [
 					"dss project-library rename"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Libraries",
@@ -4664,7 +5006,8 @@
 				"cli": [
 					"dss project-library move"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"API Services": [
@@ -4682,7 +5025,8 @@
 				"cli": [
 					"dss api-service list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "API Services",
@@ -4698,7 +5042,8 @@
 				"cli": [
 					"dss api-service list-packages"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "API Services",
@@ -4714,7 +5059,8 @@
 				"cli": [
 					"dss api-service download-package"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "API Services",
@@ -4730,7 +5076,8 @@
 				"cli": [
 					"dss api-service create-package"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "API Services",
@@ -4746,7 +5093,8 @@
 				"cli": [
 					"dss api-service delete-package"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "API Services",
@@ -4762,7 +5110,8 @@
 				"cli": [
 					"dss api-service publish-package"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Bundles, Design-side": [
@@ -4780,7 +5129,8 @@
 				"cli": [
 					"dss bundle list-exported"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Bundles, Design-side",
@@ -4796,7 +5146,8 @@
 				"cli": [
 					"dss bundle get-exported"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Bundles, Design-side",
@@ -4812,7 +5163,8 @@
 				"cli": [
 					"dss bundle download-exported"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Bundles, Design-side",
@@ -4828,7 +5180,13 @@
 				"cli": [
 					"dss bundle export"
 				],
-				"note": "Path-shape drift: official \"Create a new bundle\" is PUT /projects/{projectKey}/bundles/exported/ with bundleId in the body; the SDK PUTs /bundles/exported/{bundleId} (id in path) and also forwards releaseNotes/evaluateProjectStandardsChecks query params."
+				"note": "Path-shape drift: official \"Create a new bundle\" is PUT /projects/{projectKey}/bundles/exported/ with bundleId in the body; the SDK PUTs /bundles/exported/{bundleId} (id in path) and also forwards releaseNotes/evaluateProjectStandardsChecks query params.",
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "PUT /projects/{projectKey}/bundles/exported/{bundleId}",
+					"reason": "The REST page documents the bare collection URI; the official Python client (DSSProject.export_bundle) carries bundleId in the path.",
+					"evidence": "dataikuapi/dss/project.py"
+				}
 			},
 			{
 				"section": "Bundles, Design-side",
@@ -4844,7 +5202,13 @@
 				"cli": [
 					"dss bundle delete-exported"
 				],
-				"note": "Path-shape drift: official \"Delete an exported bundle\" documents DELETE /bundles/exported/ with bundleId in the body; the SDK DELETEs /bundles/exported/{bundleId}."
+				"note": "Path-shape drift: official \"Delete an exported bundle\" documents DELETE /bundles/exported/ with bundleId in the body; the SDK DELETEs /bundles/exported/{bundleId}.",
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "DELETE /projects/{projectKey}/bundles/exported/{bundleId}",
+					"reason": "The REST page documents the bare collection URI; the official Python client (DSSProject.delete_exported_bundle) carries bundleId in the path.",
+					"evidence": "dataikuapi/dss/project.py"
+				}
 			},
 			{
 				"section": "Bundles, Design-side",
@@ -4860,7 +5224,8 @@
 				"cli": [
 					"dss bundle publish"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Bundles, Automation-side": [
@@ -4878,7 +5243,8 @@
 				"cli": [
 					"dss bundle list-imported"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Bundles, Automation-side",
@@ -4894,7 +5260,8 @@
 				"cli": [
 					"dss bundle import-from-archive"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Bundles, Automation-side",
@@ -4910,7 +5277,8 @@
 				"cli": [
 					"dss bundle preload"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Bundles, Automation-side",
@@ -4926,14 +5294,15 @@
 				"cli": [
 					"dss bundle activate"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Bundles, Automation-side",
 				"subsection": "New project",
 				"name": "Create project from a bundle",
 				"method": "POST",
-				"uri": "/projectsFromBundle{?projectFolderId}",
+				"uri": "/projectsFromBundle/{?projectFolderId}",
 				"docAnchor": "#bundles,-automation-side-new-project-post",
 				"status": "implemented",
 				"sdk": [
@@ -4942,7 +5311,8 @@
 				"cli": [
 					"dss bundle create-project"
 				],
-				"note": "Multipart `file` upload (dataikuapi `create_project_from_bundle_archive`); Automation node, global admin."
+				"note": "Multipart `file` upload (dataikuapi `create_project_from_bundle_archive`); Automation node, global admin.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Bundles, Automation-side",
@@ -4958,7 +5328,8 @@
 				"cli": [
 					"dss bundle create-project"
 				],
-				"note": "Automation node, global admin; the archive must already be on the node host."
+				"note": "Automation node, global admin; the archive must already be on the node host.",
+				"verification": "source-review"
 			},
 			{
 				"section": "Bundles, Automation-side",
@@ -4974,7 +5345,8 @@
 				"cli": [
 					"dss bundle import-from-stream"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Project Deployer": [
@@ -4992,7 +5364,8 @@
 				"cli": [
 					"dss project-deployer list-deployments"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5008,7 +5381,8 @@
 				"cli": [
 					"dss project-deployer get-deployment"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5024,7 +5398,8 @@
 				"cli": [
 					"dss project-deployer create-deployment"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5040,7 +5415,8 @@
 				"cli": [
 					"dss project-deployer delete-deployment"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5056,7 +5432,8 @@
 				"cli": [
 					"dss project-deployer deployment-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5072,7 +5449,8 @@
 				"cli": [
 					"dss project-deployer save-deployment-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5088,7 +5466,8 @@
 				"cli": [
 					"dss project-deployer deployment-status"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5104,7 +5483,8 @@
 				"cli": [
 					"dss project-deployer governance-status"
 				],
-				"note": "Optional `bundleId` query parameter as dataikuapi sends it."
+				"note": "Optional `bundleId` query parameter as dataikuapi sends it.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5120,7 +5500,8 @@
 				"cli": [
 					"dss project-deployer deploy"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5136,7 +5517,8 @@
 				"cli": [
 					"dss project-deployer list-projects"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5152,7 +5534,8 @@
 				"cli": [
 					"dss project-deployer project-status"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5168,7 +5551,8 @@
 				"cli": [
 					"dss project-deployer create-project"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5184,7 +5568,8 @@
 				"cli": [
 					"dss project-deployer delete-project"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5200,7 +5585,13 @@
 				"cli": [
 					"dss project-deployer project-settings"
 				],
-				"note": "The docs omit the project key; the SDK calls `/project-deployer/projects/{projectKey}/settings` like dataikuapi `DSSProjectDeployerProject.get_settings`."
+				"note": "The docs omit the project key; the SDK calls `/project-deployer/projects/{projectKey}/settings` like dataikuapi `DSSProjectDeployerProject.get_settings`.",
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "GET /project-deployer/projects/{publishedProjectKey}/settings",
+					"reason": "The REST page omits the project key segment; the official Python client (DSSProjectDeployerProject.get_settings) sends it.",
+					"evidence": "dataikuapi/dss/projectdeployer.py"
+				}
 			},
 			{
 				"section": "Project Deployer",
@@ -5216,7 +5607,8 @@
 				"cli": [
 					"dss project-deployer save-project-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5232,7 +5624,8 @@
 				"cli": [
 					"dss project-deployer upload-bundle"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5248,15 +5641,16 @@
 				"cli": [
 					"dss project-deployer delete-bundle"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
-				"subsection": "Infrastructures",
+				"subsection": "Stages",
 				"name": "List stages",
 				"method": "GET",
 				"uri": "/project-deployer/stages",
-				"docAnchor": "#project-deployer-infrastructures-get",
+				"docAnchor": "#project-deployer-stages-get",
 				"status": "implemented",
 				"sdk": [
 					"ProjectDeployerResource.listStages"
@@ -5264,7 +5658,8 @@
 				"cli": [
 					"dss project-deployer list-stages"
 				],
-				"note": "Documented as `GET /project-deployer/stages`, as dataikuapi `list_stages` calls it."
+				"note": "Documented as `GET /project-deployer/stages`, as dataikuapi `list_stages` calls it.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5272,7 +5667,7 @@
 				"name": "List infras",
 				"method": "GET",
 				"uri": "/project-deployer/infras",
-				"docAnchor": "#project-deployer-infrastructures-get-1",
+				"docAnchor": "#project-deployer-infrastructures-get",
 				"status": "implemented",
 				"sdk": [
 					"ProjectDeployerResource.listInfras"
@@ -5280,7 +5675,8 @@
 				"cli": [
 					"dss project-deployer list-infras"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5288,7 +5684,7 @@
 				"name": "Get infra",
 				"method": "GET",
 				"uri": "/project-deployer/infras/{infraId}",
-				"docAnchor": "#project-deployer-infrastructures-get-2",
+				"docAnchor": "#project-deployer-infrastructures-get-1",
 				"status": "implemented",
 				"sdk": [
 					"ProjectDeployerResource.getInfra"
@@ -5296,7 +5692,8 @@
 				"cli": [
 					"dss project-deployer get-infra"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5312,7 +5709,8 @@
 				"cli": [
 					"dss project-deployer create-infra"
 				],
-				"note": "Documented as `POST /project-deployer/infras` (the earlier `/projects/infras` transcription was wrong); the existing create-infra already used the documented path, matching dataikuapi `create_infra`."
+				"note": "Documented as `POST /project-deployer/infras` (the earlier `/projects/infras` transcription was wrong); the existing create-infra already used the documented path, matching dataikuapi `create_infra`.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5320,7 +5718,7 @@
 				"name": "Get infra settings",
 				"method": "GET",
 				"uri": "/project-deployer/infras/{infraId}/settings",
-				"docAnchor": "#project-deployer-infrastructures-get-3",
+				"docAnchor": "#project-deployer-infrastructures-get-2",
 				"status": "implemented",
 				"sdk": [
 					"ProjectDeployerResource.getInfraSettings"
@@ -5328,7 +5726,8 @@
 				"cli": [
 					"dss project-deployer infra-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5344,7 +5743,8 @@
 				"cli": [
 					"dss project-deployer save-infra-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Project Deployer",
@@ -5360,7 +5760,8 @@
 				"cli": [
 					"dss project-deployer delete-infra"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Wiki": [
@@ -5379,9 +5780,11 @@
 				"cli": [
 					"dss wiki create",
 					"dss wiki list",
-					"dss wiki settings"
+					"dss wiki settings",
+					"dss wiki update-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Wiki",
@@ -5397,7 +5800,8 @@
 				"cli": [
 					"dss wiki update-settings"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Wiki",
@@ -5413,7 +5817,8 @@
 				"cli": [
 					"dss wiki create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Wiki",
@@ -5429,11 +5834,14 @@
 					"WikiResource.update"
 				],
 				"cli": [
+					"dss wiki attach",
 					"dss wiki delete",
+					"dss wiki detach",
 					"dss wiki get",
 					"dss wiki update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Wiki",
@@ -5449,7 +5857,8 @@
 				"cli": [
 					"dss wiki update"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			}
 		],
 		"Discussions": [
@@ -5467,7 +5876,8 @@
 				"cli": [
 					"dss discussion list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Discussions",
@@ -5483,7 +5893,8 @@
 				"cli": [
 					"dss discussion create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Discussions",
@@ -5497,9 +5908,11 @@
 					"DiscussionsResource.get"
 				],
 				"cli": [
-					"dss discussion get"
+					"dss discussion get",
+					"dss discussion update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Discussions",
@@ -5515,7 +5928,8 @@
 				"cli": [
 					"dss discussion update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Discussions",
@@ -5531,7 +5945,8 @@
 				"cli": [
 					"dss discussion reply"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Dashboards": [
@@ -5550,7 +5965,8 @@
 					"dss dashboard create",
 					"dss dashboard list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Dashboards",
@@ -5566,7 +5982,8 @@
 				"cli": [
 					"dss dashboard create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Dashboards",
@@ -5585,7 +6002,8 @@
 					"dss dashboard get",
 					"dss dashboard update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Dashboards",
@@ -5601,7 +6019,8 @@
 				"cli": [
 					"dss dashboard update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Dashboards",
@@ -5617,14 +6036,15 @@
 				"cli": [
 					"dss dashboard delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Dashboards",
 				"subsection": "Dashboard",
 				"name": "Export the dashboard",
 				"method": "POST",
-				"uri": "/projects/{projectKey}/dashboards/{dashboardId}/action/export",
+				"uri": "/projects/{projectKey}/dashboards/{dashboardId}/actions/export",
 				"docAnchor": "#dashboards-dashboard-post",
 				"status": "implemented",
 				"sdk": [
@@ -5633,7 +6053,8 @@
 				"cli": [
 					"dss dashboard export"
 				],
-				"note": null
+				"note": "The SDK sends /actions/export (the earlier `/action/export` path was the defect).",
+				"verification": "request-trace"
 			}
 		],
 		"Insights": [
@@ -5652,7 +6073,8 @@
 					"dss insight create",
 					"dss insight list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Insights",
@@ -5668,7 +6090,8 @@
 				"cli": [
 					"dss insight create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Insights",
@@ -5686,7 +6109,8 @@
 					"dss insight get",
 					"dss insight update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Insights",
@@ -5702,7 +6126,8 @@
 				"cli": [
 					"dss insight update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Insights",
@@ -5718,7 +6143,8 @@
 				"cli": [
 					"dss insight delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"SQL queries": [
@@ -5727,7 +6153,7 @@
 				"subsection": "SQL queries",
 				"name": "Start a query",
 				"method": "POST",
-				"uri": "/sql/queries",
+				"uri": "/sql/queries/",
 				"docAnchor": "#sql-queries-sql-queries-post",
 				"status": "implemented",
 				"sdk": [
@@ -5737,7 +6163,8 @@
 				"cli": [
 					"dss sql query"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "SQL queries",
@@ -5750,8 +6177,11 @@
 				"sdk": [
 					"SqlResource.streamResults"
 				],
-				"cli": [],
-				"note": null
+				"cli": [
+					"dss sql query"
+				],
+				"note": "CLI route goes through a helper that calls this SDK method (SqlResource.query).",
+				"verification": "request-trace"
 			},
 			{
 				"section": "SQL queries",
@@ -5764,8 +6194,11 @@
 				"sdk": [
 					"SqlResource.finishStreaming"
 				],
-				"cli": [],
-				"note": null
+				"cli": [
+					"dss sql query"
+				],
+				"note": "CLI route goes through a helper that calls this SDK method (SqlResource.query).",
+				"verification": "request-trace"
 			}
 		],
 		"Connections": [
@@ -5780,8 +6213,11 @@
 				"sdk": [
 					"ConnectionsResource.adminList"
 				],
-				"cli": [],
-				"note": null
+				"cli": [
+					"dss connection admin-list"
+				],
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Connections",
@@ -5797,7 +6233,8 @@
 				"cli": [
 					"dss connection create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Connections",
@@ -5815,7 +6252,8 @@
 					"dss connection get",
 					"dss connection update"
 				],
-				"note": "Config read stays on the admin path per docs. TEST-ROUTE DRIFT (documented): the official REST page has no connection-test route (the GET /admin/connections/{connectionName} entries are ambiguous); the official Python client (dataikuapi/dss/connection.py, DSSConnection.test, master) uses GET /public/api/connections/{name}/test — connections-admin uses the Python-verified /test route for testing, and the admin path for config read."
+				"note": "Config read stays on the admin path per docs. TEST-ROUTE DRIFT (documented): the official REST page has no connection-test route (the GET /admin/connections/{connectionName} entries are ambiguous); the official Python client (dataikuapi/dss/connection.py, DSSConnection.test, master) uses GET /public/api/connections/{name}/test — connections-admin uses the Python-verified /test route for testing, and the admin path for config read.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Connections",
@@ -5831,7 +6269,8 @@
 				"cli": [
 					"dss connection update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Connections",
@@ -5847,7 +6286,8 @@
 				"cli": [
 					"dss connection delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Connections",
@@ -5865,7 +6305,8 @@
 					"dss connection get",
 					"dss connection update"
 				],
-				"note": "Config read stays on the admin path per docs. TEST-ROUTE DRIFT (documented): the official REST page has no connection-test route (the GET /admin/connections/{connectionName} entries are ambiguous); the official Python client (dataikuapi/dss/connection.py, DSSConnection.test, master) uses GET /public/api/connections/{name}/test — connections-admin uses the Python-verified /test route for testing, and the admin path for config read."
+				"note": "Config read stays on the admin path per docs. TEST-ROUTE DRIFT (documented): the official REST page has no connection-test route (the GET /admin/connections/{connectionName} entries are ambiguous); the official Python client (dataikuapi/dss/connection.py, DSSConnection.test, master) uses GET /public/api/connections/{name}/test — connections-admin uses the Python-verified /test route for testing, and the admin path for config read.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Connections",
@@ -5883,7 +6324,8 @@
 					"dss connection infer",
 					"dss connection list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			}
 		],
 		"Security": [
@@ -5901,7 +6343,8 @@
 				"cli": [
 					"dss user list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -5917,7 +6360,8 @@
 				"cli": [
 					"dss user create"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Security",
@@ -5935,7 +6379,8 @@
 					"dss user get",
 					"dss user update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -5951,7 +6396,8 @@
 				"cli": [
 					"dss user update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -5967,7 +6413,8 @@
 				"cli": [
 					"dss user delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -5983,7 +6430,8 @@
 				"cli": [
 					"dss user resync"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -5999,14 +6447,15 @@
 				"cli": [
 					"dss user resync-multi"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Security",
 				"subsection": "User",
 				"name": "Fetch external users",
 				"method": "GET",
-				"uri": "/admin/users/actions/external-users",
+				"uri": "/admin/external-users",
 				"docAnchor": "#security-user-get-1",
 				"status": "implemented",
 				"sdk": [
@@ -6015,14 +6464,15 @@
 				"cli": [
 					"dss user external-users"
 				],
-				"note": null
+				"note": "The SDK GETs /admin/external-users (REST page, Python client); only on a 404 it repeats once on the v14 route /admin/users/actions/external-users. Other statuses never fall back.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
 				"subsection": "User",
 				"name": "Fetch external groups",
 				"method": "GET",
-				"uri": "/admin/users/actions/external-groups",
+				"uri": "/admin/external-groups",
 				"docAnchor": "#security-user-get-2",
 				"status": "implemented",
 				"sdk": [
@@ -6031,7 +6481,8 @@
 				"cli": [
 					"dss user external-groups"
 				],
-				"note": null
+				"note": "The SDK GETs /admin/external-groups (REST page, Python client); only on a 404 it repeats once on the v14 route /admin/users/actions/external-groups. Other statuses never fall back.",
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6047,7 +6498,8 @@
 				"cli": [
 					"dss user provision"
 				],
-				"note": null
+				"note": null,
+				"verification": "source-review"
 			},
 			{
 				"section": "Security",
@@ -6063,7 +6515,8 @@
 				"cli": [
 					"dss user activity"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6079,7 +6532,8 @@
 				"cli": [
 					"dss user activity-get"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6095,7 +6549,8 @@
 				"cli": [
 					"dss group list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6111,7 +6566,8 @@
 				"cli": [
 					"dss group create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6129,7 +6585,8 @@
 					"dss group get",
 					"dss group update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6145,7 +6602,8 @@
 				"cli": [
 					"dss group update"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6161,7 +6619,8 @@
 				"cli": [
 					"dss group delete"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6178,7 +6637,8 @@
 					"dss code-env create",
 					"dss code-env list"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6194,7 +6654,8 @@
 				"cli": [
 					"dss code-env create"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6217,7 +6678,8 @@
 					"dss code-env set-definition",
 					"dss code-env set-packages"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
 			},
 			{
 				"section": "Security",
@@ -6233,7 +6695,2040 @@
 				"cli": [
 					"dss code-env set-definition"
 				],
-				"note": null
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "Security",
+				"subsection": "Code env",
+				"name": "Delete code-env",
+				"method": "DELETE",
+				"uri": "/admin/code-envs/{envLang}/{envName}",
+				"docAnchor": "#security-code-env-delete",
+				"status": "implemented",
+				"sdk": [
+					"CodeEnvsResource.delete"
+				],
+				"cli": [
+					"dss code-env delete"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "Security",
+				"subsection": "Code env",
+				"name": "Update code-env packages",
+				"method": "POST",
+				"uri": "/admin/code-envs/packages{?forceRebuildEnv}",
+				"docAnchor": "#security-code-env-post-1",
+				"status": "implemented",
+				"sdk": [
+					"CodeEnvsResource.updatePackages"
+				],
+				"cli": [
+					"dss code-env update-packages"
+				],
+				"note": null,
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "POST /admin/code-envs/{envLang}/{envName}/packages{?forceRebuildEnv}{?versionToUpdate}{?wait}",
+					"reason": "The REST page omits the envLang/envName segments; the official Python client (DSSCodeEnv.update_packages) sends them.",
+					"evidence": "dataikuapi/dss/admin.py"
+				}
+			},
+			{
+				"section": "Security",
+				"subsection": "Code env",
+				"name": "Update jupyter integration",
+				"method": "POST",
+				"uri": "/admin/code-envs/jupyter{?active}",
+				"docAnchor": "#security-code-env-post-2",
+				"status": "implemented",
+				"sdk": [
+					"CodeEnvsResource.setJupyterSupport"
+				],
+				"cli": [
+					"dss code-env set-jupyter"
+				],
+				"note": null,
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "POST /admin/code-envs/{envLang}/{envName}/jupyter{?active}{?wait}",
+					"reason": "The REST page omits the envLang/envName segments; the official Python client (DSSCodeEnv.set_jupyter_support) sends them.",
+					"evidence": "dataikuapi/dss/admin.py"
+				}
+			},
+			{
+				"section": "Security",
+				"subsection": "Code env",
+				"name": "Get LLM cost limiting counters",
+				"method": "GET",
+				"uri": "/admin/llm-cost-limiting/counters",
+				"docAnchor": "#security-code-env-get-1",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.getLlmCostLimitingCounters"
+				],
+				"cli": [
+					"dss admin get-llm-cost-counters"
+				],
+				"note": null,
+				"verification": "request-trace"
+			}
+		],
+		"DSS administration": [
+			{
+				"section": "DSS administration",
+				"subsection": "Global settings",
+				"name": "Get general settings",
+				"method": "GET",
+				"uri": "/admin/general-settings",
+				"docAnchor": "#dss-administration-global-settings-get",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.getGeneralSettings"
+				],
+				"cli": [
+					"dss admin get-general-settings",
+					"dss admin save-general-settings"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global settings",
+				"name": "Save general settings",
+				"method": "PUT",
+				"uri": "/admin/general-settings",
+				"docAnchor": "#dss-administration-global-settings-put",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.saveGeneralSettings"
+				],
+				"cli": [
+					"dss admin save-general-settings"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global tag categories",
+				"name": "List categories",
+				"method": "GET",
+				"uri": "/admin/global-tag-categories",
+				"docAnchor": "#dss-administration-global-tag-categories-get",
+				"status": "implemented",
+				"sdk": [
+					"GlobalTagsResource.listCategories"
+				],
+				"cli": [
+					"dss global-tag list"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global tag categories",
+				"name": "Create category",
+				"method": "POST",
+				"uri": "/admin/global-tag-categories",
+				"docAnchor": "#dss-administration-global-tag-categories-post",
+				"status": "implemented",
+				"sdk": [
+					"GlobalTagsResource.createCategory"
+				],
+				"cli": [
+					"dss global-tag create"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global tag category",
+				"name": "Get category",
+				"method": "GET",
+				"uri": "/admin/global-tag-categories/{categoryName}",
+				"docAnchor": "#dss-administration-global-tag-category-get",
+				"status": "implemented",
+				"sdk": [
+					"GlobalTagsResource.getCategory"
+				],
+				"cli": [
+					"dss global-tag delete",
+					"dss global-tag get"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global tag category",
+				"name": "Update category",
+				"method": "PUT",
+				"uri": "/admin/global-tag-categories/{categoryName}",
+				"docAnchor": "#dss-administration-global-tag-category-put",
+				"status": "implemented",
+				"sdk": [
+					"GlobalTagsResource.updateCategory"
+				],
+				"cli": [
+					"dss global-tag update"
+				],
+				"note": null,
+				"verification": "source-review"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global tag category",
+				"name": "Delete category",
+				"method": "DELETE",
+				"uri": "/admin/global-tag-categories/{?deletionMode}{?reassignTo}",
+				"docAnchor": "#dss-administration-global-tag-category-delete",
+				"status": "implemented",
+				"sdk": [
+					"GlobalTagsResource.deleteCategory"
+				],
+				"cli": [
+					"dss global-tag delete"
+				],
+				"note": null,
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "DELETE /admin/global-tag-categories/{categoryName}{?deletionMode}{?reassignTo}",
+					"reason": "The REST page prints the route without the category name; the SDK sends it (the page files the entry under the {categoryName} resource).",
+					"evidence": "official REST page structure (src/resources/global-tags.ts)"
+				}
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global tags",
+				"name": "Create tag",
+				"method": "POST",
+				"uri": "/admin/global-tag-categories/{categoryName}/tags",
+				"docAnchor": "#dss-administration-global-tags-post",
+				"status": "implemented",
+				"sdk": [
+					"GlobalTagsResource.createTag"
+				],
+				"cli": [
+					"dss global-tag create-tag"
+				],
+				"note": null,
+				"verification": "source-review"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global tag",
+				"name": "Get tag",
+				"method": "GET",
+				"uri": "/admin/global-tag-categories/{categoryName}/tags/{tagName}",
+				"docAnchor": "#dss-administration-global-tag-get",
+				"status": "implemented",
+				"sdk": [
+					"GlobalTagsResource.getTag"
+				],
+				"cli": [
+					"dss global-tag delete-tag",
+					"dss global-tag get-tag"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global tag",
+				"name": "Update tag",
+				"method": "PUT",
+				"uri": "/admin/global-tag-categories/{categoryName}/tags/{tagName}",
+				"docAnchor": "#dss-administration-global-tag-put",
+				"status": "implemented",
+				"sdk": [
+					"GlobalTagsResource.updateTag"
+				],
+				"cli": [
+					"dss global-tag update-tag"
+				],
+				"note": null,
+				"verification": "source-review"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global tag",
+				"name": "Delete tag",
+				"method": "DELETE",
+				"uri": "/admin/global-tag-categories/tags/{?deletionMode}{?reassignTo}",
+				"docAnchor": "#dss-administration-global-tag-delete",
+				"status": "implemented",
+				"sdk": [
+					"GlobalTagsResource.deleteTag"
+				],
+				"cli": [
+					"dss global-tag delete-tag"
+				],
+				"note": null,
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "DELETE /admin/global-tag-categories/{categoryName}/tags/{tagName}{?deletionMode}{?reassignTo}",
+					"reason": "The REST page prints the route without category and tag names; the SDK sends both (the page files the entry under the {categoryName}/tags/{tagName} resource).",
+					"evidence": "official REST page structure (src/resources/global-tags.ts)"
+				}
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Platform logs",
+				"name": "List logs",
+				"method": "GET",
+				"uri": "/admin/logs",
+				"docAnchor": "#dss-administration-platform-logs-get",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.listLogs"
+				],
+				"cli": [
+					"dss admin list-logs"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Log",
+				"name": "Get log content",
+				"method": "GET",
+				"uri": "/admin/logs/{name}",
+				"docAnchor": "#dss-administration-log-get",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.getLog"
+				],
+				"cli": [
+					"dss admin get-log"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Audit trail",
+				"name": "Trigger new audit trail log item",
+				"method": "POST",
+				"uri": "/admin/audit/custom/{customMsgType}",
+				"docAnchor": "#dss-administration-audit-trail-post",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.logCustomAuditEvent"
+				],
+				"cli": [
+					"dss admin add-audit-event"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global variables",
+				"name": "List variables",
+				"method": "GET",
+				"uri": "/admin/variables",
+				"docAnchor": "#dss-administration-global-variables-get",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.getGlobalVariables"
+				],
+				"cli": [
+					"dss admin get-variables",
+					"dss admin save-variables"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Global variables",
+				"name": "Save variables",
+				"method": "PUT",
+				"uri": "/admin/variables",
+				"docAnchor": "#dss-administration-global-variables-put",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.saveGlobalVariables"
+				],
+				"cli": [
+					"dss admin save-variables"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Licensing",
+				"name": "List current license informations",
+				"method": "GET",
+				"uri": "/admin/licensing/status",
+				"docAnchor": "#dss-administration-licensing-get",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.getLicenseStatus"
+				],
+				"cli": [
+					"dss admin get-license-status"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "DSS administration",
+				"subsection": "Licensing",
+				"name": "Set current license",
+				"method": "POST",
+				"uri": "/admin/licensing/license",
+				"docAnchor": "#dss-administration-licensing-post",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.setLicense"
+				],
+				"cli": [
+					"dss admin set-license"
+				],
+				"note": null,
+				"verification": "request-trace"
+			}
+		],
+		"Internal Metrics": [
+			{
+				"section": "Internal Metrics",
+				"subsection": "Internal Metrics",
+				"name": "List internal metrics",
+				"method": "GET",
+				"uri": "/internal-metrics",
+				"docAnchor": "#internal-metrics-internal-metrics-get",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.getInternalMetrics"
+				],
+				"cli": [
+					"dss admin get-internal-metrics"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "Internal Metrics",
+				"subsection": "Prometheus metrics",
+				"name": "List Prometheus metrics",
+				"method": "GET",
+				"uri": "/metrics-prometheus",
+				"docAnchor": "#internal-metrics-prometheus-metrics-get",
+				"status": "implemented",
+				"sdk": [
+					"AdminResource.getPrometheusMetrics"
+				],
+				"cli": [
+					"dss admin get-prometheus-metrics"
+				],
+				"note": null,
+				"verification": "request-trace"
+			}
+		],
+		"Model Comparisons": [
+			{
+				"section": "Model Comparisons",
+				"subsection": "Model Comparisons",
+				"name": "List",
+				"method": "GET",
+				"uri": "/projects/{projectKey}/modelcomparisons",
+				"docAnchor": "#model-comparisons-model-comparisons-get",
+				"status": "implemented",
+				"sdk": [
+					"ModelComparisonsResource.list"
+				],
+				"cli": [
+					"dss model-comparison list"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "Model Comparisons",
+				"subsection": "Model Comparisons",
+				"name": "Get",
+				"method": "GET",
+				"uri": "/projects/{projectKey}/modelcomparisons/{mcId}",
+				"docAnchor": "#model-comparisons-model-comparisons-get-1",
+				"status": "implemented",
+				"sdk": [
+					"ModelComparisonsResource.get"
+				],
+				"cli": [
+					"dss model-comparison delete",
+					"dss model-comparison get"
+				],
+				"note": null,
+				"verification": "source-review"
+			},
+			{
+				"section": "Model Comparisons",
+				"subsection": "Model Comparisons",
+				"name": "Create a model comparison",
+				"method": "POST",
+				"uri": "/projects/{projectKey}/modelcomparisons",
+				"docAnchor": "#model-comparisons-model-comparisons-post",
+				"status": "implemented",
+				"sdk": [
+					"ModelComparisonsResource.create"
+				],
+				"cli": [
+					"dss model-comparison create"
+				],
+				"note": null,
+				"verification": "source-review"
+			},
+			{
+				"section": "Model Comparisons",
+				"subsection": "Model Comparisons",
+				"name": "Update",
+				"method": "PUT",
+				"uri": "/projects/{projectKey}/modelcomparisons/",
+				"docAnchor": "#model-comparisons-model-comparisons-put",
+				"status": "implemented",
+				"sdk": [
+					"ModelComparisonsResource.update"
+				],
+				"cli": [
+					"dss model-comparison update"
+				],
+				"note": null,
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "PUT /projects/{projectKey}/modelcomparisons/{comparisonId}",
+					"reason": "The REST page renders Update as the bare collection URI; the SDK PUTs the item route /modelcomparisons/{comparisonId}, the item-route PUT the official Python client uses for comparison settings.",
+					"evidence": "dataikuapi/dss/evaluationcomparison.py (settings save PUTs the item route; DSSModelComparison inherits it); item route per src/resources/comparisons.ts"
+				}
+			},
+			{
+				"section": "Model Comparisons",
+				"subsection": "Model Comparisons",
+				"name": "Delete",
+				"method": "DELETE",
+				"uri": "/projects/{projectKey}/modelcomparisons/{mcId}",
+				"docAnchor": "#model-comparisons-model-comparisons-delete",
+				"status": "implemented",
+				"sdk": [
+					"ModelComparisonsResource.delete"
+				],
+				"cli": [
+					"dss model-comparison delete"
+				],
+				"note": null,
+				"verification": "source-review"
+			}
+		],
+		"Evaluation Comparisons": [
+			{
+				"section": "Evaluation Comparisons",
+				"subsection": "Evaluation comparisons",
+				"name": "List",
+				"method": "GET",
+				"uri": "/projects/{projectKey}/evaluationcomparisons",
+				"docAnchor": "#evaluation-comparisons-evaluation-comparisons-get",
+				"status": "implemented",
+				"sdk": [
+					"EvaluationComparisonsResource.list"
+				],
+				"cli": [
+					"dss evaluation-comparison list"
+				],
+				"note": null,
+				"verification": "request-trace"
+			},
+			{
+				"section": "Evaluation Comparisons",
+				"subsection": "Evaluation comparisons",
+				"name": "Get",
+				"method": "GET",
+				"uri": "/projects/{projectKey}/evaluationcomparisons/{comparisonId}",
+				"docAnchor": "#evaluation-comparisons-evaluation-comparisons-get-1",
+				"status": "implemented",
+				"sdk": [
+					"EvaluationComparisonsResource.get"
+				],
+				"cli": [
+					"dss evaluation-comparison delete",
+					"dss evaluation-comparison get"
+				],
+				"note": null,
+				"verification": "source-review"
+			},
+			{
+				"section": "Evaluation Comparisons",
+				"subsection": "Evaluation comparisons",
+				"name": "Create an evaluation comparison",
+				"method": "POST",
+				"uri": "/projects/{projectKey}/evaluationcomparisons",
+				"docAnchor": "#evaluation-comparisons-evaluation-comparisons-post",
+				"status": "implemented",
+				"sdk": [
+					"EvaluationComparisonsResource.create"
+				],
+				"cli": [
+					"dss evaluation-comparison create"
+				],
+				"note": null,
+				"verification": "source-review"
+			},
+			{
+				"section": "Evaluation Comparisons",
+				"subsection": "Evaluation comparisons",
+				"name": "Update",
+				"method": "PUT",
+				"uri": "/projects/{projectKey}/evaluationcomparisons/",
+				"docAnchor": "#evaluation-comparisons-evaluation-comparisons-put",
+				"status": "implemented",
+				"sdk": [
+					"EvaluationComparisonsResource.update"
+				],
+				"cli": [
+					"dss evaluation-comparison update"
+				],
+				"note": null,
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "PUT /projects/{projectKey}/evaluationcomparisons/{comparisonId}",
+					"reason": "The REST page renders Update as the bare collection URI; the SDK PUTs the item route /evaluationcomparisons/{comparisonId}, as the official Python client (DSSEvaluationComparisonSettings.save) does.",
+					"evidence": "dataikuapi/dss/evaluationcomparison.py (DSSEvaluationComparisonSettings.save)"
+				}
+			},
+			{
+				"section": "Evaluation Comparisons",
+				"subsection": "Evaluation comparisons",
+				"name": "Delete",
+				"method": "DELETE",
+				"uri": "/projects/{projectKey}/evaluationcomparisons/{comparisonId}",
+				"docAnchor": "#evaluation-comparisons-evaluation-comparisons-delete",
+				"status": "implemented",
+				"sdk": [
+					"EvaluationComparisonsResource.delete"
+				],
+				"cli": [
+					"dss evaluation-comparison delete"
+				],
+				"note": null,
+				"verification": "source-review"
+			}
+		],
+		"Feature Store": [
+			{
+				"section": "Feature Store",
+				"subsection": "Feature Store",
+				"name": "List Feature Groups",
+				"method": "GET",
+				"uri": "/publicapi/feature-store/feature-groups",
+				"docAnchor": "#feature-store-feature-store-get",
+				"status": "implemented",
+				"sdk": [
+					"FeatureStoreResource.listFeatureGroups"
+				],
+				"cli": [
+					"dss feature-store list-feature-groups"
+				],
+				"note": null,
+				"verification": "source-review",
+				"deviation": {
+					"sdkRequest": "GET /public/api/feature-store/feature-groups",
+					"reason": "The REST page prints the base as /publicapi/...; that path answers 404 on DSS 15.0.1 and the official Python client (DSSFeatureStore.list_feature_groups) calls /feature-store/feature-groups under /public/api.",
+					"evidence": "dataikuapi/dss/feature_store.py"
+				}
+			}
+		]
+	},
+	"sdkOnly": [
+		{
+			"sdk": "DataQualityResource.rules",
+			"endpoints": [
+				"GET /projects/{projectKey}/datasets/{datasetName}/data-quality/rules"
+			],
+			"viaCli": [
+				{
+					"sdk": "DataQualityResource.listRules",
+					"cli": [
+						"dss data-quality create-rule",
+						"dss data-quality rules"
+					]
+				}
+			],
+			"note": "No handler calls this method directly; CLI actions reach it through the listed public method."
+		},
+		{
+			"sdk": "FoldersResource.resolveId",
+			"endpoints": [
+				"GET /projects/{projectKey}/managedfolders/"
+			],
+			"viaCli": [],
+			"note": "No CLI action reaches this method; the same endpoint is reached through other CLI-backed methods or helpers."
+		},
+		{
+			"sdk": "FuturesResource.state",
+			"endpoints": [
+				"GET /futures/{jobId}{?peek}"
+			],
+			"viaCli": [
+				{
+					"sdk": "FuturesResource.get",
+					"cli": [
+						"dss future get"
+					]
+				},
+				{
+					"sdk": "FuturesResource.peek",
+					"cli": [
+						"dss future peek"
+					]
+				}
+			],
+			"note": "No handler calls this method directly; CLI actions reach it through the listed public method."
+		},
+		{
+			"sdk": "JobsResource.buildOutputs",
+			"endpoints": [
+				"POST /projects/{projectKey}/jobs"
+			],
+			"viaCli": [
+				{
+					"sdk": "JobsResource.build",
+					"cli": [
+						"dss job build"
+					]
+				},
+				{
+					"sdk": "JobsResource.buildAndWait",
+					"cli": [
+						"dss job build",
+						"dss job build-and-wait"
+					]
+				}
+			],
+			"note": "No handler calls this method directly; CLI actions reach it through the listed public method."
+		},
+		{
+			"sdk": "JobsResource.log",
+			"endpoints": [
+				"GET /projects/{projectKey}/jobs/{jobId}/log{?activity}"
+			],
+			"viaCli": [
+				{
+					"sdk": "JobsResource.logFromUrl",
+					"cli": [
+						"dss job log-url"
+					]
+				},
+				{
+					"sdk": "JobsResource.wait",
+					"cli": [
+						"dss job monitor",
+						"dss job wait",
+						"dss job watch"
+					]
+				}
+			],
+			"note": "No handler calls this method directly; CLI actions reach it through the listed public method."
+		},
+		{
+			"sdk": "NotebooksResource.createJupyter",
+			"endpoints": [
+				"POST /projects/{projectKey}/jupyter-notebooks/{notebookName}"
+			],
+			"viaCli": [
+				{
+					"sdk": "NotebooksResource.saveOrCreateJupyter",
+					"cli": [
+						"dss notebook save-jupyter"
+					]
+				}
+			],
+			"note": "No handler calls this method directly; CLI actions reach it through the listed public method."
+		},
+		{
+			"sdk": "NotebooksResource.saveJupyter",
+			"endpoints": [
+				"PUT /projects/{projectKey}/jupyter-notebooks/{notebookName}"
+			],
+			"viaCli": [
+				{
+					"sdk": "NotebooksResource.saveOrCreateJupyter",
+					"cli": [
+						"dss notebook save-jupyter"
+					]
+				}
+			],
+			"note": "No handler calls this method directly; CLI actions reach it through the listed public method."
+		},
+		{
+			"sdk": "PluginsResource.getFileBytes",
+			"endpoints": [
+				"GET /plugins/{pluginId}/contents/{path}"
+			],
+			"viaCli": [],
+			"note": "No CLI action reaches this method; the same endpoint is reached through other CLI-backed methods or helpers."
+		},
+		{
+			"sdk": "RecipesResource.setPayload",
+			"endpoints": [
+				"PUT /projects/{projectKey}/recipes/{recipeName}"
+			],
+			"viaCli": [],
+			"note": "No CLI action reaches this method; the same endpoint is reached through other CLI-backed methods or helpers."
+		},
+		{
+			"sdk": "ScenariosResource.runAndWait",
+			"endpoints": [
+				"POST /projects/{projectKey}/scenarios/{scenarioId}/run",
+				"GET /projects/{projectKey}/scenarios/{scenarioId}/get-run-for-trigger/{?triggerId}{?triggerRunId}",
+				"GET /projects/{projectKey}/scenarios/trigger/{scenarioId}/{triggerId}{?triggerRunId}"
+			],
+			"viaCli": [],
+			"note": "No CLI action reaches this method; the same endpoint is reached through other CLI-backed methods or helpers."
+		},
+		{
+			"sdk": "SqlResource.finishStreaming",
+			"endpoints": [
+				"GET /sql/queries/{queryId}/finish-streaming"
+			],
+			"viaCli": [
+				{
+					"sdk": "SqlResource.query",
+					"cli": [
+						"dss sql query"
+					]
+				}
+			],
+			"note": "No handler calls this method directly; CLI actions reach it through the listed public method."
+		},
+		{
+			"sdk": "SqlResource.startQuery",
+			"endpoints": [
+				"POST /sql/queries/"
+			],
+			"viaCli": [
+				{
+					"sdk": "SqlResource.query",
+					"cli": [
+						"dss sql query"
+					]
+				}
+			],
+			"note": "No handler calls this method directly; CLI actions reach it through the listed public method."
+		},
+		{
+			"sdk": "SqlResource.streamResults",
+			"endpoints": [
+				"GET /sql/queries/{queryId}/stream{?format}{?formatParams}"
+			],
+			"viaCli": [
+				{
+					"sdk": "SqlResource.query",
+					"cli": [
+						"dss sql query"
+					]
+				}
+			],
+			"note": "No handler calls this method directly; CLI actions reach it through the listed public method."
+		}
+	],
+	"sourceOnlyEndpoints": {
+		"basis": "Observed by driving every public SDK resource method against a fake local transport; a lower bound (methods whose requests need a valid body are not all reached). Routes under /dip/publicapi are outside the documented /public/api contract.",
+		"count": 145,
+		"endpoints": [
+			{
+				"prefix": "/dip/publicapi",
+				"method": "DELETE",
+				"path": "/futures/{}",
+				"sdk": [
+					"ProjectGitResource.abortFuture"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "DELETE",
+				"path": "/projects/{}/git/lib-git-refs/{}",
+				"sdk": [
+					"ProjectGitResource.removeLibrary"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "DELETE",
+				"path": "/projects/{}/git/remotes/origin",
+				"sdk": [
+					"ProjectGitResource.removeRemote"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "DELETE",
+				"path": "/projects/{}/git/remotes/{}",
+				"sdk": [
+					"ProjectGitResource.removeRemote"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/futures/{}",
+				"sdk": [
+					"MlTasksResource.modelsSnippets",
+					"ProjectGitResource.getFutureState",
+					"ProjectGitResource.waitForFuture"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/projects/{}/git/actions/diff",
+				"sdk": [
+					"ProjectGitResource.diff"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/projects/{}/git/actions/log",
+				"sdk": [
+					"ProjectGitResource.log"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/projects/{}/git/branches",
+				"sdk": [
+					"ProjectGitResource.listBranches"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/projects/{}/git/current-branch",
+				"sdk": [
+					"ProjectGitResource.currentBranch"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/projects/{}/git/lib-git-refs",
+				"sdk": [
+					"ProjectGitResource.listLibraries"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/projects/{}/git/remotes/origin",
+				"sdk": [
+					"ProjectGitResource.getRemote"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/projects/{}/git/remotes/{}",
+				"sdk": [
+					"ProjectGitResource.getRemote"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/projects/{}/git/status",
+				"sdk": [
+					"ProjectGitResource.status"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "GET",
+				"path": "/projects/{}/git/tags",
+				"sdk": [
+					"ProjectGitResource.listTags"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/commit",
+				"sdk": [
+					"ProjectGitResource.commit"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/deleteBranch",
+				"sdk": [
+					"ProjectGitResource.deleteBranch"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/deleteTag",
+				"sdk": [
+					"ProjectGitResource.deleteTag"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/fetch",
+				"sdk": [
+					"ProjectGitResource.fetch"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/git-refs/push-all",
+				"sdk": [
+					"ProjectGitResource.pushAllLibraries"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/git-refs/reset-all",
+				"sdk": [
+					"ProjectGitResource.resetAllLibraries"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/pullRebase",
+				"sdk": [
+					"ProjectGitResource.pull"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/push",
+				"sdk": [
+					"ProjectGitResource.push"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/resetToLocalHeadState",
+				"sdk": [
+					"ProjectGitResource.resetToHead"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/resetToRemoteHeadState",
+				"sdk": [
+					"ProjectGitResource.resetToUpstream"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/revertCommit",
+				"sdk": [
+					"ProjectGitResource.revertCommit"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/revertToRevision",
+				"sdk": [
+					"ProjectGitResource.revertToRevision"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/actions/switchBranch",
+				"sdk": [
+					"ProjectGitResource.switchBranch"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/branches",
+				"sdk": [
+					"ProjectGitResource.createBranch"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/lib-git-refs/action/push",
+				"sdk": [
+					"ProjectGitResource.pushLibrary"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/lib-git-refs/action/reset",
+				"sdk": [
+					"ProjectGitResource.resetLibrary"
+				]
+			},
+			{
+				"prefix": "/dip/publicapi",
+				"method": "POST",
+				"path": "/projects/{}/git/tags",
+				"sdk": [
+					"ProjectGitResource.createTag"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/admin/global-tag-categories/{}",
+				"sdk": [
+					"GlobalTagsResource.deleteCategory"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/admin/global-tag-categories/{}/tags/{}",
+				"sdk": [
+					"GlobalTagsResource.deleteTag"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/api-deployer/deployments/{}",
+				"sdk": [
+					"ApiDeployerResource.deleteDeployment"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/api-deployer/infras/{}",
+				"sdk": [
+					"ApiDeployerResource.deleteInfra"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/api-deployer/services/{}",
+				"sdk": [
+					"ApiDeployerResource.deleteService"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/api-deployer/services/{}/versions/{}",
+				"sdk": [
+					"ApiDeployerResource.deleteServiceVersion"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/meanings/{}",
+				"sdk": [
+					"MeaningsResource.delete"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/messaging-channels/{}",
+				"sdk": [
+					"MessagingChannelsResource.delete"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/projects/PK/flow/zones/{}",
+				"sdk": [
+					"FlowZonesResource.recreate"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/projects/{}/bundles/exported/{}",
+				"sdk": [
+					"BundlesResource.deleteExported"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/projects/{}/bundles/imported/{}",
+				"sdk": [
+					"BundlesResource.deleteImported"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/projects/{}/datasets/{}/statistics/worksheets/{}",
+				"sdk": [
+					"StatisticsResource.deleteWorksheet"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/projects/{}/evaluationstores/{}",
+				"sdk": [
+					"ModelEvaluationStoresResource.delete"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/projects/{}/flow/zones/{}",
+				"sdk": [
+					"FlowZonesResource.delete"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/projects/{}/models/lab/{}/{}",
+				"sdk": [
+					"MlTasksResource.delete"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/projects/{}/savedmodels/{}",
+				"sdk": [
+					"SavedModelsResource.delete"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "DELETE",
+				"path": "/projects/{}/sql-notebooks/{}",
+				"sdk": [
+					"NotebooksResource.deleteSql"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/admin/code-envs/{}/{}/logs",
+				"sdk": [
+					"CodeEnvsResource.listLogs"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/admin/code-envs/{}/{}/logs/{}",
+				"sdk": [
+					"CodeEnvsResource.getLog"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/admin/code-envs/{}/{}/usages",
+				"sdk": [
+					"CodeEnvsResource.listUsages"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/admin/code-envs/{}/{}/{}/version",
+				"sdk": [
+					"CodeEnvsResource.getVersionForProject"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/api-deployer/deployments",
+				"sdk": [
+					"ApiDeployerResource.listDeployments"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/api-deployer/deployments/{}",
+				"sdk": [
+					"ApiDeployerResource.getDeployment"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/api-deployer/deployments/{}/settings",
+				"sdk": [
+					"ApiDeployerResource.getDeploymentSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/api-deployer/deployments/{}/status",
+				"sdk": [
+					"ApiDeployerResource.getDeploymentStatus"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/api-deployer/infras",
+				"sdk": [
+					"ApiDeployerResource.listInfras"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/api-deployer/infras/{}",
+				"sdk": [
+					"ApiDeployerResource.getInfra"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/api-deployer/services",
+				"sdk": [
+					"ApiDeployerResource.listServices"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/api-deployer/services/{}",
+				"sdk": [
+					"ApiDeployerResource.getService"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/api-deployer/stages",
+				"sdk": [
+					"ApiDeployerResource.listStages"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/apps",
+				"sdk": [
+					"ApplicationsResource.listApps"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/apps/{}",
+				"sdk": [
+					"ApplicationsResource.compareAppManifest",
+					"ApplicationsResource.getAppManifest"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/apps/{}/instances",
+				"sdk": [
+					"ApplicationsResource.listInstances"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/business-apps",
+				"sdk": [
+					"ApplicationsResource.listBusinessApps"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/business-apps/{}",
+				"sdk": [
+					"ApplicationsResource.getBusinessApp"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/business-apps/{}/instances",
+				"sdk": [
+					"ApplicationsResource.listBusinessAppInstances"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/business-apps/{}/instances/{}/permissions/{}",
+				"sdk": [
+					"ApplicationsResource.getBusinessAppInstanceUserPermissions"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/business-apps/{}/settings",
+				"sdk": [
+					"ApplicationsResource.getBusinessAppSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/connections/{}/info",
+				"sdk": [
+					"ConnectionsResource.info"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/connections/{}/test",
+				"sdk": [
+					"ConnectionsResource.adminTest"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/feature-store/feature-groups",
+				"sdk": [
+					"FeatureStoreResource.listFeatureGroups"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/messaging-channels",
+				"sdk": [
+					"MessagingChannelsResource.list"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/messaging-channels/{}",
+				"sdk": [
+					"MessagingChannelsResource.get"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/messaging-channels/{}/permissions",
+				"sdk": [
+					"MessagingChannelsResource.getPermissions"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/messaging-channels/{}/settings",
+				"sdk": [
+					"MessagingChannelsResource.getSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/project-deployer/deployments/{}/testing-status",
+				"sdk": [
+					"ProjectDeployerResource.getTestingStatus"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/project-deployer/projects/{}/settings",
+				"sdk": [
+					"ProjectDeployerResource.getProjectSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/PK/apiservices/{}/settings",
+				"sdk": [
+					"ApiServicesResource.addPredictionEndpoint"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/PK/datasets/{}/column-lineage",
+				"sdk": [
+					"DatasetsResource.getColumnLineage"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/PK/datasets/{}/finish-streaming",
+				"sdk": [
+					"DatasetsResource.download",
+					"DatasetsResource.preview"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/PK/flow/graph",
+				"sdk": [
+					"ProjectsResource.map"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/PK/flow/zones",
+				"sdk": [
+					"ProjectsResource.map"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/PK/flow/zones/{}",
+				"sdk": [
+					"FlowZonesResource.recreate",
+					"FlowZonesResource.update"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/PK/scenarios/{}/{}/scenario-run-report",
+				"sdk": [
+					"ScenariosResource.getRunReport"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}",
+				"sdk": [
+					"ApplicationsResource.deleteInstance",
+					"ApplicationsResource.getManifestVersion",
+					"ApplicationsResource.getProjectAppType",
+					"ApplicationsResource.getProjectDetails",
+					"ApplicationsResource.readManifestVersion",
+					"ApplicationsResource.saveInstanceManifest",
+					"ProjectsResource.get"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/apiservices/{}/packages/{}/summary",
+				"sdk": [
+					"ApiServicesResource.getPackageSummary"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/apiservices/{}/settings",
+				"sdk": [
+					"ApiServicesResource.addPredictionEndpoint",
+					"ApiServicesResource.getSettings",
+					"ApiServicesResource.listPackages"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/app-manifest",
+				"sdk": [
+					"ApplicationsResource.compareAppManifest",
+					"ApplicationsResource.deleteInstance",
+					"ApplicationsResource.getInstanceManifest",
+					"ApplicationsResource.getManifestVersion",
+					"ApplicationsResource.readManifestVersion",
+					"ApplicationsResource.saveInstanceManifest"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/datasets/{}/finish-streaming",
+				"sdk": [
+					"DatasetsResource.verifyStreamComplete"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/datasets/{}/uploaded/files",
+				"sdk": [
+					"DatasetsResource.listUploadedFiles"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/evaluationstores",
+				"sdk": [
+					"ModelEvaluationStoresResource.list"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/evaluationstores/{}",
+				"sdk": [
+					"ModelEvaluationStoresResource.get"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/evaluationstores/{}/evaluations",
+				"sdk": [
+					"ModelEvaluationStoresResource.listEvaluations"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/flow/graph",
+				"sdk": [
+					"ProjectsResource.flow",
+					"ProjectsResource.flowTopology",
+					"ProjectsResource.topologyFingerprint"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/flow/zones",
+				"sdk": [
+					"FlowZonesResource.list"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/flow/zones/{}",
+				"sdk": [
+					"FlowZonesResource.get"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/flow/zones/{}/graph",
+				"sdk": [
+					"FlowZonesResource.graph"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/managedfolders/{}/metrics/last",
+				"sdk": [
+					"MetricsResource.getFolderMetrics"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/recipes/{}/schema-update",
+				"sdk": [
+					"RecipesResource.computeSchemaUpdates"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/settings",
+				"sdk": [
+					"ProjectsResource.getSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/sql-notebooks",
+				"sdk": [
+					"NotebooksResource.listSql"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/sql-notebooks/{}",
+				"sdk": [
+					"NotebooksResource.getSql",
+					"NotebooksResource.saveOrCreateSql"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "GET",
+				"path": "/projects/{}/sql-notebooks/{}/history",
+				"sdk": [
+					"NotebooksResource.getSqlHistory"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/admin/code-envs/{}/{}/images",
+				"sdk": [
+					"CodeEnvsResource.updateImages"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/admin/code-envs/{}/{}/jupyter",
+				"sdk": [
+					"CodeEnvsResource.setJupyterSupport"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/admin/code-envs/{}/{}/packages",
+				"sdk": [
+					"CodeEnvsResource.updatePackages"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/api-deployer/deployments",
+				"sdk": [
+					"ApiDeployerResource.createDeployment"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/api-deployer/deployments/{}/actions/update",
+				"sdk": [
+					"ApiDeployerResource.startDeploymentUpdate"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/api-deployer/infras",
+				"sdk": [
+					"ApiDeployerResource.createInfra"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/api-deployer/services",
+				"sdk": [
+					"ApiDeployerResource.createService"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/api-deployer/services/{}/versions",
+				"sdk": [
+					"ApiDeployerResource.publishServiceVersion"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/apps/{}/instances",
+				"sdk": [
+					"ApplicationsResource.createInstance"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/business-apps/install-from-archive",
+				"sdk": [
+					"ApplicationsResource.installBusinessAppFromArchive"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/business-apps/{}/instances",
+				"sdk": [
+					"ApplicationsResource.createBusinessAppInstance"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/business-apps/{}/instances/{}/upgrade",
+				"sdk": [
+					"ApplicationsResource.upgradeBusinessAppInstance"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/messaging-channels",
+				"sdk": [
+					"MessagingChannelsResource.create"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/messaging-channels/{}/actions/send",
+				"sdk": [
+					"MessagingChannelsResource.send"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/plugins/{}/actions/{}",
+				"sdk": [
+					"PluginsResource.devGitAction"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/project-deployer/deployments/{}/run-test-scenarios",
+				"sdk": [
+					"ProjectDeployerResource.runTestScenarios"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/PK/evaluationstores",
+				"sdk": [
+					"ModelEvaluationStoresResource.create"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/PK/flow/tools/propagate-schema",
+				"sdk": [
+					"FlowResource.propagateSchema",
+					"FlowResource.propagateSchemaAndWait"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/PK/flow/zones",
+				"sdk": [
+					"FlowZonesResource.create",
+					"FlowZonesResource.recreate"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/PK/sql-notebooks/{}/history/clear",
+				"sdk": [
+					"NotebooksResource.clearSqlHistory"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/import/upload",
+				"sdk": [
+					"ProjectsResource.prepareProjectImport"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/import/{}/process",
+				"sdk": [
+					"ProjectsResource.processProjectImport"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/{}/actions/renameDataset",
+				"sdk": [
+					"DatasetsResource.rename"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/{}/apiservices/{}",
+				"sdk": [
+					"ApiServicesResource.create"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/{}/datasets/{}/actions/testAndDetectSettings/externalSQL",
+				"sdk": [
+					"DatasetsResource.detectSqlSchema"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/{}/datasets/{}/actions/testAndDetectSettings/fsLike",
+				"sdk": [
+					"DatasetsResource.detectUploadedFormat"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/{}/export",
+				"sdk": [
+					"ProjectsResource.exportArchive"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/{}/flow/zones/{}/add-items",
+				"sdk": [
+					"FlowZonesResource.moveItem",
+					"FlowZonesResource.moveItems"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/{}/models/lab/{}/{}/settings",
+				"sdk": [
+					"MlTasksResource.saveSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/{}/sql-notebooks",
+				"sdk": [
+					"NotebooksResource.createSql"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "POST",
+				"path": "/projects/{}/webapps",
+				"sdk": [
+					"WebappsResource.create"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/api-deployer/deployments/{}/settings",
+				"sdk": [
+					"ApiDeployerResource.saveDeploymentSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/business-apps/{}/settings",
+				"sdk": [
+					"ApplicationsResource.saveBusinessAppSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/messaging-channels/{}/permissions",
+				"sdk": [
+					"MessagingChannelsResource.setPermissions"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/messaging-channels/{}/settings",
+				"sdk": [
+					"MessagingChannelsResource.saveSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/projects/PK/apiservices/{}/settings",
+				"sdk": [
+					"ApiServicesResource.addPredictionEndpoint"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/projects/PK/flow/zones/{}",
+				"sdk": [
+					"FlowZonesResource.recreate",
+					"FlowZonesResource.update"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/projects/{}/apiservices/{}/settings",
+				"sdk": [
+					"ApiServicesResource.addPredictionEndpoint",
+					"ApiServicesResource.saveSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/projects/{}/bundles/exported/{}",
+				"sdk": [
+					"BundlesResource.exportBundle"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/projects/{}/settings",
+				"sdk": [
+					"ProjectsResource.setSettings"
+				]
+			},
+			{
+				"prefix": "/public/api",
+				"method": "PUT",
+				"path": "/projects/{}/sql-notebooks/{}",
+				"sdk": [
+					"NotebooksResource.saveOrCreateSql",
+					"NotebooksResource.saveSql"
+				]
 			}
 		]
 	}
