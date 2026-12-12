@@ -201,9 +201,11 @@ describe("mutating calls", () => {
 });
 
 describe("agent-eval CLI", () => {
-	it("defines the three required cases with unique ids", () => {
+	it("defines the required cases with unique ids", () => {
 		const ids = EVAL_CASES.map((evalCase,) => evalCase.id,);
-		expect(ids,).toEqual(["scenario-fix", "data-question", "build-flow",],);
+		expect(ids,).toEqual(["scenario-fix", "data-question", "build-flow", "native-app",],);
+		expect(new Set(ids,).size,).toBe(ids.length,);
+		expect(parseAgentEvalArgs(["--case", "native-app",],).cases,).toEqual(["native-app",],);
 		expect(EVAL_CASES.find((evalCase,) => evalCase.id === "data-question",)?.readOnly,).toBe(true,);
 	});
 

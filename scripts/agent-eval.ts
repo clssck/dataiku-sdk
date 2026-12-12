@@ -313,6 +313,8 @@ async function runCase(
 		cleanedUp: false,
 	};
 	let projectMayExist = false;
+	let agentRan = false;
+	let sessionMetrics: SessionMetrics | undefined;
 	try {
 		log(`[${evalCase.id}] provisioning ${projectKey}`,);
 		projectMayExist = true;
@@ -350,6 +352,7 @@ async function runCase(
 		];
 		log(`[${evalCase.id}] running agent (max ${options.maxTime})`,);
 		const started = Date.now();
+		agentRan = true;
 		const agent = await run(command, {
 			cwd: dirs.workspace,
 			env: childEnv(credentials, dirs.agentConfig, {
@@ -366,6 +369,7 @@ async function runCase(
 		if (sessionName) {
 			const rawSession = await Bun.file(path.join(dirs.sessions, sessionName,),).text();
 			metrics = parseSessionLog(rawSession,);
+			sessionMetrics = metrics;
 			record.sessionFile = `${evalCase.id}.session.jsonl`;
 			await Bun.write(
 				path.join(outDir, record.sessionFile,),
@@ -407,27 +411,66 @@ async function runCase(
 		if (options.keep) {
 			log(`[${evalCase.id}] --keep: project ${projectKey} and ${root} left in place`,);
 		} else {
-			record.cleanedUp = await cleanup(ctx, projectKey, projectMayExist, root,);
+			record.cleanedUp = await cleanup(
+				evalCase,
+				ctx,
+				projectKey,
+				projectMayExist,
+				root,
+				agentRan,
+				sessionMetrics,
+			);
 		}
 	}
 	return record;
 }
 
-/** Delete the case project (only an `AGENTEVAL_` key this run created) and the temp root. */
-async function cleanup(
+/**
+ * Tear a case down: the case's own cleanup first (resources the agent may have
+ * created outside the project, e.g. app instances), then the case project (only
+ * an `AGENTEVAL_` key this run created, and not while the case reports an
+ * unresolved dependent), then the temp root.
+ */
+export async function cleanup(
+	evalCase: EvalCase,
 	ctx: CaseContext,
 	projectKey: string,
 	projectMayExist: boolean,
 	root: string,
+	agentRan: boolean,
+	metrics: SessionMetrics | undefined,
 ): Promise<boolean> {
 	let ok = true;
-	if (projectMayExist && projectKey.startsWith(PROJECT_PREFIX,)) {
+	let retainProject = false;
+	if (projectMayExist && evalCase.cleanup) {
 		try {
-			await ctx.dss(["project", "delete", projectKey, "--drop-data", "--if-exists",],);
+			const result = await evalCase.cleanup(ctx, { agentRan, metrics, },);
+			for (const note of result.notes) log(`[${evalCase.id}] cleanup: ${note}`,);
+			ok = result.ok;
+			retainProject = result.retainProject;
 		} catch (error) {
 			ok = false;
-			log(`cleanup of ${projectKey} FAILED: ${(error as Error).message}`,);
+			retainProject = true;
+			log(
+				`[${evalCase.id}] cleanup FAILED, project ${projectKey} retained: ${(error as Error).message}`,
+			);
 		}
+	}
+	if (projectMayExist && projectKey.startsWith(PROJECT_PREFIX,)) {
+		if (retainProject) {
+			log(`project ${projectKey} retained for recovery; delete it by hand once resolved`,);
+		} else {
+			try {
+				await ctx.dss(["project", "delete", projectKey, "--drop-data", "--if-exists",],);
+			} catch (error) {
+				ok = false;
+				log(`cleanup of ${projectKey} FAILED: ${(error as Error).message}`,);
+			}
+		}
+	}
+	if (retainProject) {
+		log(`temp root ${root} retained with the project`,);
+		return false;
 	}
 	try {
 		await fsp.rm(root, { recursive: true, force: true, },);

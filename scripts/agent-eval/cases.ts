@@ -5,6 +5,7 @@
  */
 import * as path from "node:path";
 
+import { nativeApp, } from "./native-app.js";
 import type { SessionMetrics, } from "./session-log.js";
 
 export interface DssResult {
@@ -44,6 +45,15 @@ export interface Verdict {
 	reason: string;
 }
 
+/** Outcome of a case's own teardown, run before the case project is deleted. */
+export interface CaseCleanupResult {
+	/** False when something this case owns could not be removed. */
+	ok: boolean;
+	/** True when the case project must stay so an unresolved dependent stays discoverable. */
+	retainProject: boolean;
+	notes: string[];
+}
+
 export interface EvalCase {
 	id: string;
 	title: string;
@@ -52,6 +62,16 @@ export interface EvalCase {
 	setup(ctx: CaseContext,): Promise<void>;
 	prompt(ctx: CaseContext,): string;
 	verify(ctx: CaseContext, outcome: RunOutcome,): Promise<Verdict>;
+	/**
+	 * Remove resources the agent may have created outside the case project
+	 * (they are not covered by deleting the project). `agentRan` is true once
+	 * the agent was launched; `metrics` is its parsed session, undefined when no
+	 * log exists, so creations by an agent that left no log cannot be ruled out.
+	 */
+	cleanup?(
+		ctx: CaseContext,
+		options: { agentRan: boolean; metrics: SessionMetrics | undefined; },
+	): Promise<CaseCleanupResult>;
 }
 
 interface Column {
@@ -401,4 +421,4 @@ const buildFlow: EvalCase = {
 	},
 };
 
-export const EVAL_CASES: EvalCase[] = [scenarioFix, dataQuestion, buildFlow,];
+export const EVAL_CASES: EvalCase[] = [scenarioFix, dataQuestion, buildFlow, nativeApp,];

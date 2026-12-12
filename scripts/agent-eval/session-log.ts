@@ -38,6 +38,13 @@ export interface FailedDssCall extends DssError {
 	/** Every dss invocation of the tool call, when the failure is ambiguous. */
 	candidates?: string[][];
 }
+/** Raw output of one tool call that ran `dss`, with every invocation it contained. */
+export interface DssToolResult {
+	tool: string;
+	toolCallId: string;
+	invocations: string[][];
+	text: string;
+}
 
 export interface SessionMetrics {
 	model?: string;
@@ -46,6 +53,8 @@ export interface SessionMetrics {
 	toolCalls: number;
 	toolCallsByTool: Record<string, number>;
 	dssInvocations: DssInvocation[];
+	/** Tool output per tool call that ran `dss`; absent for a call whose result was never logged. */
+	dssResults: DssToolResult[];
 	failedDssCalls: FailedDssCall[];
 	usageErrors: number;
 	tokens: SessionTokens;
@@ -71,6 +80,7 @@ export function parseSessionLog(jsonl: string,): SessionMetrics {
 		toolCalls: 0,
 		toolCallsByTool: {},
 		dssInvocations: [],
+		dssResults: [],
 		failedDssCalls: [],
 		usageErrors: 0,
 		tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, cost: 0, },
@@ -141,6 +151,12 @@ export function parseSessionLog(jsonl: string,): SessionMetrics {
 				.map((block,) => String(block?.["text"],),)
 				.join("\n",);
 			metrics.dssOutputChars += text.length;
+			metrics.dssResults.push({
+				tool: call.name,
+				toolCallId: call.id,
+				invocations: call.invocations,
+				text,
+			},);
 			const errors = extractDssErrors(text,);
 			errors.forEach((error, index,) => {
 				const failed: FailedDssCall = { ...error, tool: call.name, toolCallId: call.id, argv: null, };
