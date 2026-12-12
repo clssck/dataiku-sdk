@@ -1,5 +1,5 @@
 import { parseBooleanOption, } from "./coerce.js";
-import { unknownFlagError, unsupportedHelpFlag, UsageError, } from "./usage.js";
+import { unknownFlagError, UsageError, } from "./usage.js";
 
 /**
  * Positional arguments scanned with the same flag grammar as `parseArgs`, so
@@ -131,6 +131,13 @@ export const FLAG_ALIASES: Record<string, string> = {
 	"zone-name": "zone",
 	rows: "max-rows",
 };
+
+// Lists limit objects, not rows. Only preview shares --limit with --max-rows.
+const PREVIEW_ALIASES = { ...FLAG_ALIASES, limit: "max-rows", };
+
+export function flagAliasesFor(resource?: string, action?: string,): Record<string, string> {
+	return resource === "dataset" && action === "preview" ? PREVIEW_ALIASES : FLAG_ALIASES;
+}
 
 export const VALUE_FLAGS = new Set([
 	"fields",
@@ -405,9 +412,19 @@ export const KNOWN_LONG_FLAGS = new Set([
 	...Object.values(FLAG_ALIASES,),
 ],);
 
-export function normalizeLongFlag(rawFlagName: string, argv: string[],): string {
-	if (rawFlagName === "help") throw unsupportedHelpFlag();
-	const flagName = FLAG_ALIASES[rawFlagName] ?? rawFlagName;
+export function normalizeLongFlag(
+	rawFlagName: string,
+	argv: string[],
+	positional?: string[],
+): string {
+	let aliases = FLAG_ALIASES;
+	if (rawFlagName === "limit") {
+		const [resource, action,] = positional && positional.length >= 2
+			? positional
+			: rawPositionals(argv,);
+		aliases = flagAliasesFor(resource, action,);
+	}
+	const flagName = aliases[rawFlagName] ?? rawFlagName;
 	if (!KNOWN_LONG_FLAGS.has(rawFlagName,) && !KNOWN_LONG_FLAGS.has(flagName,)) {
 		throw commandUnknownFlagError(`--${rawFlagName}`, argv,);
 	}
@@ -483,11 +500,15 @@ export function parseArgs(argv: string[],): ParsedArgs {
 			positional.push(...argv.slice(i + 1,),);
 			break;
 		}
-		if (arg.startsWith("--",)) {
+		if (arg === "-h" || arg === "--help") {
+			flags["help"] = true;
+		} else if (arg.startsWith("-h=",)) {
+			throw commandUnknownFlagError("-h", argv,);
+		} else if (arg.startsWith("--",)) {
 			const eqIdx = arg.indexOf("=",);
 			if (eqIdx !== -1) {
 				const raw = arg.slice(2, eqIdx,);
-				const flagName = normalizeLongFlag(raw, argv,);
+				const flagName = normalizeLongFlag(raw, argv, positional,);
 				const value = arg.slice(eqIdx + 1,);
 				if (BOOLEAN_FLAGS.has(flagName,)) {
 					flags[flagName] = parseBooleanOption(value, `--${flagName}`,)!;
@@ -496,7 +517,7 @@ export function parseArgs(argv: string[],): ParsedArgs {
 				}
 			} else {
 				const rawFlagName = arg.slice(2,);
-				const flagName = normalizeLongFlag(rawFlagName, argv,);
+				const flagName = normalizeLongFlag(rawFlagName, argv, positional,);
 				if (BOOLEAN_FLAGS.has(flagName,)) {
 					flags[flagName] = true;
 				} else {
@@ -516,7 +537,6 @@ export function parseArgs(argv: string[],): ParsedArgs {
 					i++;
 				}
 			} else {
-				if (arg[1] === "h") throw unsupportedHelpFlag();
 				throw commandUnknownFlagError(`-${arg[1]}`, argv,);
 			}
 		} else {

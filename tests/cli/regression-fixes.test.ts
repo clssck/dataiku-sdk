@@ -1019,7 +1019,7 @@ describe("CLI regression fixes", () => {
 			expect.objectContaining({
 				name: "max-rows",
 				kind: "value",
-				aliases: expect.arrayContaining(["rows",],),
+				aliases: expect.arrayContaining(["rows", "limit",],),
 			},),
 		);
 		const datasetGetProjectKey = registry["dataset.get"]?.flags.find((flag,) =>

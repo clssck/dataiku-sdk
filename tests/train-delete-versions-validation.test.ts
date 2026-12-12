@@ -204,7 +204,21 @@ describe("ml-task train target and wait options", () => {
 			expect(plan,).toContain('"sessionName":"baseline"',);
 			expect(plan,).toContain('"runQueue":false',);
 			const applied = JSON.parse((await dss(args, { env, },)).stdout,);
-			expect(applied,).toEqual({ sessionId: "s1", trainedModelIds: ["m1",], },);
+			expect(applied,).toEqual({
+				sessionId: "s1",
+				trainedModelIds: ["m1",],
+				next: [[
+					"dss",
+					"ml-task",
+					"evaluate",
+					"a.b",
+					"t 1",
+					"--model-ids",
+					"m1",
+					"--project-key",
+					"TEST",
+				],],
+			},);
 		},);
 		expect(seen.map((s,) => `${s.method} ${s.url}`,),).toEqual([
 			"POST /public/api/projects/TEST/models/lab/a.b/t%201/train",

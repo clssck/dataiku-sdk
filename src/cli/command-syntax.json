@@ -1286,6 +1286,12 @@
 				"arg": "appId"
 			}
 		],
+		"app.manifest-snapshot": [
+			"dss",
+			"app",
+			"manifest-snapshot",
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
+		],
 		"app.manifest-version": [
 			"dss",
 			"app",
@@ -5182,6 +5188,7 @@
 					]
 				]
 			},
+			{ "optional": [[{ "flag": "limit", "value": "N" }]] },
 			{
 				"optional": [
 					[
@@ -10304,6 +10311,15 @@
 				]
 			}
 		],
+		"ml-task.evaluate": [
+			"dss",
+			"ml-task",
+			"evaluate",
+			{ "arg": "analysisId" },
+			{ "arg": "mlTaskId" },
+			{ "optional": [[{ "flag": "model-ids", "value": "IDS" }]] },
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
+		],
 		"ml-task.generate-documentation": [
 			"dss",
 			"ml-task",
@@ -10739,6 +10755,14 @@
 					]
 				]
 			}
+		],
+		"ml-task.settings-summary": [
+			"dss",
+			"ml-task",
+			"settings-summary",
+			{ "arg": "analysisId" },
+			{ "arg": "mlTaskId" },
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
 		],
 		"ml-task.status": [
 			"dss",
@@ -14566,6 +14590,12 @@
 					]
 				]
 			}
+		],
+		"project.diagnose": [
+			"dss",
+			"project",
+			"diagnose",
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
 		],
 		"project.doctor": [
 			"dss",

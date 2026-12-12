@@ -503,8 +503,7 @@ async function scenarioSources(
 					code: "scenario_last_run_failed",
 					severity: "error",
 					object,
-					message:
-						"The latest finished scenario run failed. Inspect the failed step and its log, then fix the cause before rerunning.",
+					message: "The latest finished scenario run failed. Inspect its focused run diagnosis.",
 					evidence: {
 						outcome,
 						...(runId ? { runId, } : {}),
@@ -516,10 +515,7 @@ async function scenarioSources(
 							: {}),
 					},
 					next: runId
-						? [
-							argv(pk, "scenario", "get-run", object.id, runId,),
-							argv(pk, "scenario", "log", object.id, runId,),
-						]
+						? [argv(pk, "scenario", "get-run", object.id, runId,),]
 						: [argv(pk, "scenario", "last-runs", object.id, `--limit=${RECENT_RUNS}`,),],
 				},);
 			}
@@ -855,6 +851,7 @@ function unavailable(check: Check, failure: ProjectDoctorUnverified,): void {
 export async function runProjectDoctor(
 	client: DataikuClient,
 	pk: string,
+	onDatasetInventory?: (inventory: ReadRows,) => void,
 ): Promise<ProjectDoctorResult> {
 	const reader = doctorReader(client, pk,);
 	const project = await reader.project();
@@ -882,6 +879,7 @@ export async function runProjectDoctor(
 					inventory(path === "/recipes/" || path === "/datasets/" ? "name" : "id",),
 				),
 		);
+	onDatasetInventory?.(datasetList,);
 	const inventories: InventoryData = {
 		datasets: indexInventory(datasetList, "name",),
 		folders: indexInventory(folderList, "id",),

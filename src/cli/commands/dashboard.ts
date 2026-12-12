@@ -7,6 +7,22 @@ import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
 import { requireArgs, UsageError, } from "../usage.js";
 
+const TABLE_DASHBOARD = {
+	name: "Orders dashboard",
+	listed: true,
+	pages: [{
+		id: "page1",
+		grid: {
+			tiles: [{
+				tileType: "INSIGHT",
+				insightId: "INSIGHT_ID",
+				insightType: "dataset_table",
+				box: { left: 0, top: 0, width: 6, height: 6, },
+			},],
+		},
+	},],
+};
+
 export const dashboardCommands: Record<string, CommandMeta> = withUsage("dashboard", {
 	list: {
 		handler: (c, _a, f,) => c.dashboards.list(f["project-key"] as string | undefined,),
@@ -18,8 +34,9 @@ export const dashboardCommands: Record<string, CommandMeta> = withUsage("dashboa
 			requireArgs(a, 1, commandUsage("dashboard", "get",),);
 			return c.dashboards.get(a[0], f["project-key"] as string | undefined,);
 		},
-		description: "Get dashboard definition.",
-		examples: ["dss dashboard get DASHBOARD_ID",],
+		description:
+			"Get dashboard definition. Check pages[].grid.tiles for the saved insight reference and box; this does not verify UI rendering.",
+		examples: ["dss dashboard get DASHBOARD_ID --project-key ANALYTICS --fields id,pages",],
 	},
 	export: {
 		handler: async (c, a, f,) => {
@@ -148,10 +165,11 @@ export const dashboardCommands: Record<string, CommandMeta> = withUsage("dashboa
 			return { created: created.id, resource: "dashboard", ...created, };
 		},
 		description:
-			"Create a dashboard from raw settings or minimal name/listed fields. Defaults to an empty pages array.",
+			"Create a dashboard from settings or a name (empty pages). For a live tile, use insight create's returned created ID as insightId and insight get's type as insightType, in the same project. Preview with --plan before applying.",
+		examplePayload: TABLE_DASHBOARD,
 		examples: [
+			`dss dashboard create --project-key ANALYTICS --data '${JSON.stringify(TABLE_DASHBOARD,)}'`,
 			"dss dashboard create --name 'Agent dashboard' --listed true --dry-run",
-			'dss dashboard create --data \'{"name":"Sales","pages":[{"id":"page1","grid":{"tiles":[{"tileType":"INSIGHT","insightId":"ID","insightType":"dataset_table","box":{"left":0,"top":0,"width":6,"height":6}}]}}]}\'',
 		],
 	},
 	update: {

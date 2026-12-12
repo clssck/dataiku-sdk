@@ -180,7 +180,6 @@ function assertIssues(report: ProjectDoctorResult,): void {
 		evidence: { runId: RUN_ID, start: START, outcome: "FAILED", },
 		next: [
 			["dss", "scenario", "get-run", "nightly", RUN_ID, `--project-key=${PK}`,],
-			["dss", "scenario", "log", "nightly", RUN_ID, `--project-key=${PK}`,],
 		],
 	},],);
 	expect(check(report, "apps",).issues,).toMatchObject([{

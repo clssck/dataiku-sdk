@@ -323,10 +323,10 @@ export const datasetCommands: Record<string, CommandMeta> = withUsage("dataset",
 			return result;
 		},
 		description:
-			"Preview dataset rows (--rows is an alias for --max-rows); --columns COLS and --partitions SPEC narrow the read. Returns { columns, rows, rowCount, truncated, limit }; a dataset_preview_truncated warning on stderr flags more rows.",
+			"Preview rows (--limit and --rows alias --max-rows, cap 500). Narrow with --columns COLS and --partitions SPEC. Returns { columns, rows, rowCount, truncated, limit }; dataset_preview_truncated warns when more rows exist.",
 		examples: [
 			"dss dataset preview orders",
-			"dss dataset preview orders --rows 5 --columns id,amount",
+			"dss dataset preview orders --limit 5 --columns id,amount",
 		],
 	},
 	"assert-count": {

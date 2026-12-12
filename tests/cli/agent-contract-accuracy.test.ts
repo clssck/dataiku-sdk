@@ -363,7 +363,7 @@ describe("agent contract accuracy", () => {
 				category: "usage",
 				exitCode: 1,
 				hint:
-					"Use `dss commands run --fields RESOURCE.ACTION` for scoped command discovery; use `dss commands run` for the action summary or `--output PATH` to export the full registry.",
+					"List actions with `dss RESOURCE --help`; get usage and examples with `dss commands run --fields RESOURCE.ACTION`.",
 				details: { fields: value, },
 			},);
 		}
@@ -441,10 +441,44 @@ describe("agent contract accuracy", () => {
 		expect(matches[0].usage,).toStartWith("dss flow propagate-schema",);
 
 		const broad = await dss(["commands", "run", "--contains", "dataset",],);
-		expect((JSON.parse(broad.stdout,) as unknown[]).length,).toBe(5,);
+		const results = JSON.parse(broad.stdout,) as Array<{ id: string; }>;
+		expect(results.map(entry => entry.id,),).toEqual([
+			"dataset.list",
+			"dataset.get",
+			"dataset.preview",
+			"dataset.schema",
+			"dataset.create",
+		],);
 		expect(JSON.parse(broad.stderr,),).toMatchObject({
 			type: "warning",
-			warnings: [{ code: "results_truncated", shown: 5, },],
+			warnings: [{
+				code: "results_truncated",
+				shown: 5,
+				hint: expect.stringContaining("dss agent contract --fields commands.actions.dataset",),
+			},],
+		},);
+		const scoped = await dss([
+			"agent",
+			"contract",
+			"--fields",
+			"commands.actions.dataset,commands.actions.recipe",
+		],);
+		expect(JSON.parse(scoped.stdout,),).toEqual({
+			"commands.actions.dataset": expect.arrayContaining(["preview", "list", "create",],),
+			"commands.actions.recipe": expect.arrayContaining(["get-payload", "create",],),
+		},);
+		const exact = await dss(["commands", "run", "--contains", "DATASET PREVIEW",],);
+		expect(JSON.parse(exact.stdout,)[0].id,).toBe("dataset.preview",);
+		const conflict = await dssFailure([
+			"commands",
+			"run",
+			"--contains",
+			"dataset",
+			"--output",
+			join(tmpdir(), `unused-${crypto.randomUUID()}`, "registry.json",),
+		],);
+		expect(JSON.parse(conflict.stdout,),).toMatchObject({
+			hint: expect.stringContaining("commands.actions.dataset",),
 		},);
 	});
 

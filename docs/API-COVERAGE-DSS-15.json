@@ -38,10 +38,10 @@
 		],
 		"sdkSnapshot": "Rows: src/resources + src/cli working tree 2026-12-11. verification=\"request-trace\": at least one mapped SDK method was driven against a fake local transport and sent exactly the documented verb and path (or the deviation recorded on the row); verification=\"source-review\": the route was confirmed by reading the resource code because the request needs a valid body, a helper, or an indirection a trace cannot drive. CLI mappings are derived from the handler source (actions that call the mapped SDK method, including pre-check calls) and validated against buildCommandRegistry() by tests/api-coverage-matrix.test.ts.",
 		"cliResources": 64,
-		"cliActions": 597,
+		"cliActions": 601,
 		"cliApiResourceSubset": {
 			"resources": 56,
-			"actions": 589,
+			"actions": 593,
 			"metaCommands": [
 				"agent",
 				"auth",

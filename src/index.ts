@@ -54,7 +54,13 @@ export type {
 	AppTileUpdateInput,
 	AppTileWriteOptions,
 } from "./resources/app-tiles.js";
-export { ApplicationsResource, type AppTileWriteResult, } from "./resources/applications.js";
+export {
+	ApplicationsResource,
+	type AppManifestSaveResult,
+	type AppManifestSaveVerification,
+	type AppManifestSnapshot,
+	type AppTileWriteResult,
+} from "./resources/applications.js";
 export { BundlesResource, ProjectDeployerResource, } from "./resources/bundles.js";
 export { CodeEnvsResource, } from "./resources/code-envs.js";
 export * from "./resources/comparisons.js";

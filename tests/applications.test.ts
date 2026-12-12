@@ -347,6 +347,7 @@ describe("ApplicationsResource", () => {
 					const r = await resource.saveTemplateManifest(desired,);
 					expect(r.outcome,).toBe("indeterminate",);
 					expect(r.persisted,).toBeNull();
+					expect(r.verification.verified,).toBeNull();
 					expect(r.putAttempts,).toBe(1,);
 					expect(r.error,).toBeDefined();
 					expect(g.puts(),).toBe(1,);
@@ -481,6 +482,12 @@ describe("ApplicationsResource", () => {
 					);
 					expect(r.outcome,).toBe("unchanged",);
 					expect(r.changed,).toBe(false,);
+					expect(r.verification.verified,).toBe(true,);
+					expect(r.verification.checks.map(check => check.status,),).toEqual([
+						"skipped",
+						"skipped",
+						"skipped",
+					],);
 					expect(r.normalizedFields,).toEqual(['$["homepageSections"][0]["title"]',],);
 					expect(r.differences,).toEqual([
 						{

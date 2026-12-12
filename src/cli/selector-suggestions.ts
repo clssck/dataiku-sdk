@@ -5,6 +5,14 @@
 
 const MAX_SUGGESTIONS = 4;
 
+/** Common concepts with a different spelling or home in DSS. Never auto-execute a correction. */
+const CORRECTIONS: Record<string, string> = {
+	"variable.list": "variable.get",
+	"project.variables": "variable.get",
+	"folder.list-contents": "folder.contents",
+	"dataset.last-build": "dataset.info",
+};
+
 /** Levenshtein distance with a single rolling row. */
 function editDistance(a: string, b: string,): number {
 	let previous = Array.from({ length: b.length + 1, }, (_, index,) => index,);
@@ -44,6 +52,11 @@ export function suggestSelectors(
 ): string[] {
 	const [resource = "", action, ...rest] = selector.split(".",);
 	const suffix = rest.length > 0 ? `.${rest.join(".",)}` : "";
+	const correction = CORRECTIONS[`${resource}.${action}`];
+	if (correction) {
+		const [target, verb,] = correction.split(".",);
+		if (actionsByResource[target]?.includes(verb,)) return [`${correction}${suffix}`,];
+	}
 	const resources = Object.keys(actionsByResource,);
 	const sameActionElsewhere = action === undefined
 		? []

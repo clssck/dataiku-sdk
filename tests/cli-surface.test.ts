@@ -21,7 +21,13 @@ type CommandRegistryEntry = {
 	examples?: string[];
 	structuredExamples: Array<{ argv: string[]; payload?: unknown; }>;
 	flags: Array<
-		{ name: string; kind: "boolean" | "value"; valueType?: string; enumValues?: string[]; }
+		{
+			name: string;
+			kind: "boolean" | "value";
+			valueType?: string;
+			enumValues?: string[];
+			aliases?: string[];
+		}
 	>;
 	positionalArguments: Array<{ name: string; required: boolean; }>;
 	sideEffect: "read" | "write" | "auth";
@@ -107,6 +113,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"flow",
 		"map",
 		"doctor",
+		"diagnose",
 		"create",
 		"delete",
 		"duplicate",
@@ -376,6 +383,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 	app: [
 		"list",
 		"manifest",
+		"manifest-snapshot",
 		"manifest-version",
 		"instances",
 		"successor-preflight",
@@ -429,11 +437,13 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"create",
 		"status",
 		"get-settings",
+		"settings-summary",
 		"set-settings",
 		"train",
 		"list-models",
 		"model-details",
 		"models-snippets",
+		"evaluate",
 		"deploy",
 		"delete",
 		"list",
@@ -955,6 +965,22 @@ describe("CLI command surface", () => {
 			).toBe(false,);
 		}
 		expect(registry.app["manifest-version"].sideEffect,).toBe("read",);
+		for (
+			const entry of [
+				registry.app["manifest-snapshot"],
+				registry.project.diagnose,
+				registry["ml-task"]["settings-summary"],
+				registry["ml-task"].evaluate,
+			]
+		) {
+			expect(entry,).toMatchObject({
+				sideEffect: "read",
+				requiresProject: true,
+				requiresAuth: true,
+				mutatesDss: false,
+			},);
+			expect(entry.flags.map(flag => flag.name,),).not.toContain("plan",);
+		}
 		expect(registry.app["verify-instance"].sideEffect,).toBe("read",);
 		expect(registry.app["set-manifest-version"].sideEffect,).toBe("write",);
 		expect(registry.app["set-manifest-version"].idempotency,).toBe("none",);
@@ -1054,6 +1080,11 @@ describe("CLI command surface", () => {
 			"agent",
 			"contract",
 			"--fields=protocol,agentContractVersion,cli,stdio,planning,compatibility",
+		],);
+		expect(registry.agent.contract.structuredExamples[1]?.argv,).toEqual([
+			"agent",
+			"contract",
+			"--fields=commands.actions.dataset,commands.actions.recipe",
 		],);
 		expect(registry["install-skill"].run.sideEffect,).toBe("write",);
 		expect(registry["install-skill"].run.requiresAuth,).toBe(false,);
@@ -1188,22 +1219,11 @@ describe("CLI command surface", () => {
 
 	it("advertises every long flag referenced in each command usage", async () => {
 		const registry = await exportedCommandRegistry();
-		// Parser aliases are accepted but normalized to a canonical name in the registry.
-		const aliasFlags = new Set([
-			"project",
-			"dryrun",
-			"skip-tls-verify",
-			"extra-ca-certs",
-			"explain",
-			"zone-name",
-			"rows",
-		],);
 		for (const [resource, actions,] of Object.entries(registry,)) {
 			for (const [action, meta,] of Object.entries(actions,)) {
-				const advertised = new Set(meta.flags.map((flag,) => flag.name,),);
+				const advertised = new Set(meta.flags.flatMap(flag => [flag.name, ...flag.aliases ?? [],],),);
 				for (const match of meta.usage.matchAll(/--([a-z0-9-]+)/g,)) {
 					const flag = match[1];
-					if (aliasFlags.has(flag,)) continue;
 					expect(
 						advertised.has(flag,),
 						`${resource} ${action} usage flag --${flag} must be advertised`,
@@ -1220,6 +1240,9 @@ describe("CLI command surface", () => {
 			["continuous-activity", "start",],
 			["metrics", "dataset-compute",],
 			["flow-zone", "organize",],
+			["scenario", "run",],
+			["scenario", "run-and-wait",],
+			["scenario", "run-as-set",],
 		] as const;
 		for (const [resource, action,] of writes) {
 			expect(registry[resource]?.[action]?.sideEffect, `${resource} ${action} sideEffect`,).toBe(
@@ -1234,6 +1257,8 @@ describe("CLI command surface", () => {
 			["api-deployer", "deployment-status",],
 			["api-deployer", "deployment-settings",],
 			["project-deployer", "deployment-status",],
+			["scenario", "runs-by-date",],
+			["scenario", "run-report",],
 		] as const;
 		for (const [resource, action,] of reads) {
 			expect(registry[resource]?.[action]?.sideEffect, `${resource} ${action} sideEffect`,).toBe(

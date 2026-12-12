@@ -40,6 +40,39 @@ const resultsServer =
 	};
 describe("dataset assertions", () => {
 	describe("dataset preview truncation", () => {
+		it("normalizes --limit only for preview, including leading and inline aliases", async () => {
+			const limits: string[] = [];
+			await withCliServer((req, res,) => {
+				const url = new URL(req.url ?? "/", "http://localhost",);
+				if (url.pathname.endsWith("/data/",)) {
+					limits.push(url.searchParams.get("limit",) ?? "",);
+					tsvResponse(res, ["id", "1", "2", "3",],);
+				} else sendJson(res, [{ name: "orders", }, { name: "items", },],);
+			}, async (url,) => {
+				const env = cliEnv(url,);
+				for (
+					const args of [
+						["dataset", "preview", "orders", "--limit", "2",],
+						["--limit=2", "dataset", "preview", "orders",],
+						["dataset", "preview", "orders", "--limit", "1", "--rows", "2",],
+					]
+				) {
+					const preview = await dss(args, { env, },);
+					expect(JSON.parse(preview.stdout,),).toMatchObject({
+						rows: [["1",], ["2",],],
+						limit: 2,
+						truncated: true,
+					},);
+				}
+				const invalid = await dssFailure(["dataset", "preview", "orders", "--limit=0",], { env, },);
+				expect(JSON.parse(invalid.stdout,).code,).toBe("validation_failed",);
+				const list = await dss(["dataset", "list", "--limit", "1",], { env, },);
+				expect(JSON.parse(list.stdout,),).toMatchObject([{ name: "orders", },],);
+				expect(JSON.parse(list.stderr,).warnings[0].code,).toBe("list_truncated",);
+				expect(limits,).toEqual(["3", "3", "3",],);
+			},);
+		});
+
 		it("probes one row past the cap and reports truncated with a warning", async () => {
 			let requestedLimit = "";
 			await withCliServer((req, res,) => {

@@ -28,128 +28,12 @@ import {
 	splitCsvFlag,
 } from "../coerce.js";
 import { executionMode, } from "../flags.js";
-import { recipePayloadValue, } from "../helpers/recipe.js";
+import { locateRunFailure, } from "../helpers/scenario-failure.js";
 import { encodedProjectEndpoint, enqueueCliWarning, readIfExists, skipResult, } from "../output.js";
-import {
-	DIAGNOSIS_INPUT_LIMIT,
-	type FailedActivity,
-	scenarioRunDiagnosis,
-	shapeCommandResult,
-} from "../result-shapes.js";
+import { shapeCommandResult, } from "../result-shapes.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
 import { requireArgs, UsageError, } from "../usage.js";
-
-/**
- * The recipe a failed job was running and the datasets it read, from one
- * `job get` (its FAILED activity). Undefined when the job cannot be read or
- * names no failed recipe: the diagnosis then stays job-level.
- */
-async function failedActivity(
-	c: DataikuClient,
-	jobId: unknown,
-	projectKey: string | undefined,
-): Promise<FailedActivity | undefined> {
-	if (typeof jobId !== "string") return undefined;
-	try {
-		const job = asRecord(await c.jobs.get(jobId, projectKey,),);
-		const activities = asRecord(asRecord(job?.["baseStatus"],)?.["activities"],) ?? {};
-		for (const value of Object.values(activities,)) {
-			const activity = asRecord(value,);
-			if (activity?.["state"] !== "FAILED" || typeof activity["recipeName"] !== "string") continue;
-			const sources = Array.isArray(activity["sources"],) ? activity["sources"] : [];
-			const inputs = sources.flatMap((source,) => {
-				const id = asRecord(source,)?.["id"];
-				if (typeof id !== "string") return [];
-				// Same-project inputs are named bare; foreign ones keep PROJECT.name.
-				const dot = id.indexOf(".",);
-				return [dot > 0 && id.slice(0, dot,) === projectKey ? id.slice(dot + 1,) : id,];
-			},);
-			return { recipe: activity["recipeName"], inputs, };
-		}
-	} catch {
-		// A diagnosis aid only: the run report itself is already in hand.
-	}
-	return undefined;
-}
-
-/** Largest recipe payload (characters) and widest input schema (columns) a diagnosis inlines. */
-const DIAGNOSIS_PAYLOAD_CHARS = 12_000;
-const DIAGNOSIS_SCHEMA_COLUMNS = 100;
-
-/** The recipe payload for a diagnosis; undefined when unreadable or too large (`next` keeps the command). */
-async function diagnosisPayload(
-	c: DataikuClient,
-	recipe: string,
-	projectKey: string | undefined,
-): Promise<string | object | undefined> {
-	try {
-		const text = await c.recipes.getPayload(recipe, { projectKey, },);
-		return text.length <= DIAGNOSIS_PAYLOAD_CHARS ? recipePayloadValue(text,) : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-/** `[input, columns]` for a diagnosis; undefined when unreadable or too wide (`next` keeps the command). */
-async function diagnosisInputSchema(
-	c: DataikuClient,
-	input: string,
-	projectKey: string | undefined,
-): Promise<[string, unknown[],] | undefined> {
-	try {
-		const { columns, } = await c.datasets.schema(input, projectKey,);
-		return columns.length <= DIAGNOSIS_SCHEMA_COLUMNS
-			? [input, columns.map(({ name, type, },) => ({ name, type, }),),]
-			: undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-/**
- * What an agent reads next after a located failure, fetched in parallel so it
- * arrives with the diagnosis: the failed recipe's payload and the columns of
- * its first inputs. A diagnosis aid only: whatever cannot be read, or is too
- * large to inline, is left out and stays a command in `next`.
- */
-async function withFailureEvidence(
-	c: DataikuClient,
-	activity: FailedActivity,
-	projectKey: string | undefined,
-): Promise<FailedActivity> {
-	const [payload, ...schemas] = await Promise.all([
-		diagnosisPayload(c, activity.recipe, projectKey,),
-		...activity.inputs.slice(0, DIAGNOSIS_INPUT_LIMIT,).map((input,) =>
-			diagnosisInputSchema(c, input, projectKey,),
-		),
-	],);
-	const inputSchemas = schemas.filter((entry,) => entry !== undefined,);
-	return {
-		...activity,
-		...(payload === undefined ? {} : { payload, }),
-		...(inputSchemas.length > 0 ? { inputSchemas: Object.fromEntries(inputSchemas,), } : {}),
-	};
-}
-
-/**
- * Diagnosis of a raw run report, located at the failed recipe when its job
- * names one, with that recipe's code and input columns.
- */
-async function locatedDiagnosis(
-	c: DataikuClient,
-	details: unknown,
-	projectKey: string | undefined,
-) {
-	const plain = scenarioRunDiagnosis(details,);
-	const runProject = asRecord(asRecord(asRecord(details,)?.["scenarioRun"],)?.["trigger"],)
-		?.["projectKey"];
-	const pk = projectKey ?? (typeof runProject === "string" ? runProject : undefined);
-	const activity = await failedActivity(c, plain.failure?.["jobId"], pk,);
-	return activity
-		? scenarioRunDiagnosis(details, await withFailureEvidence(c, activity, pk,),)
-		: plain;
-}
 
 /** The most recent run of a scenario, for `get-run` without a run id. */
 async function latestRunId(
@@ -200,7 +84,12 @@ async function runAndWaitWithFailure(
 		const details = await c.scenarios.getRunDetails(scenarioId, result.runId, {
 			projectKey: options.projectKey,
 		},);
-		return { ...result, ...await locatedDiagnosis(c, details, options.projectKey,), };
+		const { diagnosis, } = await locateRunFailure(c, details, {
+			projectKey: options.projectKey,
+			scenarioId,
+			runId: result.runId,
+		},);
+		return { ...result, ...diagnosis, };
 	} catch {
 		return result;
 	}
@@ -719,10 +608,16 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 			// The shaped object has no `scenarioRun`, so the dispatcher's shaping passes it through.
 			const shaped = asRecord(shapeCommandResult("scenario", "get-run", details, f,),);
 			if (!shaped?.["failure"]) return shaped ?? details;
-			return { ...shaped, ...await locatedDiagnosis(c, details, projectKey,), };
+			const { diagnosis, } = await locateRunFailure(c, details, {
+				projectKey,
+				scenarioId: a[0],
+				runId,
+			},);
+			const { next: _plainNext, ...run } = shaped;
+			return { ...run, ...diagnosis, };
 		},
 		description:
-			"Get a scenario run (the latest without a run id): outcome, timing, trigger, per-step datasets and jobs. A failed run adds `failure` {stepId, jobId, dataset, recipe, inputs, message, payload: the recipe's code, inputSchemas: input columns}, `next` argv and the fix command in `hint`. --full: the raw DSS report.",
+			"Get a run (latest by default): outcome, timing, trigger, steps and jobs. On failure: `failure` includes dataset, recipe, message, payload and inputSchemas. `next` fills evidence gaps, `optionalNext` digs deeper, `hint` suggests a fix. --full: raw DSS report.",
 		examples: [
 			"dss scenario get-run my_scenario",
 			"dss scenario get-run my_scenario 2024-09-01-01-02-03-123",

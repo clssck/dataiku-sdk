@@ -162,16 +162,7 @@ export class UsageError extends Error {
 }
 
 export const COMMANDS_RUN_HINT =
-	"Use `dss commands run --fields RESOURCE.ACTION` for scoped command discovery; use `dss commands run` for the action summary or `--output PATH` to export the full registry.";
-
-export function unsupportedHelpFlag(): UsageError {
-	return new UsageError(
-		"Help screens are not supported.",
-		"usage_error",
-		COMMANDS_RUN_HINT,
-		{ command: "dss commands run", },
-	);
-}
+	"List actions with `dss RESOURCE --help`; get usage and examples with `dss commands run --fields RESOURCE.ACTION`.";
 
 export function noCommandError(): UsageError {
 	return new UsageError(

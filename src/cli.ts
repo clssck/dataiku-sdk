@@ -120,6 +120,9 @@ function findUnboundLifecycleCleanup(
 } | undefined {
 	for (const [index, entry,] of entries.entries()) {
 		const parsed = parseArgs(entry.cleanup.argv,);
+		if (parsed.flags["help"] === true) {
+			throw new UsageError(`Cleanup step ${index} is a help request, not a cleanup action.`,);
+		}
 		const [resource, action,] = parsed.positional;
 		if (resource === "app" && action === "delete-instance") {
 			if (parsed.flags["unconfirmed-creation"] === true) continue;
@@ -612,6 +615,10 @@ async function validateBatchStep(
 	const { positional, flags, } = parseArgs(argv,);
 	const resource = positional[0];
 	const action = positional[1];
+	if (flags["help"] === true) {
+		scopedHelp(positional,);
+		return { positional, flags, resource, action, };
+	}
 	if (!resource) throw noCommandError();
 	const metaAction = await validateMetaCommandInputs(resource, action, flags,);
 	if (metaAction) return { positional, flags, resource, action: metaAction, };
@@ -634,7 +641,7 @@ async function validateBatchStep(
 function batchStepNeedsClient(argv: string[],): boolean {
 	try {
 		const { positional, flags, } = parseArgs(argv,);
-		if (executionMode(flags,).plan) return false;
+		if (flags["help"] === true || executionMode(flags,).plan) return false;
 		const resource = positional[0];
 		if (!resource) return false;
 		if (META_COMMAND_RESOURCES[resource] === true) return false;
@@ -661,6 +668,7 @@ function validateBatchStepMode(argv: string[], index: number,): void {
 	} catch {
 		return;
 	}
+	if (flags["help"] === true) return;
 	if (!executionMode(flags,).plan && !executionMode(flags,).dryRun) return;
 	const resource = positional[0];
 	const action = positional[1];
@@ -951,18 +959,41 @@ async function runMetaCommand(
 	}
 }
 
+/** Discovery never dispatches the requested operation, reads a payload, or writes an output file. */
+function scopedHelp([resource, action,]: string[],): Record<string, unknown> {
+	if (resource === undefined) return { resources: RESOURCE_NAMES, hint: COMMANDS_RUN_HINT, };
+	if (!RESOURCE_NAMES.includes(resource,)) throw unknownResourceError(resource, action,);
+	const entries = cachedCommandRegistry(resource,);
+	if (!entries) throw unknownResourceError(resource, action,);
+	if (action === undefined) {
+		return {
+			resource,
+			actions: Object.keys(entries,).sort(),
+			hint: `dss ${resource} ACTION --help`,
+		};
+	}
+	if (!Object.hasOwn(entries, action,)) {
+		throw unknownActionError(resource, action, Object.keys(entries,),);
+	}
+	return contract.compactCommandEntry(entries[action],);
+}
+
 const COMMAND_SEARCH_LIMIT = 5;
 
 async function commandsRunResult(flags: Record<string, string | boolean>,): Promise<unknown> {
 	const query = flags["contains"];
 	if (typeof query === "string") {
+		const resource = query.trim().toLowerCase();
+		const index = RESOURCE_NAMES.includes(resource,)
+			? `List all ${resource} actions: dss agent contract --fields commands.actions.${resource}`
+			: undefined;
 		if (
 			flags["fields"] !== undefined || flags["output"] !== undefined || flags["full"] !== undefined
 		) {
 			throw new UsageError(
 				"--contains cannot be combined with --fields, --output or --full.",
 				"usage_error",
-				contract.COMMANDS_USAGE,
+				index ?? contract.COMMANDS_USAGE,
 			);
 		}
 		const matches = contract.searchCommands(query,);
@@ -971,8 +1002,10 @@ async function commandsRunResult(flags: Record<string, string | boolean>,): Prom
 				code: "results_truncated",
 				shown: COMMAND_SEARCH_LIMIT,
 				total: matches.length,
-				hint: "Add words to --contains to narrow the search.",
+				hint: index ?? "Add words to --contains to narrow the search.",
 			},);
+		} else if (index) {
+			enqueueCliWarning({ code: "action_index", hint: index, },);
 		}
 		return matches.slice(0, COMMAND_SEARCH_LIMIT,);
 	}
@@ -1397,6 +1430,17 @@ async function runBatch(flags: Record<string, string | boolean>,): Promise<{
 					? stepFlags["project-key"]
 					: projectKey,
 			},);
+			if (stepFlags["help"] === true) {
+				results.push({
+					index,
+					args: redactArgv(argv,),
+					resource,
+					action,
+					ok: true,
+					result: scopedHelp(positional,),
+				},);
+				continue;
+			}
 			if (!resource) throw noCommandError();
 			const metaCommand = await runMetaCommand(resource, action, stepFlags,);
 			let result: unknown;
@@ -1951,6 +1995,11 @@ function takeGlobalOutputPath(
 async function main(): Promise<void> {
 	loadEnvFile();
 	const { positional, flags, } = parseArgs(process.argv.slice(2,),);
+	if (flags["help"] === true) {
+		await loadCommandRuntime();
+		await writeCommandResult(scopedHelp(positional,),);
+		return;
+	}
 	const fieldsFlag = flags["fields"];
 	if (typeof fieldsFlag === "string") {
 		const selected = fieldsFlag.split(",",).map((field,) => field.trim(),).filter((field,) =>

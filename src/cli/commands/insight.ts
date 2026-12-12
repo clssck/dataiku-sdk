@@ -23,8 +23,9 @@ export const insightCommands: Record<string, CommandMeta> = withUsage("insight",
 			requireArgs(a, 1, commandUsage("insight", "get",),);
 			return c.insights.get(a[0], f["project-key"] as string | undefined,);
 		},
-		description: "Get insight definition.",
-		examples: ["dss insight get INSIGHT_ID",],
+		description:
+			"Get insight definition. Use its id and type as a dashboard tile's insightId and insightType.",
+		examples: ["dss insight get INSIGHT_ID --project-key ANALYTICS --fields id,type,params",],
 	},
 	create: {
 		handler: async (c, _a, f,) => {
@@ -84,7 +85,7 @@ export const insightCommands: Record<string, CommandMeta> = withUsage("insight",
 		description:
 			"Create an insight from a raw prototype or minimal name/type fields. Static-file bytes come from --content (UTF-8 text) or --file (raw bytes) with --content-type; the CLI base64-encodes them once, as DSS requires.",
 		examples: [
-			"dss insight create --name 'Agent chart' --type chart --params '{\"dataset\":\"orders\"}' --dry-run",
+			"dss insight create --name 'Orders table' --type dataset_table --params '{\"datasetSmartName\":\"orders\"}' --listed=true --project-key ANALYTICS --dry-run",
 			"dss insight create --data-file insight-prototype.json --dry-run",
 		],
 	},

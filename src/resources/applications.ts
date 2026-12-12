@@ -133,6 +133,17 @@ export interface AppManifestVersionState {
 	manifestHash: string;
 }
 
+/**
+ * One consistent app-manifest read: the full document plus the version state
+ * and app id derived from that same document, so `manifestHash` always
+ * describes `manifest` (a valid `expectHash` for edits made to it).
+ */
+export interface AppManifestSnapshot extends AppManifestVersionState {
+	/** Manifest `id`, the app id `create-instance` takes; null when DSS returned none. */
+	appId: string | null;
+	manifest: Record<string, unknown>;
+}
+
 export interface AppManifestVersionUpdate {
 	/** New manifest `version` string. Must be non-empty when supplied. */
 	version?: string;
@@ -212,7 +223,7 @@ export interface AppManifestVersionWriteResult {
 
 export interface AppManifestSaveOptions {
 	/**
-	 * 64-hex `manifestHash` from `getManifestVersion`, used as a non-atomic
+	 * 64-hex `manifestHash` from `getManifestSnapshot` or `getManifestVersion`, used as a non-atomic
 	 * stale-read guard; it never makes the PUT conditional.
 	 */
 	expectHash?: string;
@@ -316,6 +327,21 @@ function isDssSaveDefault(
 	return isStringParam(liveTile,) && isStringParam(submittedTile,);
 }
 
+/** Compact proof of a guarded manifest save, never a copy of the manifest. */
+export interface AppManifestSaveVerification {
+	/** Manifest `id` (app id) from the post-PUT readback when persisted, else from the live read. */
+	appId: string | null;
+	/**
+	 * True when a server read matched the submitted manifest apart from
+	 * `omittedFields` and `normalizedFields`: the post-PUT readback for
+	 * "persisted", the live read for "unchanged". False for "dry-run"
+	 * (a prediction only); null for "indeterminate".
+	 */
+	verified: boolean | null;
+	/** Per-kind reference checks of the submitted manifest against the template project. */
+	checks: AppManifestCheck[];
+}
+
 export interface AppManifestSaveResult {
 	projectKey: string;
 	projectAppType: string | null;
@@ -329,7 +355,7 @@ export interface AppManifestSaveResult {
 	beforeHash: string;
 	/** Hash of the submitted manifest. */
 	desiredHash: string;
-	/** Hash of the full manifest read back after the PUT; null when nothing was read back. */
+	/** Full readback hash, `beforeHash` if no PUT was made, or null if unobservable. */
 	afterHash: string | null;
 	/** Root identity fields DSS owns, excluded from the diff and readback comparison. */
 	omittedFields: string[];
@@ -348,13 +374,15 @@ export interface AppManifestSaveResult {
 	concurrencyControl: AppManifestConcurrencyControl;
 	/** Present only when outcome is "indeterminate". */
 	error?: AppManifestVersionWriteFailure;
+	/** Persisted-state evidence: app id, readback verdict, reference checks. */
+	verification: AppManifestSaveVerification;
 }
 
 /** Result of a positional homepage tile edit through the guarded manifest save. */
 export type AppTileWriteResult = AppManifestSaveResult & AppTileEditSummary;
 
 const APP_MANIFEST_SAVE_INDETERMINATE_REMEDIATION =
-	"Whether DSS persisted the manifest could not be verified. Re-read the manifest with `dss app manifest-version` and compare its hash to desiredHash before retrying; the save is never replayed automatically.";
+	"Whether DSS persisted the manifest could not be verified. Use `dss app manifest-snapshot` to compare the live hash to desiredHash and inspect known DSS rewrites. The save is never replayed automatically; do not retry an unresolved write.";
 
 /** Thrown-error carrier so the void SDK entry point can rethrow the original cause. */
 interface AppManifestSaveOutcome {
@@ -460,6 +488,10 @@ function manifestVersionState(
 		versionNotes: typeof manifest["versionNotes"] === "string" ? manifest["versionNotes"] : null,
 		manifestHash: stableHash(manifest,),
 	};
+}
+
+function manifestAppId(manifest: Record<string, unknown>,): string | null {
+	return typeof manifest["id"] === "string" ? manifest["id"] : null;
 }
 
 function diffValues(
@@ -732,7 +764,7 @@ export class ApplicationsResource extends BaseResource {
 			throw new ClientValidationError(
 				"App manifest must be a JSON object.",
 				"validation_failed",
-				"Supply the full manifest object read from `dss app instance-manifest`.",
+				"Supply the full manifest object (`manifest` from `dss app manifest-snapshot`).",
 				{ projectKey: pk, },
 			);
 		}
@@ -744,7 +776,7 @@ export class ApplicationsResource extends BaseResource {
 			throw new ClientValidationError(
 				"Expected manifest hash must be a 64-character SHA-256 hex digest.",
 				"validation_failed",
-				"Use the manifestHash value returned by the manifest-version read.",
+				"Use the manifestHash value returned by manifest-snapshot or manifest-version.",
 				{ projectKey: pk, },
 			);
 		}
@@ -764,7 +796,7 @@ export class ApplicationsResource extends BaseResource {
 			throw new ClientValidationError(
 				`The app manifest for project ${pk} changed since it was read.`,
 				"validation_failed",
-				"Re-read the manifest version and retry with the current manifestHash value.",
+				"Take a fresh manifest-snapshot and reapply the edit to that document; do not refresh only the hash.",
 				{
 					projectKey: pk,
 					expectedHash: expectHash.toLowerCase(),
@@ -809,14 +841,14 @@ export class ApplicationsResource extends BaseResource {
 			},);
 		const base: Omit<
 			AppManifestSaveResult,
-			"persisted" | "outcome" | "afterHash" | "putAttempts" | "normalizedFields"
+			"persisted" | "outcome" | "afterHash" | "putAttempts" | "normalizedFields" | "verification"
 		> = {
 			projectKey: pk,
 			projectAppType: before.projectAppType,
 			changed,
 			dryRun,
 			beforeHash: before.manifestHash,
-			desiredHash: stableHash(manifest,),
+			desiredHash: validation.manifestHash,
 			omittedFields: [...omitted,],
 			differences,
 			concurrencyControl: APP_MANIFEST_CONCURRENCY_CONTROL,
@@ -830,6 +862,7 @@ export class ApplicationsResource extends BaseResource {
 					outcome: dryRun ? "dry-run" : "unchanged",
 					afterHash: before.manifestHash,
 					putAttempts: 0,
+					verification: { appId: manifestAppId(live,), verified: !dryRun, checks: validation.checks, },
 				},
 			};
 		}
@@ -843,6 +876,7 @@ export class ApplicationsResource extends BaseResource {
 				afterHash: null,
 				putAttempts: 1,
 				error: manifestVersionWriteErrorSummary(cause, APP_MANIFEST_SAVE_INDETERMINATE_REMEDIATION,),
+				verification: { appId: manifestAppId(live,), verified: null, checks: validation.checks, },
 			},
 			cause,
 		});
@@ -879,7 +913,7 @@ export class ApplicationsResource extends BaseResource {
 			throw new ClientValidationError(
 				`Saving the app manifest for project ${pk} did not persist the submitted manifest.`,
 				"validation_failed",
-				"DSS rejected, rewrote, or concurrently replaced the manifest; re-read it before retrying.",
+				"DSS rejected, rewrote, or concurrently replaced the manifest; take a fresh manifest-snapshot and inspect it before editing again.",
 				{
 					projectKey: pk,
 					beforeHash: before.manifestHash,
@@ -898,6 +932,11 @@ export class ApplicationsResource extends BaseResource {
 				afterHash: after.state.manifestHash,
 				putAttempts: 1,
 				normalizedFields,
+				verification: {
+					appId: manifestAppId(after.manifest,),
+					verified: true,
+					checks: validation.checks,
+				},
 			},
 		};
 	}
@@ -934,6 +973,12 @@ export class ApplicationsResource extends BaseResource {
 	async getManifestVersion(projectKey?: string,): Promise<AppManifestVersionState> {
 		const { state, } = await this.readManifestVersion(projectKey,);
 		return state;
+	}
+
+	/** Read a full app manifest and the matching hash, version state, and app id. */
+	async getManifestSnapshot(projectKey?: string,): Promise<AppManifestSnapshot> {
+		const { manifest, state, } = await this.readManifestVersion(projectKey,);
+		return { ...state, appId: manifestAppId(manifest,), manifest, };
 	}
 
 	/**

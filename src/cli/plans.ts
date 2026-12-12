@@ -533,6 +533,20 @@ export function commandPlanShape(
 				payload,
 			};
 		}
+		case "ml-task.set-settings": {
+			const settings = requiredPlanJsonInput(flags, entry.usage,);
+			const analysisId = requirePathSegment(id, "analysisId",);
+			const mlTaskId = requirePathSegment(args[1], "mlTaskId",);
+			requirePathSegment(requiredProjectKey(), "projectKey",);
+			return {
+				method: "POST",
+				endpoint: projectEndpoint(
+					`/models/lab/${encodeURIComponent(analysisId,)}/${encodeURIComponent(mlTaskId,)}/settings`,
+				),
+				identifiers: { analysisId, mlTaskId, },
+				payload: { settings: "<omitted>", settingsHash: stableHash(settings,), },
+			};
+		}
 		case "ml-task.train": {
 			const options = mlTaskTrainOptionsFromFlags(args, flags, entry.usage,);
 			const body = mlTaskTrainBody(options,);

@@ -302,6 +302,7 @@ function firstScenarioFailure(steps: Item[], runThrown: unknown,): Item | undefi
 			stepId: step["id"],
 			jobId: job?.["jobId"],
 			dataset: dataset?.["dataset"],
+			datasetProjectKey: dataset?.["projectKey"],
 			message: nonEmptyString(job?.["message"],) ?? nonEmptyString(step["message"],)
 				?? thrownMessage(runThrown,),
 		},);
@@ -326,41 +327,64 @@ export const DIAGNOSIS_INPUT_LIMIT = 3;
 export interface FailedActivity {
 	recipe: string;
 	inputs: string[];
+	inputsReported?: boolean;
+	/** Additional job evidence when the scenario report only names a generic failure. */
+	errorMessage?: string;
 	/** The recipe payload (code, or the JSON of a visual recipe) when it was read and is small enough to inline. */
 	payload?: string | object;
 	/** Columns (`{ name, type }`) by input name, for the inputs read and small enough to inline. */
 	inputSchemas?: Record<string, unknown[]>;
 }
 
-/**
- * Next-step argv for a failure. With the failed recipe known: its code and the
- * schemas of its inputs (what a "column not found" or type error needs) unless
- * the diagnosis already carries them, then the job's error log; else the job's
- * error log, else the scenario run log.
- */
+/** Targeted evidence reads needed before editing, or a log when diagnosis is incomplete. */
 function failureNextSteps(
 	failure: Item,
 	scenarioId: unknown,
 	runId: unknown,
 	projectKey: unknown,
 	activity: FailedActivity | undefined,
-): string[][] | undefined {
-	const pk = projectKeyArgs(projectKey,);
+): Pick<ScenarioRunDiagnosis, "next" | "optionalNext"> {
+	const pk = isCommandSafeId(projectKey,) ? projectKeyArgs(projectKey,) : [];
 	const inlined = activity?.inputSchemas ?? {};
 	const inspect = activity
 		? [
-			...(activity.payload === undefined ? [["dss", "recipe", "cat", activity.recipe, ...pk,],] : []),
+			...(activity.payload === undefined && isCommandSafeId(activity.recipe,)
+				? [["dss", "recipe", "cat", activity.recipe, ...pk,],]
+				: []),
 			...activity.inputs.slice(0, DIAGNOSIS_INPUT_LIMIT,).filter((input,) =>
-				!Object.hasOwn(inlined, input,),
+				isCommandSafeId(input,) && !Object.hasOwn(inlined, input,),
 			).map((input,) => ["dss", "dataset", "schema", input, ...pk,],),
 		]
 		: [];
-	if (typeof failure["jobId"] === "string") {
-		return [...inspect, ["dss", "job", "log", failure["jobId"], "--errors-only", ...pk,],];
-	}
-	if (typeof scenarioId !== "string" || typeof runId !== "string") return undefined;
-	const stepArgs = typeof failure["stepId"] === "string" ? ["--step-id", failure["stepId"],] : [];
-	return [["dss", "scenario", "log", scenarioId, runId, ...stepArgs, ...pk,],];
+	const log = isCommandSafeId(failure["jobId"],)
+		? ["dss", "job", "log", failure["jobId"], "--errors-only", ...pk,]
+		: isCommandSafeId(scenarioId,) && isCommandSafeId(runId,)
+		? [
+			"dss",
+			"scenario",
+			"log",
+			scenarioId,
+			runId,
+			...(isCommandSafeId(failure["stepId"],) ? ["--step-id", failure["stepId"],] : []),
+			...pk,
+		]
+		: undefined;
+	const complete = activity?.payload !== undefined && activity.inputsReported !== false
+		&& activity.inputs.length <= DIAGNOSIS_INPUT_LIMIT
+		&& activity.inputs.every((name,) => Object.hasOwn(inlined, name,),)
+		&& hasUsefulScenarioFailureMessage(failure["message"],);
+	if (complete) return log ? { optionalNext: [log,], } : {};
+	if (log) inspect.push(log,);
+	return inspect.length > 0 ? { next: inspect, } : {};
+}
+
+/** Generic job status text does not explain why a run failed. */
+export function hasUsefulScenarioFailureMessage(value: unknown,): boolean {
+	if (typeof value !== "string") return false;
+	const message = value.trim();
+	return message.length > 0
+		&& !/^(?:failed|error|unknown error|(?:job|step|scenario|build|recipe)(?: run)? (?:has )?failed)[.!]?$/i
+			.test(message,);
 }
 
 /** Scenario identity of a run object (`scenarioRun` or a last-runs item). */
@@ -393,6 +417,13 @@ export function isCommandSafeId(value: unknown,): value is string {
 	return typeof value === "string" && value.length <= 256 && COMMAND_SAFE_ID.test(value,);
 }
 
+export interface ScenarioRunDiagnosis {
+	failure?: Item;
+	next?: string[][];
+	optionalNext?: string[][];
+	hint?: string;
+}
+
 /**
  * Failure diagnosis of a raw `scenario get-run` report: the first failure
  * (`{ stepId, jobId, dataset, message }`) and the next command(s) to run as
@@ -404,34 +435,40 @@ export function isCommandSafeId(value: unknown,): value is string {
 export function scenarioRunDiagnosis(
 	details: unknown,
 	activity?: FailedActivity,
-): { failure?: Item; next?: string[][]; hint?: string; } {
+	context?: { scenarioId?: string; projectKey?: string; runId?: string; },
+): ScenarioRunDiagnosis {
 	const fields = record(details,);
 	const run = record(fields["scenarioRun"],);
 	const result = record(run["result"],);
-	const { scenarioId, projectKey, } = runScenarioIdentity(run,);
+	const identity = runScenarioIdentity(run,);
+	const scenarioId = context?.scenarioId ?? identity.scenarioId;
+	const projectKey = context?.projectKey ?? identity.projectKey;
+	const runId = context?.runId ?? run["runId"];
 	const steps = Array.isArray(fields["stepRuns"],)
 		? fields["stepRuns"].map((stepRun,) => shapeScenarioStep(stepRun, projectKey,),)
 		: [];
 	const failed = isFailedOutcome(result["outcome"],)
 		|| steps.some((step,) => isFailedOutcome(step["outcome"],),);
-	const failure = failed ? firstScenarioFailure(steps, result["thrown"],) : undefined;
-	if (!failure) return {};
+	if (!failed) return {};
+	const failure = firstScenarioFailure(steps, result["thrown"],) ?? {};
 	if (!activity) {
-		const next = failureNextSteps(failure, scenarioId, run["runId"], projectKey, undefined,);
-		return next ? { failure, next, } : { failure, };
+		return { failure, ...failureNextSteps(failure, scenarioId, runId, projectKey, undefined,), };
 	}
 	const located = defined({
 		...failure,
+		message: hasUsefulScenarioFailureMessage(failure["message"],)
+			? failure["message"]
+			: activity.errorMessage ?? failure["message"],
 		recipe: activity.recipe,
 		inputs: activity.inputs,
 		payload: activity.payload,
 		inputSchemas: activity.inputSchemas,
 	},);
-	const next = failureNextSteps(located, scenarioId, run["runId"], projectKey, activity,);
+	const continuation = failureNextSteps(located, scenarioId, runId, projectKey, activity,);
 	const pkSafe = typeof projectKey !== "string" || projectKey === "" || isCommandSafeId(projectKey,);
 	// Server-reported names are placed in command text an agent may execute: omit the text, keep `failure` and `next`.
 	if (!isCommandSafeId(activity.recipe,) || !pkSafe) {
-		return next ? { failure: located, next, } : { failure: located, };
+		return { failure: located, ...continuation, };
 	}
 	const pk = projectKeyArgs(projectKey,).join(" ",);
 	const suffix = pk === "" ? "" : ` ${pk}`;
@@ -440,7 +477,7 @@ export function scenarioRunDiagnosis(
 		: "";
 	const hint = `To fix: dss recipe set-payload ${activity.recipe} --old TEXT --new TEXT${suffix}`
 		+ `${rerun}.`;
-	return next ? { failure: located, next, hint, } : { failure: located, hint, };
+	return { failure: located, ...continuation, hint, };
 }
 
 /**

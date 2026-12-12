@@ -1,26 +1,16 @@
 {
 	"format": 1,
 	"schemas": {
-		"app.tile-add": {
+		"app.manifest-snapshot": {
 			"type": "object",
 			"required": [
 				"projectKey",
 				"projectAppType",
-				"operation",
-				"location",
-				"tileType",
-				"outcome",
-				"changed",
-				"dryRun",
-				"persisted",
-				"beforeHash",
-				"desiredHash",
-				"afterHash",
-				"omittedFields",
-				"normalizedFields",
-				"concurrencyControl",
-				"differences",
-				"putAttempts"
+				"appId",
+				"version",
+				"versionNotes",
+				"manifestHash",
+				"manifest"
 			],
 			"properties": {
 				"projectKey": {
@@ -32,29 +22,61 @@
 						"null"
 					]
 				},
-				"operation": {
-					"enum": [
-						"add",
-						"update",
-						"move",
-						"remove"
-					]
-				},
-				"location": {
-					"type": "object",
-					"required": [
-						"section",
-						"index"
-					]
-				},
-				"tileType": {
+				"appId": {
 					"type": [
 						"string",
 						"null"
 					]
 				},
-				"sectionCreated": {
-					"type": "boolean"
+				"version": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"versionNotes": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"manifestHash": {
+					"type": "string",
+					"pattern": "^[a-f0-9]{64}$"
+				},
+				"manifest": {
+					"type": "object"
+				}
+			}
+		},
+		"app.save-instance-manifest": {
+			"type": "object",
+			"required": [
+				"projectKey",
+				"projectAppType",
+				"outcome",
+				"changed",
+				"dryRun",
+				"persisted",
+				"beforeHash",
+				"desiredHash",
+				"afterHash",
+				"omittedFields",
+				"normalizedFields",
+				"concurrencyControl",
+				"differences",
+				"putAttempts",
+				"verification"
+			],
+			"properties": {
+				"projectKey": {
+					"type": "string"
+				},
+				"projectAppType": {
+					"type": [
+						"string",
+						"null"
+					]
 				},
 				"outcome": {
 					"enum": [
@@ -118,6 +140,253 @@
 						0,
 						1
 					]
+				},
+				"verification": {
+					"type": "object",
+					"required": [
+						"appId",
+						"verified",
+						"checks"
+					],
+					"properties": {
+						"appId": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"verified": {
+							"type": [
+								"boolean",
+								"null"
+							]
+						},
+						"checks": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"kind",
+									"status",
+									"checked",
+									"malformed",
+									"missing"
+								],
+								"properties": {
+									"kind": {
+										"enum": [
+											"scenario",
+											"folder",
+											"variable"
+										]
+									},
+									"status": {
+										"enum": [
+											"ok",
+											"failed",
+											"skipped"
+										]
+									},
+									"checked": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"malformed": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"missing": {
+										"type": "integer",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"app.tile-add": {
+			"type": "object",
+			"required": [
+				"projectKey",
+				"projectAppType",
+				"outcome",
+				"changed",
+				"dryRun",
+				"persisted",
+				"beforeHash",
+				"desiredHash",
+				"afterHash",
+				"omittedFields",
+				"normalizedFields",
+				"concurrencyControl",
+				"differences",
+				"putAttempts",
+				"verification",
+				"operation",
+				"location",
+				"tileType"
+			],
+			"properties": {
+				"projectKey": {
+					"type": "string"
+				},
+				"projectAppType": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"outcome": {
+					"enum": [
+						"dry-run",
+						"unchanged",
+						"persisted",
+						"indeterminate"
+					]
+				},
+				"changed": {
+					"type": "boolean"
+				},
+				"dryRun": {
+					"type": "boolean"
+				},
+				"persisted": {
+					"type": [
+						"boolean",
+						"null"
+					]
+				},
+				"beforeHash": {
+					"type": "string"
+				},
+				"desiredHash": {
+					"type": "string"
+				},
+				"afterHash": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"omittedFields": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"normalizedFields": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"concurrencyControl": {
+					"const": "client-side-non-atomic-stale-read-check"
+				},
+				"differences": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"path",
+							"kind"
+						]
+					}
+				},
+				"putAttempts": {
+					"enum": [
+						0,
+						1
+					]
+				},
+				"verification": {
+					"type": "object",
+					"required": [
+						"appId",
+						"verified",
+						"checks"
+					],
+					"properties": {
+						"appId": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"verified": {
+							"type": [
+								"boolean",
+								"null"
+							]
+						},
+						"checks": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"kind",
+									"status",
+									"checked",
+									"malformed",
+									"missing"
+								],
+								"properties": {
+									"kind": {
+										"enum": [
+											"scenario",
+											"folder",
+											"variable"
+										]
+									},
+									"status": {
+										"enum": [
+											"ok",
+											"failed",
+											"skipped"
+										]
+									},
+									"checked": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"malformed": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"missing": {
+										"type": "integer",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					}
+				},
+				"operation": {
+					"enum": [
+						"add",
+						"update",
+						"move",
+						"remove"
+					]
+				},
+				"location": {
+					"type": "object",
+					"required": [
+						"section",
+						"index"
+					]
+				},
+				"tileType": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"sectionCreated": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -126,9 +395,6 @@
 			"required": [
 				"projectKey",
 				"projectAppType",
-				"operation",
-				"location",
-				"tileType",
 				"outcome",
 				"changed",
 				"dryRun",
@@ -140,7 +406,11 @@
 				"normalizedFields",
 				"concurrencyControl",
 				"differences",
-				"putAttempts"
+				"putAttempts",
+				"verification",
+				"operation",
+				"location",
+				"tileType"
 			],
 			"properties": {
 				"projectKey": {
@@ -151,30 +421,6 @@
 						"string",
 						"null"
 					]
-				},
-				"operation": {
-					"enum": [
-						"add",
-						"update",
-						"move",
-						"remove"
-					]
-				},
-				"location": {
-					"type": "object",
-					"required": [
-						"section",
-						"index"
-					]
-				},
-				"tileType": {
-					"type": [
-						"string",
-						"null"
-					]
-				},
-				"sectionCreated": {
-					"type": "boolean"
 				},
 				"outcome": {
 					"enum": [
@@ -238,6 +484,93 @@
 						0,
 						1
 					]
+				},
+				"verification": {
+					"type": "object",
+					"required": [
+						"appId",
+						"verified",
+						"checks"
+					],
+					"properties": {
+						"appId": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"verified": {
+							"type": [
+								"boolean",
+								"null"
+							]
+						},
+						"checks": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"kind",
+									"status",
+									"checked",
+									"malformed",
+									"missing"
+								],
+								"properties": {
+									"kind": {
+										"enum": [
+											"scenario",
+											"folder",
+											"variable"
+										]
+									},
+									"status": {
+										"enum": [
+											"ok",
+											"failed",
+											"skipped"
+										]
+									},
+									"checked": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"malformed": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"missing": {
+										"type": "integer",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					}
+				},
+				"operation": {
+					"enum": [
+						"add",
+						"update",
+						"move",
+						"remove"
+					]
+				},
+				"location": {
+					"type": "object",
+					"required": [
+						"section",
+						"index"
+					]
+				},
+				"tileType": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"sectionCreated": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -246,9 +579,6 @@
 			"required": [
 				"projectKey",
 				"projectAppType",
-				"operation",
-				"location",
-				"tileType",
 				"outcome",
 				"changed",
 				"dryRun",
@@ -260,7 +590,11 @@
 				"normalizedFields",
 				"concurrencyControl",
 				"differences",
-				"putAttempts"
+				"putAttempts",
+				"verification",
+				"operation",
+				"location",
+				"tileType"
 			],
 			"properties": {
 				"projectKey": {
@@ -271,30 +605,6 @@
 						"string",
 						"null"
 					]
-				},
-				"operation": {
-					"enum": [
-						"add",
-						"update",
-						"move",
-						"remove"
-					]
-				},
-				"location": {
-					"type": "object",
-					"required": [
-						"section",
-						"index"
-					]
-				},
-				"tileType": {
-					"type": [
-						"string",
-						"null"
-					]
-				},
-				"sectionCreated": {
-					"type": "boolean"
 				},
 				"outcome": {
 					"enum": [
@@ -358,6 +668,93 @@
 						0,
 						1
 					]
+				},
+				"verification": {
+					"type": "object",
+					"required": [
+						"appId",
+						"verified",
+						"checks"
+					],
+					"properties": {
+						"appId": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"verified": {
+							"type": [
+								"boolean",
+								"null"
+							]
+						},
+						"checks": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"kind",
+									"status",
+									"checked",
+									"malformed",
+									"missing"
+								],
+								"properties": {
+									"kind": {
+										"enum": [
+											"scenario",
+											"folder",
+											"variable"
+										]
+									},
+									"status": {
+										"enum": [
+											"ok",
+											"failed",
+											"skipped"
+										]
+									},
+									"checked": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"malformed": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"missing": {
+										"type": "integer",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					}
+				},
+				"operation": {
+					"enum": [
+						"add",
+						"update",
+						"move",
+						"remove"
+					]
+				},
+				"location": {
+					"type": "object",
+					"required": [
+						"section",
+						"index"
+					]
+				},
+				"tileType": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"sectionCreated": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -366,9 +763,6 @@
 			"required": [
 				"projectKey",
 				"projectAppType",
-				"operation",
-				"location",
-				"tileType",
 				"outcome",
 				"changed",
 				"dryRun",
@@ -380,7 +774,11 @@
 				"normalizedFields",
 				"concurrencyControl",
 				"differences",
-				"putAttempts"
+				"putAttempts",
+				"verification",
+				"operation",
+				"location",
+				"tileType"
 			],
 			"properties": {
 				"projectKey": {
@@ -391,30 +789,6 @@
 						"string",
 						"null"
 					]
-				},
-				"operation": {
-					"enum": [
-						"add",
-						"update",
-						"move",
-						"remove"
-					]
-				},
-				"location": {
-					"type": "object",
-					"required": [
-						"section",
-						"index"
-					]
-				},
-				"tileType": {
-					"type": [
-						"string",
-						"null"
-					]
-				},
-				"sectionCreated": {
-					"type": "boolean"
 				},
 				"outcome": {
 					"enum": [
@@ -478,6 +852,93 @@
 						0,
 						1
 					]
+				},
+				"verification": {
+					"type": "object",
+					"required": [
+						"appId",
+						"verified",
+						"checks"
+					],
+					"properties": {
+						"appId": {
+							"type": [
+								"string",
+								"null"
+							]
+						},
+						"verified": {
+							"type": [
+								"boolean",
+								"null"
+							]
+						},
+						"checks": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"kind",
+									"status",
+									"checked",
+									"malformed",
+									"missing"
+								],
+								"properties": {
+									"kind": {
+										"enum": [
+											"scenario",
+											"folder",
+											"variable"
+										]
+									},
+									"status": {
+										"enum": [
+											"ok",
+											"failed",
+											"skipped"
+										]
+									},
+									"checked": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"malformed": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"missing": {
+										"type": "integer",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					}
+				},
+				"operation": {
+					"enum": [
+						"add",
+						"update",
+						"move",
+						"remove"
+					]
+				},
+				"location": {
+					"type": "object",
+					"required": [
+						"section",
+						"index"
+					]
+				},
+				"tileType": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"sectionCreated": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -2619,6 +3080,229 @@
 				}
 			}
 		},
+		"ml-task.evaluate": {
+			"type": "object",
+			"required": [
+				"analysisId",
+				"mlTaskId",
+				"total",
+				"candidates"
+			],
+			"properties": {
+				"analysisId": {
+					"type": "string"
+				},
+				"mlTaskId": {
+					"type": "string"
+				},
+				"hint": {
+					"type": "string"
+				},
+				"optionalNext": {
+					"type": "array",
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"total": {
+					"type": "integer",
+					"minimum": 0
+				},
+				"omitted": {
+					"type": "integer",
+					"minimum": 1
+				},
+				"candidates": {
+					"type": "array",
+					"maxItems": 10,
+					"items": {
+						"type": "object",
+						"required": [
+							"id"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"trainState": {
+								"type": "string"
+							},
+							"algorithm": {
+								"type": "string"
+							},
+							"predictionType": {
+								"type": "string"
+							},
+							"target": {
+								"type": "string"
+							},
+							"features": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "object",
+									"required": [
+										"count",
+										"names"
+									],
+									"properties": {
+										"count": {
+											"type": "integer",
+											"minimum": 0
+										},
+										"names": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											},
+											"maxItems": 20
+										},
+										"truncated": {
+											"const": true
+										}
+									}
+								}
+							},
+							"split": {
+								"type": "object",
+								"required": [
+									"heldOut"
+								],
+								"properties": {
+									"heldOut": {
+										"type": "boolean"
+									},
+									"trainRows": {
+										"type": "integer",
+										"minimum": 0
+									},
+									"testRows": {
+										"type": "integer",
+										"minimum": 0
+									}
+								}
+							},
+							"auc": {
+								"type": "number",
+								"minimum": 0,
+								"maximum": 1
+							},
+							"aucSource": {
+								"enum": [
+									"perf.tiMetrics.auc",
+									"perf.auc"
+								]
+							},
+							"notes": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"ml-task.settings-summary": {
+			"type": "object",
+			"required": [
+				"analysisId",
+				"mlTaskId",
+				"features",
+				"algorithms",
+				"hint",
+				"optionalNext"
+			],
+			"properties": {
+				"analysisId": {
+					"type": "string"
+				},
+				"mlTaskId": {
+					"type": "string"
+				},
+				"hint": {
+					"type": "string"
+				},
+				"optionalNext": {
+					"type": "array",
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"taskType": {
+					"type": "string"
+				},
+				"predictionType": {
+					"type": "string"
+				},
+				"backendType": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"guessPolicy": {
+					"type": "string"
+				},
+				"metric": {
+					"type": "string"
+				},
+				"features": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"required": [
+							"count",
+							"names"
+						],
+						"properties": {
+							"count": {
+								"type": "integer",
+								"minimum": 0
+							},
+							"names": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"maxItems": 20
+							},
+							"truncated": {
+								"const": true
+							}
+						}
+					}
+				},
+				"split": {
+					"type": "object"
+				},
+				"algorithms": {
+					"type": "object",
+					"required": [
+						"enabled",
+						"disabled"
+					],
+					"properties": {
+						"enabled": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"disabled": {
+							"type": "integer",
+							"minimum": 0
+						}
+					}
+				}
+			}
+		},
 		"notebook.get-jupyter": {
 			"additionalProperties": true,
 			"type": "object",
@@ -3076,6 +3760,418 @@
 				"beforeSha256": {
 					"type": "string",
 					"pattern": "^[a-f0-9]{64}$"
+				}
+			}
+		},
+		"project.diagnose": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"projectKey",
+				"readOnly",
+				"status",
+				"summary",
+				"checks",
+				"failures",
+				"storage",
+				"environment",
+				"limits"
+			],
+			"properties": {
+				"projectKey": {
+					"type": "string"
+				},
+				"readOnly": {
+					"const": true
+				},
+				"status": {
+					"enum": [
+						"ok",
+						"issues",
+						"partial",
+						"unavailable"
+					]
+				},
+				"hint": {
+					"type": "string"
+				},
+				"summary": {
+					"type": "object",
+					"properties": {
+						"failedScenarios": {
+							"type": "number"
+						},
+						"diagnosedFailures": {
+							"type": "number"
+						},
+						"omittedFailures": {
+							"type": "number"
+						}
+					}
+				},
+				"checks": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"status"
+						],
+						"properties": {
+							"status": {
+								"type": "string"
+							},
+							"id": {
+								"type": "string"
+							},
+							"complete": {
+								"type": "boolean"
+							},
+							"issueCount": {
+								"type": "number"
+							},
+							"unverified": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"reason": {
+											"type": "string"
+										},
+										"httpStatus": {
+											"type": "number"
+										}
+									}
+								}
+							},
+							"omittedUnverified": {
+								"type": "number"
+							}
+						}
+					}
+				},
+				"failures": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"status"
+						],
+						"properties": {
+							"status": {
+								"type": "string"
+							},
+							"scenarioId": {
+								"type": "string"
+							},
+							"runId": {
+								"type": "string"
+							},
+							"outcome": {
+								"const": "FAILED"
+							},
+							"start": {
+								"type": "number"
+							},
+							"end": {
+								"type": "number"
+							},
+							"failure": {
+								"type": "object",
+								"additionalProperties": false,
+								"properties": {
+									"stepId": {
+										"type": "string"
+									},
+									"jobId": {
+										"type": "string"
+									},
+									"dataset": {
+										"type": "string"
+									},
+									"datasetProjectKey": {
+										"type": "string"
+									},
+									"recipe": {
+										"type": "string"
+									},
+									"inputs": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"message": {
+										"type": "string"
+									},
+									"payload": {
+										"description": "The failed recipe's payload: code as a string, a visual recipe's JSON as an object. Absent when unreadable or large; `next` then has the command.",
+										"type": [
+											"string",
+											"object",
+											"array"
+										]
+									},
+									"inputSchemas": {
+										"type": "object",
+										"description": "Columns of the failed recipe's inputs, by input name.",
+										"additionalProperties": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"additionalProperties": false,
+												"required": [
+													"name",
+													"type"
+												],
+												"properties": {
+													"name": {
+														"type": "string"
+													},
+													"type": {
+														"type": "string"
+													}
+												}
+											}
+										}
+									},
+									"column": {
+										"type": "string"
+									},
+									"columnEvidence": {
+										"type": "string"
+									},
+									"errorType": {
+										"type": "string"
+									},
+									"errorKey": {
+										"type": "string"
+									}
+								}
+							},
+							"gaps": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"fact",
+										"reason"
+									],
+									"properties": {
+										"fact": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										},
+										"reason": {
+											"enum": [
+												"denied",
+												"not_found",
+												"limit",
+												"not_reported",
+												"unknown"
+											]
+										}
+									}
+								}
+							},
+							"next": {
+								"type": "array",
+								"description": "Next commands to run, each as an argv array.",
+								"items": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"hint": {
+								"type": "string"
+							}
+						}
+					}
+				},
+				"storage": {
+					"type": "object",
+					"required": [
+						"status"
+					],
+					"properties": {
+						"status": {
+							"type": "string"
+						},
+						"inventoryAccess": {
+							"type": "string"
+						},
+						"omitted": {
+							"type": "number"
+						},
+						"datasets": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"status"
+								],
+								"properties": {
+									"status": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									},
+									"type": {
+										"type": "string"
+									},
+									"managed": {
+										"type": "boolean"
+									},
+									"connection": {
+										"type": "string"
+									},
+									"connectionEvidence": {
+										"type": "object"
+									}
+								}
+							}
+						}
+					}
+				},
+				"environment": {
+					"type": "object",
+					"properties": {
+						"version": {
+							"type": "object",
+							"required": [
+								"status"
+							],
+							"properties": {
+								"status": {
+									"type": "string"
+								},
+								"dssVersion": {
+									"type": "string"
+								},
+								"dssApiVersion": {
+									"type": "string"
+								},
+								"observedVersions": {
+									"type": "array"
+								}
+							}
+						},
+						"compute": {
+							"type": "object",
+							"required": [
+								"status"
+							],
+							"properties": {
+								"status": {
+									"type": "string"
+								},
+								"access": {
+									"enum": [
+										"granted",
+										"denied",
+										"unknown"
+									]
+								},
+								"container": {
+									"type": "object"
+								},
+								"spark": {
+									"type": "object"
+								},
+								"projectDefault": {
+									"type": "object"
+								}
+							}
+						},
+						"license": {
+							"type": "object",
+							"required": [
+								"status"
+							],
+							"properties": {
+								"status": {
+									"type": "string"
+								},
+								"access": {
+									"enum": [
+										"granted",
+										"denied",
+										"unknown"
+									]
+								},
+								"flags": {
+									"type": "object"
+								},
+								"base": {
+									"type": "object"
+								},
+								"features": {
+									"type": "object"
+								},
+								"profile": {
+									"type": "object"
+								}
+							}
+						},
+						"capabilities": {
+							"type": "object",
+							"properties": {
+								"userProfile": {
+									"type": "string"
+								},
+								"readAccess": {
+									"type": "object",
+									"additionalProperties": {
+										"enum": [
+											"granted",
+											"denied",
+											"unknown"
+										]
+									}
+								},
+								"codeEnvs": {
+									"type": "object",
+									"required": [
+										"status"
+									],
+									"properties": {
+										"status": {
+											"type": "string"
+										},
+										"reportedCount": {
+											"type": "number"
+										}
+									}
+								},
+								"projectDefaults": {
+									"type": "object"
+								},
+								"connectionAccess": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				},
+				"limits": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "number"
+					}
+				},
+				"optionalNext": {
+					"type": "array",
+					"description": "Optional investigation only; these commands are not needed before acting on the evidence.",
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
 				}
 			}
 		},
@@ -3561,6 +4657,9 @@
 						"dataset": {
 							"type": "string"
 						},
+						"datasetProjectKey": {
+							"type": "string"
+						},
 						"recipe": {
 							"type": "string"
 						},
@@ -3609,6 +4708,16 @@
 				"next": {
 					"type": "array",
 					"description": "Next commands to run, each as an argv array.",
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"optionalNext": {
+					"type": "array",
+					"description": "Optional investigation only; these commands are not needed before acting on the evidence.",
 					"items": {
 						"type": "array",
 						"items": {

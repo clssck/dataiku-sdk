@@ -727,6 +727,39 @@ describe("CLI scenario get-run / last-runs output", () => {
 		);
 	});
 
+	it("get-run separates the optional log from the fix hint when its evidence is complete", async () => {
+		const job = structuredClone(failedScenarioJob,);
+		job.baseStatus.activities.python_report_NP.sources.pop();
+		const compact = await scenarioCli(args, scenarioRunReport(), path, {
+			[jobPath]: job,
+			[recipePath]: failedRecipeGet(CODE,),
+			[schemaPath]: inputSchemaGet(2,),
+		},);
+		expect(compact,).toMatchObject({
+			failure: {
+				message: KEY_ERROR,
+				payload: CODE,
+				inputSchemas: {
+					orders_joined: [{ name: "c0", type: "double", }, { name: "c1", type: "double", },],
+				},
+			},
+			optionalNext: [["dss", "job", "log", FAILED_JOB_ID, "--errors-only", "--project-key", "TEST",],],
+			hint: fixHint,
+		},);
+		expect(compact,).not.toHaveProperty("next",);
+	});
+
+	it("get-run keeps a required log for an opaque run failure, scoped by the request identity", async () => {
+		const compact = await scenarioCli(args, {
+			scenarioRun: { runId: RUN_ID, result: { outcome: "FAILED", }, },
+		}, path,);
+		expect(compact,).toMatchObject({
+			outcome: "FAILED",
+			next: [["dss", "scenario", "log", "nightly", RUN_ID,],],
+		},);
+		expect(compact,).not.toHaveProperty("optionalNext",);
+	});
+
 	it("get-run leaves a large payload, a wide schema and unreadable inputs as commands in next", async () => {
 		const compact = await scenarioCli(args, scenarioRunReport(), path, {
 			[jobPath]: failedScenarioJob,
@@ -820,6 +853,7 @@ describe("discovery output schemas of the scenario run reads", () => {
 				steps: {},
 				failure: {},
 				next: {},
+				optionalNext: {},
 			},
 		},);
 		expect(schemas["scenario.last-runs"],).toMatchObject({ type: "array", },);

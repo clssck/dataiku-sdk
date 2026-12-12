@@ -12,6 +12,12 @@ import {
 	splitCsvFlag,
 } from "../coerce.js";
 import { executionMode, } from "../flags.js";
+import {
+	evaluateMlTask,
+	ML_EVALUATE_CANDIDATE_LIMIT,
+	summarizeMlTaskSettings,
+	withTrainEvaluation,
+} from "../helpers/ml-evaluation.js";
 import { requirePreviewProjectKey, } from "../helpers/preview.js";
 import { trainedModelCommands, } from "../helpers/trained-model.js";
 import { commandUsage, withUsage, } from "../syntax.js";
@@ -138,8 +144,23 @@ export const mlTaskCommands: Record<string, CommandMeta> = withUsage("ml-task", 
 			);
 			return c.mlTasks.getSettings(a[0], a[1], f["project-key"] as string | undefined,);
 		},
-		description: "Get a Visual ML task's settings.",
-		examples: ["dss ml-task get-settings ANALYSIS_ID TASK_ID --project-key PROJECT",],
+		description:
+			"Get the raw, editable Visual ML task settings. For a concise read use settings-summary.",
+		examples: [
+			"dss ml-task get-settings ANALYSIS_ID TASK_ID --project-key PROJECT --output settings.json",
+		],
+	},
+	"settings-summary": {
+		handler: async (c, a, f,) => {
+			requireArgs(a, 2, commandUsage("ml-task", "settings-summary",),);
+			const [analysisId, mlTaskId,] = a;
+			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined,);
+			const settings = await c.mlTasks.getSettings(analysisId, mlTaskId, projectKey,);
+			return summarizeMlTaskSettings(settings, analysisId, mlTaskId, projectKey,);
+		},
+		description:
+			"Read a compact view of a Visual ML task's feature roles, train/test setup, and enabled algorithms, with paths to edit in the raw settings.",
+		examples: ["dss ml-task settings-summary ANALYSIS_ID TASK_ID --project-key PROJECT",],
 	},
 	"set-settings": {
 		handler: (c, a, f,) => {
@@ -152,8 +173,10 @@ export const mlTaskCommands: Record<string, CommandMeta> = withUsage("ml-task", 
 			const projectKey = f["project-key"] as string | undefined;
 			return c.mlTasks.saveSettings(a[0], a[1], settings, projectKey,);
 		},
-		description: "Replace a Visual ML task's settings from JSON input.",
+		description:
+			"Replace the complete settings, not a patch. Edit get-settings output, preserving unrelated fields. Preview with --plan before saving.",
 		examples: [
+			`dss ml-task get-settings ANALYSIS_ID TASK_ID --project-key PROJECT --output original.json && jq -e --arg col customer_id 'select(.targetVariable != $col and .preprocessing.per_feature[$col].role == "INPUT") | .preprocessing.per_feature[$col].role = "REJECT"' original.json > settings.json && dss ml-task set-settings ANALYSIS_ID TASK_ID --project-key PROJECT --data-file settings.json --plan`,
 			"dss ml-task set-settings ANALYSIS_ID TASK_ID --data-file settings.json --project-key PROJECT",
 		],
 	},
@@ -171,10 +194,18 @@ export const mlTaskCommands: Record<string, CommandMeta> = withUsage("ml-task", 
 					...options,
 				};
 			}
-			return c.mlTasks.train(options,);
+			const result = await c.mlTasks.train(options,);
+			return options.wait
+				? withTrainEvaluation(
+					result,
+					options.analysisId,
+					options.mlTaskId,
+					c.resolveProjectKey(options.projectKey,),
+				)
+				: result;
 		},
 		description:
-			"Start ML task training, optionally waiting for trained model IDs. --timeout bounds only the wait phase after DSS accepts training; an invalid timeout fails before any request.",
+			"Start ML task training, optionally waiting for trained model IDs and the evaluate command. --timeout bounds only the wait phase after DSS accepts training; an invalid timeout fails before any request.",
 		examples: [
 			"dss ml-task train ANALYSIS_ID TASK_ID --session-name baseline --wait --timeout 60000 --project-key PROJECT",
 			"dss ml-task train ANALYSIS_ID TASK_ID --wait --timeout 0 --poll-interval 1000 --project-key PROJECT",
@@ -191,6 +222,31 @@ export const mlTaskCommands: Record<string, CommandMeta> = withUsage("ml-task", 
 		},
 		description: "List trained models for a Visual ML task.",
 		examples: ["dss ml-task list-models ANALYSIS_ID TASK_ID --project-key PROJECT",],
+	},
+	evaluate: {
+		handler: (c, a, f,) => {
+			requireArgs(a, 2, commandUsage("ml-task", "evaluate",),);
+			let modelIds: string[] | undefined;
+			if (f["model-ids"] !== undefined) {
+				modelIds = [...new Set(splitCsvFlag(f["model-ids"],),),];
+				if (modelIds.length === 0 || modelIds.length > ML_EVALUATE_CANDIDATE_LIMIT) {
+					throw new UsageError(
+						`--model-ids requires 1 to ${ML_EVALUATE_CANDIDATE_LIMIT} distinct full DSS model IDs separated by commas.`,
+						"invalid_flag_value",
+					);
+				}
+			}
+			return evaluateMlTask(c, a[0], a[1], {
+				modelIds,
+				projectKey: c.resolveProjectKey(f["project-key"] as string | undefined,),
+			},);
+		},
+		description:
+			"Read comparable model evidence (feature roles, train/test rows, held-out AUC when supported) for up to 10 trained models. Use explicit full model IDs to choose which models to compare.",
+		examples: [
+			"dss ml-task evaluate ANALYSIS_ID TASK_ID --model-ids FULL_MODEL_ID_1,FULL_MODEL_ID_2 --project-key PROJECT",
+			"dss ml-task evaluate ANALYSIS_ID TASK_ID --project-key PROJECT",
+		],
 	},
 	"model-details": {
 		handler: (c, a, f,) => {
@@ -220,10 +276,10 @@ export const mlTaskCommands: Record<string, CommandMeta> = withUsage("ml-task", 
 			},);
 		},
 		description:
-			"Quick summaries of the task's trained models keyed by full model id (algorithm, train state, metrics); --model-ids ID1,ID2 limits it to those models, default every model. Read-only.",
+			"Read raw DSS snippets keyed by full model id (algorithm, train state, metrics); --model-ids ID1,ID2 limits it to those models, default every model. Use evaluate for held-out evidence and feature roles.",
 		examples: [
-			"dss ml-task models-snippets ANALYSIS_ID TASK_ID --project-key PROJECT",
 			"dss ml-task models-snippets ANALYSIS_ID TASK_ID --model-ids FULL_MODEL_ID --project-key PROJECT",
+			"dss ml-task models-snippets ANALYSIS_ID TASK_ID --project-key PROJECT --output snippets.json",
 		],
 	},
 	deploy: {

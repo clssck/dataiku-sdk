@@ -10,7 +10,7 @@ Complete inventory of the official DSS 15 REST API (every operation entry on the
 - **Tie-breaker for rendering omissions:** the official Python client (`dataiku/dataiku-api-client-python`, master, `dataikuapi/dss/*.py`) decides path segments or verbs the page rendering omits; each such row carries a `deviation` entry in the JSON and a note below.
 - **Version evidence:** 15.0.1 (live runs against a disposable trial account, 2026-09-14 to 2026-10-12); route deviations below record what the 15.0.1 trial or the official Python client confirmed. DSS 14 documented /admin/users/actions/external-users and /admin/users/actions/external-groups; the SDK falls back to them on a 404 only.
 - **Machine-readable companion:** [docs/API-COVERAGE-DSS-15.json](./API-COVERAGE-DSS-15.json) (same rows plus `meta`, `sdkOnly` and `sourceOnlyEndpoints`).
-- **CLI catalogue (actual programmatic registry):** `buildCommandRegistry()` = **64 resources / 597 actions**, of which **56 resources / 589 actions** are API-facing and 8 are meta-commands (`agent`, `auth`, `batch`, `cleanup`, `commands`, `fixtures`, `install-skill`, `version`). These totals are checked against the registry by `tests/api-coverage-matrix.test.ts`; the endpoint rows below are the 2026-12-11 snapshot.
+- **CLI catalogue (actual programmatic registry):** `buildCommandRegistry()` = **64 resources / 601 actions**, of which **56 resources / 593 actions** are API-facing and 8 are meta-commands (`agent`, `auth`, `batch`, `cleanup`, `commands`, `fixtures`, `install-skill`, `version`). These totals are checked against the registry by `tests/api-coverage-matrix.test.ts`; the endpoint rows below are the 2026-12-11 snapshot.
 
 ## Counting rules (read before citing numbers)
 

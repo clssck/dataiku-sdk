@@ -5,7 +5,7 @@ import actionOutputSchemasMetadata from "../generated/action-output-schemas.json
 	type: "json",
 };
 import { commands, } from "./commands/index.js";
-import { BOOLEAN_FLAGS, FLAG_ALIASES, SHORT_FLAGS, } from "./flags.js";
+import { BOOLEAN_FLAGS, flagAliasesFor, SHORT_FLAGS, } from "./flags.js";
 import { STDOUT_LINE_BUDGET_BYTES, } from "./output.js";
 import { resolveLoginCredentials, } from "./runtime.js";
 import {
@@ -192,6 +192,7 @@ const READ_ACTIONS = new Set([
 	"list-sql",
 	"log",
 	"log-url",
+	"manifest-snapshot",
 	"manifest-version",
 	"map",
 	"metadata",
@@ -362,7 +363,7 @@ const GLOBAL_FLAG_NAMES: Record<string, true> = Object.fromEntries(
 );
 export const COMMANDS_USAGE = commandUsage("commands", "run",);
 const COMMANDS_DESCRIPTION =
-	"Print a compact resource/action summary by default; --contains TEXT finds commands by concept (top 5 of id/usage/description matches), --fields gives scoped command metadata (RESOURCE.ACTION is compact; --full adds flags and schemas; RESOURCE.ACTION.FIELD names one field), and --output PATH exports the full registry without sending it through stdout.";
+	"Find names with dss RESOURCE --help or dss agent contract --fields commands.actions.RESOURCE. --contains TEXT finds the top 5 by concept. --fields RESOURCE.ACTION gives compact usage/examples; --full adds flags and schemas. --output PATH exports the registry for tooling.";
 const COMMANDS_EXAMPLES = [
 	"dss commands run",
 	'dss commands run --contains "propagate schema"',
@@ -370,14 +371,14 @@ const COMMANDS_EXAMPLES = [
 	"dss commands run --fields dataset.create",
 	"dss commands run --fields dataset.create.usage,dataset.create.description,dataset.create.flags,dataset.create.examples",
 	"dss commands run --fields dataset.create --full",
-	"dss commands run --output commands.json",
 ];
 export const AGENT_CONTRACT_COMMAND = "dss agent contract";
 export const AGENT_CONTRACT_USAGE = commandUsage("agent", "contract",);
 const AGENT_CONTRACT_DESCRIPTION =
-	"Print the versioned JSON agent contract; scope bootstrap fields, use commands.actions to enumerate the surface, and read schemas only when needed.";
+	"Print the JSON contract. For just action names, comma-separate commands.actions.RESOURCE paths. Read schemas only when needed.";
 const AGENT_CONTRACT_EXAMPLES = [
 	"dss agent contract --fields protocol,agentContractVersion,cli,stdio,planning,compatibility",
+	"dss agent contract --fields commands.actions.dataset,commands.actions.recipe",
 	"dss agent contract --fields commands.actions",
 ];
 const VERSION_USAGE = commandUsage("version", "run",);
@@ -514,6 +515,7 @@ function exampleArgv(example: string,): string[] | undefined {
  */
 function canonicalizeArgv(argv: string[],): string[] {
 	const canonical: string[] = [];
+	const aliases = flagAliasesFor(argv[0], argv[1],);
 	let afterSeparator = false;
 	for (let index = 0; index < argv.length; index++) {
 		const token = argv[index];
@@ -547,7 +549,7 @@ function canonicalizeArgv(argv: string[],): string[] {
 		}
 		const eqIdx = token.indexOf("=",);
 		const rawFlagName = eqIdx === -1 ? token.slice(2,) : token.slice(2, eqIdx,);
-		const flagName = FLAG_ALIASES[rawFlagName] ?? rawFlagName;
+		const flagName = aliases[rawFlagName] ?? rawFlagName;
 		if (eqIdx !== -1) {
 			canonical.push(
 				BOOLEAN_FLAGS.has(flagName,) ? `--${flagName}` : `--${flagName}=${token.slice(eqIdx + 1,)}`,
@@ -823,9 +825,6 @@ const EXPLICIT_REGISTRY_OVERRIDES: Record<string, CommandRegistryOverride> = {
 	"code.run": {
 		payloadSchema: { stdin: true, contentType: "text/plain", },
 	},
-	"dashboard.create": {
-		examplePayload: { name: "Agent dashboard", pages: [], },
-	},
 	"dashboard.update": {
 		examplePayload: { name: "Updated dashboard", },
 	},
@@ -845,10 +844,10 @@ const EXPLICIT_REGISTRY_OVERRIDES: Record<string, CommandRegistryOverride> = {
 	},
 	"insight.create": {
 		examplePayload: {
-			name: "Agent insight",
-			type: "chart",
-			listed: false,
-			params: {},
+			name: "Orders table",
+			type: "dataset_table",
+			listed: true,
+			params: { datasetSmartName: "orders", },
 		},
 	},
 	"insight.update": {
@@ -922,8 +921,15 @@ export function inferSideEffect(resource: string, action: string,): CommandSideE
 		return "read";
 	}
 	if (resource === "install-skill") return "write";
-	if (resource === "project" && action === "doctor") return "read";
+	if (resource === "project" && (action === "doctor" || action === "diagnose")) return "read";
+	if (resource === "ml-task" && (action === "evaluate" || action === "settings-summary")) {
+		return "read";
+	}
 	if (resource === "environment" && action === "report") return "read";
+	// Reading run history or a test report never starts a scenario.
+	if (resource === "scenario" && (action === "runs-by-date" || action === "run-report")) {
+		return "read";
+	}
 	// `send` matches no mutating verb, yet delivers real mail through the channel.
 	if (resource === "messaging-channel" && action === "send") return "write";
 	if (resource === "sql" && action === "query") return "write";
@@ -1683,35 +1689,57 @@ export interface CommandSearchMatch {
 	description: string;
 }
 
+// For a resource-only query surface starting points, not whichever mutation sorts first.
+const COMMON_ACTIONS = ["list", "get", "preview", "schema", "create", "info", "status",];
+
 /**
  * Find actions by concept: every query word of three or more letters is
  * matched (case-insensitively, trailing plural `s` ignored) against the action
  * id, usage, and description. When some actions match every word, only those
  * are returned; otherwise actions matching more words rank first. Matches in
- * the id break ties. Reads command definitions only, never builds entries.
+ * the id and exact resource/action names break ties. Never builds entries.
  */
 export function searchCommands(query: string,): CommandSearchMatch[] {
 	const words = [...new Set(query.toLowerCase().split(/[^a-z0-9]+/,),),]
 		.filter((word,) => word.length >= 3 && SEARCH_STOPWORDS[word] !== true,)
 		.map((word,) => word.length > 4 && word.endsWith("s",) ? word.slice(0, -1,) : word,);
 	if (words.length === 0) return [];
-	const scored: Array<CommandSearchMatch & { matched: number; inId: number; }> = [];
+	const name = query.trim().toLowerCase();
+	const scored: Array<CommandSearchMatch & { matched: number; inId: number; rank: number; }> = [];
+	let best = 0;
 	for (const [resource, actions,] of Object.entries(commandDefinitions(),)) {
 		for (const [action, meta,] of Object.entries(actions,)) {
 			const id = `${resource}.${action}`;
 			const usage = meta.usage ?? commandUsage(resource, action,);
 			const description = meta.description ?? "";
 			const text = `${id} ${usage} ${description}`.toLowerCase();
-			const matched = words.filter((word,) => text.includes(word,),);
-			if (matched.length === 0) continue;
-			const inId = matched.filter((word,) => id.includes(word,),).length;
-			scored.push({ id, usage, description, matched: matched.length, inId, },);
+			let matched = 0;
+			let inId = 0;
+			for (const word of words) {
+				if (text.includes(word,)) matched++;
+				if (id.includes(word,)) inId++;
+			}
+			if (matched === 0) continue;
+			best = Math.max(best, matched,);
+			let rank = 0;
+			if (name === resource || `${resource}s` === name) {
+				const common = COMMON_ACTIONS.indexOf(action,);
+				rank = common >= 0
+					? 2 + COMMON_ACTIONS.length - common
+					: inferSideEffect(resource, action,) === "read"
+					? 2
+					: 1;
+			} else if (name === action || name === id || name === `${resource} ${action}`) {
+				rank = 1;
+			}
+			scored.push({ id, usage, description, matched, inId, rank, },);
 		}
 	}
-	const best = Math.max(0, ...scored.map((match,) => match.matched,),);
 	return scored
 		.filter((match,) => best < words.length || match.matched === words.length,)
-		.sort((a, b,) => b.matched - a.matched || b.inId - a.inId || a.id.localeCompare(b.id,),)
+		.sort((a, b,) =>
+			b.matched - a.matched || b.inId - a.inId || b.rank - a.rank || a.id.localeCompare(b.id,),
+		)
 		.map(({ id, usage, description, },) => ({ id, usage, description, }),);
 }
 
@@ -1909,11 +1937,12 @@ export function buildAgentContract(): Record<string, unknown> {
 				actionIndexCommand: "dss agent contract --fields commands.actions",
 				searchCommand: "dss commands run --contains TEXT",
 				scopedDiscoveryExamples: [
+					"dss agent contract --fields commands.actions.dataset,commands.actions.recipe",
 					"dss commands run --fields dataset",
 					"dss commands run --fields dataset.create",
 				],
 				scopedDiscoveryHint:
-					"Default: resource/action summary. --contains TEXT: top 5 actions by concept. --fields RESOURCE: each action's usage, description, and side effect; RESOURCE.ACTION: one compact entry (usage, description, examples, side effects, payload contract), keyed by that path; --full: the complete entry (flags, schemas); append .FIELD for nested metadata (flags, schemas.argv, schemas.output). Comma-separate paths. --output PATH exports full entries (the full registry without --fields).",
+					"Names: dss RESOURCE --help, or project commands.actions.RESOURCE for several resources. --contains TEXT: top 5 by concept. --fields RESOURCE: usage, description, side effect. RESOURCE.ACTION: compact entry with examples and payload contract; --full adds flags and schemas. Comma-separate paths; append .FIELD for nested metadata. Reserve --output PATH registry exports for tooling.",
 				// Accepted by every command and absent from per-entry `flags`; the
 				// connection flags matter only for commands that call DSS.
 				globalFlags: [...GLOBAL_AGENT_FLAGS, ...AUTHENTICATED_AGENT_FLAGS,].map((name,) => {

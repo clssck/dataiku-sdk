@@ -45,6 +45,7 @@ import { requireArgs, requireNoArgs, UsageError, } from "../usage.js";
 
 const CREATE_INSTANCE_USAGE = commandUsage("app", "create-instance",);
 const MANIFEST_VERSION_USAGE = commandUsage("app", "manifest-version",);
+const MANIFEST_SNAPSHOT_USAGE = commandUsage("app", "manifest-snapshot",);
 const SET_MANIFEST_VERSION_USAGE = commandUsage("app", "set-manifest-version",);
 const CREATE_SUCCESSOR_USAGE = commandUsage("app", "create-successor-instance",);
 const SUCCESSOR_PREFLIGHT_USAGE = commandUsage("app", "successor-preflight",);
@@ -209,7 +210,7 @@ function tileCommand(
 			return result;
 		},
 		description:
-			`${description} Zero-based indices. Use manifestHash from app manifest-version for this snapshot (non-atomic guard). --dry-run shows the live diff without writing.`,
+			`${description} Zero-based indices. Take both the indices and manifestHash from app manifest-snapshot (non-atomic guard). --dry-run shows the live diff without writing.`,
 		examples: [
 			`dss app tile-${operation} --data '${
 				JSON.stringify(exampleInput,)
@@ -262,6 +263,15 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		description:
 			"Read the app-manifest version of a Dataiku App template or app-instance project: the raw persisted string only, never a synthesized default.",
 		examples: ["dss app manifest-version --project-key MYAPP_TEMPLATE",],
+	},
+	"manifest-snapshot": {
+		handler: (c, a, f,) => {
+			requireNoArgs(a, MANIFEST_SNAPSHOT_USAGE,);
+			return c.applications.getManifestSnapshot(f["project-key"] as string | undefined,);
+		},
+		description:
+			"Read a Dataiku App template or app-instance manifest and its matching hash, app ID and version state together. Use --output to keep the document off stdout.",
+		examples: ["dss app manifest-snapshot --project-key MYAPP_TEMPLATE --output snapshot.json",],
 	},
 	"verify-instance": {
 		handler: async (c, a, f,) => {
@@ -644,7 +654,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 				throw new ClientValidationError(
 					"Expected manifest hash must be a 64-character SHA-256 hex digest.",
 					"validation_failed",
-					"Use the manifestHash value returned by `dss app manifest-version`.",
+					"Use the manifestHash value returned by `dss app manifest-snapshot` or `dss app manifest-version`.",
 					{ projectKey: f["project-key"] ?? null, },
 				);
 			}
@@ -659,7 +669,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			return result;
 		},
 		description:
-			"Save the full app manifest of a Dataiku App template project. Online: reads the live manifest, requires a template, optionally checks --expect-hash (non-atomic stale-read guard), validates homepage references, then issues exactly one unconditional PUT (never replayed) and verifies the persisted manifest on readback; --dry-run prints the diff without writing. Classic app-instance manifests are read-only.",
+			"Save the full app manifest of a Dataiku App template (classic app-instance manifests are read-only). Validate homepage references, then perform at most one unconditional PUT with readback verification. Use --expect-hash from manifest-snapshot for non-atomic stale-read protection. --dry-run returns the live diff and reference checks without writing.",
 		examples: [
 			"dss app save-instance-manifest --data-file manifest.json --project-key MYAPP_TEMPLATE --dry-run",
 			"dss app save-instance-manifest --data-file manifest.json --project-key MYAPP_TEMPLATE --expect-hash 480039fce035bfcd98740cb4fd9e67763b8ba68cac43d16a6e25bd9abb7548e8",

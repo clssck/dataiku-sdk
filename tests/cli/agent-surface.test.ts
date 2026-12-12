@@ -14,24 +14,52 @@ describe("CLI agent-only command surface", () => {
 			category: "usage",
 			exitCode: 1,
 			hint:
-				"Use `dss commands run --fields RESOURCE.ACTION` for scoped command discovery; use `dss commands run` for the action summary or `--output PATH` to export the full registry.",
+				"List actions with `dss RESOURCE --help`; get usage and examples with `dss commands run --fields RESOURCE.ACTION`.",
 		},);
 		expect((report.details as Record<string, unknown>).command,).toBe("dss commands run",);
 	});
 
-	it("--help and -h fail as JSON usage envelopes", async () => {
-		for (const flag of ["--help", "-h",]) {
-			const failure = await dssFailure([flag,],);
+	it("lists resources, then just the requested actions or compact command in JSON", async () => {
+		const root = await dss(["--help",],);
+		expect(root.stderr,).toBe("",);
+		expect(JSON.parse(root.stdout,),).toMatchObject({
+			resources: expect.arrayContaining(["app", "ml-task", "project",],),
+			hint: expect.stringContaining("RESOURCE --help",),
+		},);
+		const app = await dss(["app", "--help",],);
+		expect(app.stderr,).toBe("",);
+		expect(JSON.parse(app.stdout,),).toEqual({
+			resource: "app",
+			actions: Object.keys(commands.app,).sort(),
+			hint: "dss app ACTION --help",
+		},);
+		const command = JSON.parse((await dss(["--help", "dataset", "preview",],)).stdout,);
+		expect(command.usage,).toContain("--limit N",);
+		expect(command.examples,).toContain("dss dataset preview orders --limit 5 --columns id,amount",);
+		expect(command.sideEffect,).toBe("read",);
+		expect(command,).not.toHaveProperty("flags",);
+	});
+
+	it("corrects known concepts without guessing unrelated resources or running them", async () => {
+		for (
+			const [resource, action, desired,] of [
+				["variable", "list", "variable.get",],
+				["project", "variables", "variable.get",],
+				["folder", "list-contents", "folder.contents",],
+				["dataset", "last-build", "dataset.info",],
+			]
+		) {
+			const failure = await dssFailure([resource, action,],);
+			const fix = `dss ${desired.replace(".", " ",)}`;
 			expect(failure.code,).toBe(1,);
-			expect(failure.stderr,).toBe("",);
-			const report = JSON.parse(failure.stdout,) as Record<string, unknown>;
-			expect(report,).toMatchObject({
-				error: "Help screens are not supported.",
+			expect(JSON.parse(failure.stdout,),).toMatchObject({
 				code: "usage_error",
-				category: "usage",
-				exitCode: 1,
+				hint: expect.stringContaining(fix,),
+				details: { suggestions: [fix,], },
 			},);
-			expect((report.details as Record<string, unknown>).command,).toBe("dss commands run",);
+			const fields = `${resource}.${action}.usage`;
+			const discovery = await dssFailure(["commands", "run", "--fields", fields,],);
+			expect(JSON.parse(discovery.stdout,).details.suggestions,).toEqual([`${desired}.usage`,],);
 		}
 	});
 
@@ -331,9 +359,14 @@ describe("CLI registry required-input usage accuracy", () => {
 			"dashboard.create.structuredExamples"?: Array<{ payload?: Record<string, unknown>; }>;
 		};
 		const examples = registry["dashboard.create.structuredExamples"] ?? [];
-		expect(examples.find((example,) => example.payload,)?.payload,).toEqual({
-			name: "Agent dashboard",
-			pages: [],
+		const payload = examples.find((example,) => example.payload,)?.payload;
+		expect(payload,).toMatchObject({
+			name: "Orders dashboard",
+			pages: [{
+				grid: {
+					tiles: [{ tileType: "INSIGHT", insightType: "dataset_table", insightId: "INSIGHT_ID", },],
+				},
+			},],
 		},);
 	});
 

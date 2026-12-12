@@ -49,15 +49,12 @@ const IMPORT_FILE_COLUMNS_OUTPUT_SCHEMA: Record<string, unknown> = {
 	},
 };
 
-/** Guarded edits publish the resolved position and the manifest write receipt. */
-const TILE_OUTPUT_SCHEMA = {
+/** Guarded saves and positional tile edits carry the same verification receipt. */
+const MANIFEST_SAVE_OUTPUT_SCHEMA = {
 	type: "object",
 	required: [
 		"projectKey",
 		"projectAppType",
-		"operation",
-		"location",
-		"tileType",
 		"outcome",
 		"changed",
 		"dryRun",
@@ -70,14 +67,11 @@ const TILE_OUTPUT_SCHEMA = {
 		"concurrencyControl",
 		"differences",
 		"putAttempts",
+		"verification",
 	],
 	properties: {
 		projectKey: { type: "string", },
 		projectAppType: { type: ["string", "null",], },
-		operation: { enum: ["add", "update", "move", "remove",], },
-		location: { type: "object", required: ["section", "index",], },
-		tileType: { type: ["string", "null",], },
-		sectionCreated: { type: "boolean", },
 		outcome: { enum: ["dry-run", "unchanged", "persisted", "indeterminate",], },
 		changed: { type: "boolean", },
 		dryRun: { type: "boolean", },
@@ -92,7 +86,61 @@ const TILE_OUTPUT_SCHEMA = {
 		},
 		differences: { type: "array", items: { type: "object", required: ["path", "kind",], }, },
 		putAttempts: { enum: [0, 1,], },
+		verification: {
+			type: "object",
+			required: ["appId", "verified", "checks",],
+			properties: {
+				appId: { type: ["string", "null",], },
+				verified: { type: ["boolean", "null",], },
+				checks: {
+					type: "array",
+					items: {
+						type: "object",
+						required: ["kind", "status", "checked", "malformed", "missing",],
+						properties: {
+							kind: { enum: ["scenario", "folder", "variable",], },
+							status: { enum: ["ok", "failed", "skipped",], },
+							checked: { type: "integer", minimum: 0, },
+							malformed: { type: "integer", minimum: 0, },
+							missing: { type: "integer", minimum: 0, },
+						},
+					},
+				},
+			},
+		},
 	},
+};
+
+const TILE_OUTPUT_SCHEMA = {
+	type: "object",
+	required: [...MANIFEST_SAVE_OUTPUT_SCHEMA.required, "operation", "location", "tileType",],
+	properties: {
+		...MANIFEST_SAVE_OUTPUT_SCHEMA.properties,
+		operation: { enum: ["add", "update", "move", "remove",], },
+		location: { type: "object", required: ["section", "index",], },
+		tileType: { type: ["string", "null",], },
+		sectionCreated: { type: "boolean", },
+	},
+};
+
+const ML_FEATURE_ROLES = {
+	type: "object",
+	additionalProperties: {
+		type: "object",
+		required: ["count", "names",],
+		properties: {
+			count: { type: "integer", minimum: 0, },
+			names: { type: "array", items: { type: "string", }, maxItems: 20, },
+			truncated: { const: true, },
+		},
+	},
+};
+
+const ML_TASK_FIELDS = {
+	analysisId: { type: "string", },
+	mlTaskId: { type: "string", },
+	hint: { type: "string", },
+	optionalNext: { type: "array", items: { type: "array", items: { type: "string", }, }, },
 };
 
 const ENVIRONMENT_SECTIONS = [
@@ -335,6 +383,88 @@ export function typeBoxCommandOutputSchemas(): Record<string, Record<string, unk
 				localSha256: { type: "string", pattern: "^[a-f0-9]{64}$", },
 				localBytes: { type: "integer", minimum: 0, },
 				maxLines: { type: "integer", minimum: 0, },
+			},
+		},
+		"app.manifest-snapshot": {
+			type: "object",
+			required: [
+				"projectKey",
+				"projectAppType",
+				"appId",
+				"version",
+				"versionNotes",
+				"manifestHash",
+				"manifest",
+			],
+			properties: {
+				projectKey: { type: "string", },
+				projectAppType: { type: ["string", "null",], },
+				appId: { type: ["string", "null",], },
+				version: { type: ["string", "null",], },
+				versionNotes: { type: ["string", "null",], },
+				manifestHash: { type: "string", pattern: "^[a-f0-9]{64}$", },
+				manifest: { type: "object", },
+			},
+		},
+		"app.save-instance-manifest": MANIFEST_SAVE_OUTPUT_SCHEMA,
+		"ml-task.settings-summary": {
+			type: "object",
+			required: ["analysisId", "mlTaskId", "features", "algorithms", "hint", "optionalNext",],
+			properties: {
+				...ML_TASK_FIELDS,
+				taskType: { type: "string", },
+				predictionType: { type: "string", },
+				backendType: { type: "string", },
+				target: { type: "string", },
+				guessPolicy: { type: "string", },
+				metric: { type: "string", },
+				features: ML_FEATURE_ROLES,
+				split: { type: "object", },
+				algorithms: {
+					type: "object",
+					required: ["enabled", "disabled",],
+					properties: {
+						enabled: { type: "array", items: { type: "string", }, },
+						disabled: { type: "integer", minimum: 0, },
+					},
+				},
+			},
+		},
+		"ml-task.evaluate": {
+			type: "object",
+			required: ["analysisId", "mlTaskId", "total", "candidates",],
+			properties: {
+				...ML_TASK_FIELDS,
+				total: { type: "integer", minimum: 0, },
+				omitted: { type: "integer", minimum: 1, },
+				candidates: {
+					type: "array",
+					maxItems: 10,
+					items: {
+						type: "object",
+						required: ["id",],
+						properties: {
+							id: { type: "string", },
+							trainState: { type: "string", },
+							algorithm: { type: "string", },
+							predictionType: { type: "string", },
+							target: { type: "string", },
+							features: ML_FEATURE_ROLES,
+							split: {
+								type: "object",
+								required: ["heldOut",],
+								properties: {
+									heldOut: { type: "boolean", },
+									trainRows: { type: "integer", minimum: 0, },
+									testRows: { type: "integer", minimum: 0, },
+								},
+							},
+							auc: { type: "number", minimum: 0, maximum: 1, },
+							aucSource: { enum: ["perf.tiMetrics.auc", "perf.auc",], },
+							notes: { type: "array", items: { type: "string", }, },
+						},
+					},
+				},
 			},
 		},
 		"app.tile-add": TILE_OUTPUT_SCHEMA,

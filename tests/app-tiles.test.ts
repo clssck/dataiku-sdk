@@ -530,7 +530,7 @@ describe("CLI native app tile edits", () => {
 	});
 
 	it(
-		"plans all four commands offline and refuses bad offline inputs in plan and apply",
+		"plans all four tile commands without contacting DSS",
 		async () => {
 			const baseline = seed();
 			const f = fakeDss(baseline,);
@@ -562,6 +562,21 @@ describe("CLI native app tile edits", () => {
 						],
 					},);
 				}
+				expect(f.requests,).toEqual([],);
+			} finally {
+				await f.stop();
+			}
+		},
+		15_000,
+	);
+
+	it(
+		"refuses invalid tile inputs in plan and apply before contacting DSS",
+		async () => {
+			const baseline = seed();
+			const f = fakeDss(baseline,);
+			const hash = stableHash(baseline,);
+			try {
 				for (const mode of [[], ["--plan",],]) {
 					const invalidIndex = await f.cliError([
 						...editArgs("remove", { section: 0, index: "0", }, hash,),

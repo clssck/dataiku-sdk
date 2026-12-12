@@ -1,6 +1,6 @@
 import { ClientValidationError, } from "../errors.js";
 import commandSyntaxSource from "./command-syntax.json" with { type: "json", };
-import { FLAG_ALIASES, KNOWN_LONG_FLAGS, } from "./flags.js";
+import { flagAliasesFor, KNOWN_LONG_FLAGS, } from "./flags.js";
 import type { CommandDefinition, CommandFlagChoice, CommandMeta, } from "./types.js";
 
 /**
@@ -187,12 +187,10 @@ export function syntaxCommandWords(nodes: SyntaxNode[],): string[] {
 	return words;
 }
 
-function canonicalFlag(name: string,): string {
-	return FLAG_ALIASES[name] ?? name;
-}
+type Aliases = Record<string, string>;
 
-function knownCanonicalFlags(nodes: FlagNode[],): string[] {
-	return unique(nodes.map((node,) => canonicalFlag(node.flag,),),).filter((flag,) =>
+function knownCanonicalFlags(nodes: FlagNode[], aliases: Aliases,): string[] {
+	return unique(nodes.map(({ flag, },) => aliases[flag] ?? flag,),).filter((flag,) =>
 		KNOWN_LONG_FLAGS.has(flag,),
 	);
 }
@@ -202,24 +200,26 @@ function unique(values: string[],): string[] {
 }
 
 /** Flags of a sequence outside its optional groups (a required choice's alternative). */
-function requiredFlagsOf(nodes: SyntaxNode[],): string[] {
+function requiredFlagsOf(nodes: SyntaxNode[], aliases: Aliases,): string[] {
 	const found: FlagNode[] = [];
 	walk(nodes, (node, context,) => {
 		if ("flag" in node && !context.optional) found.push(node,);
 	},);
-	return knownCanonicalFlags(found,);
+	return knownCanonicalFlags(found, aliases,);
 }
 
 function deriveRequired(
 	nodes: SyntaxNode[],
+	aliases: Aliases,
 ): { requiredFlags: string[]; requiredOneOf: CommandFlagChoice[]; } {
 	const requiredFlags = knownCanonicalFlags(
 		nodes.filter((node,): node is FlagNode => typeof node !== "string" && "flag" in node,),
+		aliases,
 	);
 	const requiredOneOf: CommandFlagChoice[] = [];
 	for (const node of nodes) {
 		if (typeof node === "string" || !("oneOf" in node)) continue;
-		const alternatives = node.oneOf.map(requiredFlagsOf,);
+		const alternatives = node.oneOf.map((group,) => requiredFlagsOf(group, aliases,),);
 		if (alternatives.length <= 1) {
 			requiredFlags.push(...(alternatives[0] ?? []),);
 			continue;
@@ -237,17 +237,18 @@ const PLACEHOLDER_VALUE = /^(<[^>]+>|[A-Z][A-Za-z0-9_]*)/;
 
 function deriveValueHints(
 	flags: FlagNode[],
+	aliases: Aliases,
 ): Record<string, { valueType: string; enumValues?: string[]; }> {
 	const hints: Record<string, { valueType: string; enumValues?: string[]; }> = {};
 	// Enumerations take precedence over a placeholder elsewhere in the line.
 	for (const node of flags) {
-		const flag = canonicalFlag(node.flag,);
+		const flag = aliases[node.flag] ?? node.flag;
 		if (node.values && hints[flag] === undefined) {
 			hints[flag] = { valueType: "enum", enumValues: node.values, };
 		}
 	}
 	for (const node of flags) {
-		const flag = canonicalFlag(node.flag,);
+		const flag = aliases[node.flag] ?? node.flag;
 		const placeholder = node.value?.match(PLACEHOLDER_VALUE,)?.[1];
 		if (placeholder && hints[flag] === undefined) hints[flag] = { valueType: placeholder, };
 	}
@@ -275,13 +276,14 @@ export function deriveSyntax(nodes: SyntaxNode[],): CommandSyntax {
 	const flags = flagNodes(nodes,);
 	const has = (name: string,) => flags.some((node,) => node.flag === name,);
 	const aliases: Record<string, string[]> = {};
-	for (const [raw, canonical,] of Object.entries(FLAG_ALIASES,)) {
+	const names = flagAliasesFor(...syntaxCommandWords(nodes,),);
+	for (const [raw, canonical,] of Object.entries(names,)) {
 		if (has(raw,)) (aliases[canonical] ??= []).push(raw,);
 	}
 	return {
-		flags: knownCanonicalFlags(flags,),
-		...deriveRequired(nodes,),
-		valueHints: deriveValueHints(flags,),
+		flags: knownCanonicalFlags(flags, names,),
+		...deriveRequired(nodes, names,),
+		valueHints: deriveValueHints(flags, names,),
 		inputContract: {
 			...(has("stdin",) ? { stdin: true, } : {}),
 			...(flags.some((node,) =>

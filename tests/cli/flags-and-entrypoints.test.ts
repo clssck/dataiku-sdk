@@ -8,6 +8,7 @@ import {
 	join,
 	mkdirSync,
 	readBody,
+	readFileExists,
 	readFileSync,
 	rmSync,
 	SDK_ROOT,
@@ -15,6 +16,7 @@ import {
 	statSync,
 	tmpdir,
 	withCliServer,
+	writeFileSync,
 } from "./_harness.js";
 
 describe("CLI --version flag", () => {
@@ -117,16 +119,60 @@ describe("CLI bin entrypoints", () => {
 });
 
 describe("CLI short flags", () => {
-	it("-h fails with the unsupported help JSON envelope", async () => {
-		const failure = await dssFailure(["-h",],);
-		expect(failure.code,).toBe(1,);
-		expect(failure.stderr,).toBe("",);
-		const report = JSON.parse(failure.stdout,) as Record<string, unknown>;
-		expect(report,).toMatchObject({
-			code: "usage_error",
-			error: "Help screens are not supported.",
-			exitCode: 1,
-		},);
+	it("serves -h without reading payload files, contacting DSS or writing outputs", async () => {
+		const dir = join(tmpdir(), `dss-help-${Date.now()}`,);
+		mkdirSync(dir, { recursive: true, },);
+		try {
+			const output = join(dir, "registry.json",);
+			let requests = 0;
+			await withCliServer((_req, res,) => {
+				requests++;
+				sendJson(res, {},);
+			}, async (url,) => {
+				const env = cliEnv(url,);
+				const args = ["app", "save-instance-manifest", "--data-file", join(dir, "absent",), "-h",];
+				const result = await dss([...args, "--output", output,], { env, },);
+				expect(JSON.parse(result.stdout,),).toMatchObject({
+					sideEffect: "write",
+					usage: expect.stringContaining("app save-instance-manifest",),
+				},);
+				expect(readFileExists(output,),).toBe(false,);
+				const steps = [args, ["dataset", "delete", "orders", "--help",], ["-h",],];
+				const batch = await dss(["batch", "--data", JSON.stringify(steps,),], { env, },);
+				expect(JSON.parse(batch.stdout,).steps,).toMatchObject([
+					{ ok: true, result: { sideEffect: "write", }, },
+					{ ok: true, result: { sideEffect: "write", }, },
+					{ ok: true, result: { resources: expect.arrayContaining(["app",],), }, },
+				],);
+				for (const flag of ["--help=false", "-h=false",]) {
+					const bad = await dssFailure(["dataset", "delete", "orders", flag,], { env, },);
+					expect(bad.code,).toBe(1,);
+				}
+				const ledger = join(dir, "ledger.jsonl",);
+				writeFileSync(
+					ledger,
+					JSON.stringify({
+						ts: "2026-01-01T00:00:00Z",
+						resource: "dataset",
+						action: "create",
+						dssUrl: url,
+						cleanup: { argv: steps[1], },
+					},),
+				);
+				const replay = await dssFailure(["cleanup", "--file", ledger, "--apply",], { env, },);
+				expect(JSON.parse(replay.stdout,).error,).toContain("help request",);
+				expect(requests,).toBe(0,);
+			},);
+		} finally {
+			rmSync(dir, { recursive: true, force: true, },);
+		}
+	});
+
+	it("preserves help-like literal values after -- and within flag values", async () => {
+		const result = await dss(["dataset", "delete", "--plan", "--project-key", "T", "--", "--help",],);
+		expect(JSON.parse(result.stdout,),).toMatchObject({ resource: "dataset", action: "delete", },);
+		const inline = await dss(["commands", "run", "--contains=--help",],);
+		expect(Array.isArray(JSON.parse(inline.stdout,),),).toBe(true,);
 	});
 
 	it("-f is rejected after the JSON-only output cutover", async () => {
