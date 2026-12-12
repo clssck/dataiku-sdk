@@ -191,13 +191,12 @@ describe("PluginsResource against a fake DSS (all documented endpoints)", () => 
 						res.end(zipBytes,);
 					},);
 				},
-				async (url, plugins,) => {
+				async (_url, plugins,) => {
 					const res = await plugins.download("dev-p",);
 					const outPath = join(dir, "plugin.zip",);
 					const bytes = await writeResponseToFile(outPath, res,);
 					expect(bytes,).toBe(zipBytes.length,);
 					expect(readFileSync(outPath,).equals(zipBytes,),).toBe(true,);
-					void url;
 				},
 			);
 		} finally {

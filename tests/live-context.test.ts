@@ -856,10 +856,8 @@ describe("live sandbox ownership", () => {
 		},);
 	});
 	it("never treats a blanket 400 as absence", async () => {
-		let probed = 0;
 		await withCliServer((req, res,) => {
 			if (req.method === "GET") {
-				probed += 1;
 				sendJson(res, { errorType: "BadRequest", status: 400, message: "bad payload", }, 400,);
 				return;
 			}

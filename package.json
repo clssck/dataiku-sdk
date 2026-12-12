@@ -46,15 +46,15 @@
 	},
 	"dependencies": {
 		"@sinclair/typebox": "^0.34.52",
-		"node-stream-zip": "^1.16.0"
+		"node-stream-zip": "^1.17.0"
 	},
 	"devDependencies": {
-		"@oxlint/plugins": "1.93.0",
-		"@types/bun": "^1.4.4",
-		"dprint": "^0.64.3",
+		"@oxlint/plugins": "1.97.0",
+		"@types/bun": "^1.4.5",
+		"dprint": "^0.66.3",
 		"js-tiktoken": "1.0.21",
-		"oxlint": "1.93.0",
-		"oxlint-tsgolint": "7.0.2006",
+		"oxlint": "1.97.0",
+		"oxlint-tsgolint": "7.0.2009",
 		"typescript": "^7.0.2"
 	},
 	"bundleDependencies": [

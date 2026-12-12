@@ -367,9 +367,10 @@ async function runCase(
 			const rawSession = await Bun.file(path.join(dirs.sessions, sessionName,),).text();
 			metrics = parseSessionLog(rawSession,);
 			record.sessionFile = `${evalCase.id}.session.jsonl`;
-			await fsp.writeFile(
+			await Bun.write(
 				path.join(outDir, record.sessionFile,),
 				rawSession.replaceAll(credentials.apiKey, "[redacted]",),
+				{ createPath: false, },
 			);
 		}
 		if (metrics) {
@@ -495,11 +496,12 @@ async function main(): Promise<void> {
 	};
 	const redact = (text: string,) => text.replaceAll(environment.credentials.apiKey, "[redacted]",);
 	const markdown = renderReportMarkdown(report,);
-	await fsp.writeFile(
+	await Bun.write(
 		path.join(outDir, "report.json",),
 		redact(`${JSON.stringify(report, null, 2,)}\n`,),
+		{ createPath: false, },
 	);
-	await fsp.writeFile(path.join(outDir, "report.md",), redact(markdown,),);
+	await Bun.write(path.join(outDir, "report.md",), redact(markdown,), { createPath: false, },);
 	process.stdout.write(redact(markdown,),);
 	log(`report: ${path.relative(process.cwd(), outDir,) || outDir}`,);
 	if (

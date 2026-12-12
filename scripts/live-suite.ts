@@ -938,7 +938,7 @@ async function runSetupVerb(
 			// Safe resume: reuse the same manifest file, no new incarnation.
 			process.stdout.write(`resuming incomplete setup for run ${existing.runId}\n`,);
 			const resumed = await loadLiveManifest(manifestPath,);
-			return finishSetup(state, resumed, options, started,);
+			return finishSetup(state, resumed, started,);
 		}
 		// Complete lab: idempotent repeat setup verifies identity, mutates nothing.
 		const client = new DataikuClient({
@@ -995,13 +995,12 @@ async function runSetupVerb(
 	const resumed = await loadLiveManifest(layout.manifestPath,);
 	state.layout = layout;
 	state.manifest = resumed;
-	return finishSetup(state, resumed, options, started,);
+	return finishSetup(state, resumed, started,);
 }
 
 async function finishSetup(
 	state: LabState,
 	manifest: LiveManifest,
-	options: LiveSuiteOptions,
 	started: number,
 ): Promise<{ manifest: LiveManifest; reused: boolean; durationMs: number; }> {
 	const manifestPath = path.join(state.layout.labDir, "manifest.json",);
@@ -1043,7 +1042,6 @@ async function finishSetup(
 		updatedAt: new Date().toISOString(),
 	},);
 	process.stdout.write(`live lab provisioned (run ${fresh.runId}, project ${fresh.projectKey})\n`,);
-	void options;
 	return { manifest: fresh, reused: false, durationMs: Date.now() - started, };
 }
 

@@ -3,7 +3,6 @@
  * prompt given to the headless agent, and a verification of DSS state plus the
  * agent's final answer. Setup and verification go through `bin/dss` only.
  */
-import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 
 import type { SessionMetrics, } from "./session-log.js";
@@ -103,8 +102,8 @@ async function createCsvDataset(
 	const project = ["--project-key", ctx.projectKey,];
 	const csvPath = path.join(ctx.workDir, `${name}.csv`,);
 	const schemaPath = path.join(ctx.workDir, `${name}.schema.json`,);
-	await fsp.writeFile(csvPath, csv,);
-	await fsp.writeFile(schemaPath, JSON.stringify({ columns, },),);
+	await Bun.write(csvPath, csv, { createPath: false, },);
+	await Bun.write(schemaPath, JSON.stringify({ columns, },), { createPath: false, },);
 	await ctx.dss(["dataset", "create", "--name", name, "--type", "UploadedFiles", ...project,],);
 	await ctx.dss([
 		"dataset",
@@ -237,7 +236,7 @@ const scenarioFix: EvalCase = {
 			...project,
 		],);
 		const recipePath = path.join(ctx.workDir, "revenue.py",);
-		await fsp.writeFile(recipePath, BROKEN_RECIPE,);
+		await Bun.write(recipePath, BROKEN_RECIPE, { createPath: false, },);
 		await ctx.dss([
 			"recipe",
 			"set-payload",

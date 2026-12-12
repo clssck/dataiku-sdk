@@ -1,6 +1,5 @@
 import StreamZip from "node-stream-zip";
 import { stat, } from "node:fs/promises";
-import type { Readable, } from "node:stream";
 import { ClientValidationError, unexpectedResponseError, } from "../errors.js";
 import { asRecord, } from "./records.js";
 
@@ -254,7 +253,8 @@ function streamMember(
 		if (!stm) {
 			return reject(unexpectedResponseError("archive produced no member stream",),);
 		}
-		const stream = stm as Readable;
+		// StreamZip returns a Node Readable, but declares only its ReadableStream methods.
+		const stream = stm as NodeJS.ReadableStream & { destroy(): void; };
 		let bytes = 0;
 		let crc = 0;
 		let truncated = false;

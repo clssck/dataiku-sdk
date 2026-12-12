@@ -190,7 +190,8 @@ describe("transport warnings", () => {
 				"0",
 			], {
 				cwd: dir,
-				env: env({ DATAIKU_API_KEY: undefined, },),
+				// Exercise saved credentials even when the checkout has a live .env.
+				env: env({ DATAIKU_DISABLE_ENV: "1", DATAIKU_API_KEY: undefined, },),
 			},);
 			expect(warnings(failure.stderr,).find((w,) => w.code === "tls_verification_disabled",),)
 				.toEqual({

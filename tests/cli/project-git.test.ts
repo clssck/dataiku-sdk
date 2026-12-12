@@ -1,10 +1,10 @@
-import { describe, expect, it, } from "bun:test";
+import { describe, expect, it, spyOn, } from "bun:test";
 import { commands, } from "../../src/cli/commands/index.js";
 import { projectGitCommands, } from "../../src/cli/commands/project-git.js";
 import { KNOWN_LONG_FLAGS, } from "../../src/cli/flags.js";
 import { CommandResultFailure, } from "../../src/cli/output.js";
 import { RESOURCE_NAMES, } from "../../src/cli/usage.js";
-import type { DataikuClient, } from "../../src/client.js";
+import { DataikuClient, } from "../../src/client.js";
 import type { ProjectGitAddLibraryOptions, } from "../../src/resources/project-git.js";
 import { cliEnv, dss, sendJson, withCliServer, } from "./_harness.js";
 
@@ -58,8 +58,9 @@ function recordingClient(
 	results: Record<string, unknown> = {},
 ): { client: DataikuClient; calls: RecordedCall[]; } {
 	const calls: RecordedCall[] = [];
+	const base = new DataikuClient({ url: "http://127.0.0.1:1", apiKey: "test-key", },);
 	const projectGit = new Proxy(
-		{},
+		base.projectGit,
 		{
 			get: (_target, method: string,) => (...args: unknown[]): Promise<unknown> => {
 				calls.push({ method, args, },);
@@ -67,7 +68,10 @@ function recordingClient(
 			},
 		},
 	);
-	const client = { projectGit, } as DataikuClient;
+	const client = new Proxy(base, {
+		get: (target, key, receiver,) =>
+			key === "projectGit" ? projectGit : Reflect.get(target, key, receiver,),
+	},);
 	return { client, calls, };
 }
 
@@ -255,12 +259,10 @@ describe("project-git read dispatch", () => {
 		expect(error,).toBeInstanceOf(CommandResultFailure,);
 		const failure = error as CommandResultFailure;
 		expect(JSON.stringify(failure.result,),).not.toContain(secret,);
-		const failedGit: Partial<DataikuClient["projectGit"]> = {
-			waitForFuture: async (): Promise<unknown> => {
-				throw new Error(`clone failed for ${remoteUrl}`,);
-			},
-		};
-		const failedFuture = { projectGit: failedGit, } as DataikuClient;
+		const failedFuture = new DataikuClient({ url: "http://127.0.0.1:1", apiKey: "test-key", },);
+		spyOn(failedFuture.projectGit, "waitForFuture",).mockRejectedValue(
+			new Error(`clone failed for ${remoteUrl}`,),
+		);
 		let futureError: unknown;
 		try {
 			await run("future-wait", failedFuture, ["JOB1",],);
