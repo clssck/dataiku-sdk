@@ -46,6 +46,18 @@ const JOB_BUILD_TIMEOUT_MS = 240_000;
 const SCENARIO_WAIT_TIMEOUT_MS = 120_000;
 const DQ_COMPUTE_TIMEOUT_MS = 180_000;
 
+export function dashboardPages(insightId?: string,) {
+	const tiles = insightId
+		? [{
+			tileType: "INSIGHT",
+			insightType: "dataset_table",
+			insightId,
+			box: { left: 0, top: 0, width: 6, height: 6, },
+		},]
+		: [];
+	return [{ id: "page1", grid: { tiles, }, },];
+}
+
 function uniq(ctx: LiveContext, base: string,): string {
 	return `${base}_i${String(ctx.iteration,)}`;
 }
@@ -232,21 +244,7 @@ export async function provisionCollaboration(ctx: LiveContext,): Promise<void> {
 				"--listed",
 				"true",
 				"--data",
-				JSON.stringify({
-					pages: [{
-						id: "page1",
-						grid: {
-							tiles: [{
-								tileType: "INSIGHT",
-								insightId: ctx.fixtures.insightId,
-								x: 0,
-								y: 0,
-								w: 6,
-								h: 6,
-							},],
-						},
-					},],
-				},),
+				JSON.stringify({ pages: dashboardPages(ctx.fixtures.insightId,), },),
 			],);
 			dashboardId = requireString(created.created, "dashboard create id",);
 		}
@@ -814,12 +812,7 @@ export async function exerciseCollaboration(ctx: LiveContext,): Promise<void> {
 			"--listed",
 			"false",
 			"--data",
-			JSON.stringify({
-				pages: [{
-					id: "page1",
-					grid: { tiles: [{ tileType: "INSIGHT", insightId, x: 0, y: 0, w: 6, h: 6, },], },
-				},],
-			},),
+			JSON.stringify({ pages: dashboardPages(insightId,), },),
 		],);
 		const id = requireString(created.created, "transient dashboard id",);
 		try {

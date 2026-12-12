@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { checkPackagedFeatures, } from "./platform-smoke/features.mjs";
 import { verifyCandidate, } from "./release-candidate.mjs";
 const root = path.resolve(import.meta.dir, "..",);
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "dataiku-sdk-platform-",),);
@@ -43,7 +44,13 @@ try {
 	if (candidateDirectory) {
 		tarball = path.resolve(candidateDirectory, "package.tgz",);
 	} else {
-		const packOutput = run(process.execPath, ["pm", "pack", `--destination=${packDir}`, "--quiet",],);
+		const packOutput = run(process.execPath, [
+			"--no-env-file",
+			"pm",
+			"pack",
+			`--destination=${packDir}`,
+			"--quiet",
+		],);
 		const packedPath = packOutput.trim().split(/\r?\n/,).at(-1,);
 		assert(typeof packedPath === "string" && packedPath.length > 0, "Bun pack omitted filename",);
 		tarball = path.isAbsolute(packedPath,) ? packedPath : path.join(packDir, packedPath,);
@@ -51,6 +58,7 @@ try {
 	assert(await Bun.file(tarball,).exists(), `packed artifact is missing: ${tarball}`,);
 
 	run(process.execPath, [
+		"--no-env-file",
 		"add",
 		"--cwd",
 		installDir,
@@ -77,7 +85,9 @@ try {
 		);
 	}
 	const bunxVersion = JSON.parse(
-		run(process.execPath, ["x", "--bun", "dss", "version",], { cwd: installDir, },),
+		run(process.execPath, ["--no-env-file", "x", "--no-install", "--bun", "dss", "version",], {
+			cwd: installDir,
+		},),
 	);
 	assert(bunxVersion.version === version.version, "bunx reported the wrong packaged CLI version",);
 	assert(bunxVersion.runtime === "bun", "bunx did not execute the packaged CLI under Bun",);
@@ -112,51 +122,16 @@ try {
 		assert(await Bun.file(file.path,).exists(), `bundled skill file is missing: ${file.path}`,);
 	}
 
-	// A real API command exercises the compiled DataikuClient resource path,
-	// which `version` never loads. Async spawn: spawnSync would block the server.
-	const server = Bun.serve({
-		port: 0,
-		hostname: "127.0.0.1",
-		fetch: (req,) =>
-			new URL(req.url,).pathname === "/public/api/projects/SMOKE/datasets/"
-				? Response.json([{ name: "orders", type: "Filesystem", },],)
-				: new Response("unexpected path", { status: 404, },),
-	},);
-	try {
-		const listing = Bun.spawn([
-			process.execPath,
-			"--no-env-file",
-			cli,
-			"dataset",
-			"list",
-			"--url",
-			`http://127.0.0.1:${server.port}`,
-			"--api-key",
-			"smoke",
-			"--project-key",
-			"SMOKE",
-		], {
-			cwd: installDir,
-			env: { ...process.env, DATAIKU_DISABLE_ENV: "1", },
-			stdout: "pipe",
-			stderr: "pipe",
-		},);
-		const [listingOut, listingErr, listingCode,] = await Promise.all([
-			new Response(listing.stdout,).text(),
-			new Response(listing.stderr,).text(),
-			listing.exited,
-		],);
-		assert(
-			listingCode === 0,
-			`packaged dataset list failed (${listingCode}): ${listingOut}${listingErr}`,
-		);
-		assert(
-			JSON.stringify(JSON.parse(listingOut,),).includes('"orders"',),
-			"packaged dataset list output is invalid",
-		);
-	} finally {
-		await server.stop(true,);
-	}
+	const installedPackage = path.dirname(path.dirname(cli,),);
+	const fixtureFiles = [
+		...new Bun.Glob("**/purchase_events.*",).scanSync({ cwd: installedPackage, },),
+	];
+	assert(
+		fixtureFiles.length === 0,
+		`import test fixtures shipped in the tarball: ${fixtureFiles.join(", ",)}`,
+	);
+
+	await checkPackagedFeatures(cli, path.join(tempRoot, "clean CLI cwd",),);
 
 	const failure = Bun.spawnSync([process.execPath, "--no-env-file", cli, "not-a-resource",], {
 		cwd: installDir,

@@ -8,6 +8,7 @@ import { matchesLiveCase, } from "./live-cases.js";
 import { exerciseCollaboration, provisionCollaboration, } from "./live-collaboration.js";
 import { LiveRunContext, loadLiveManifest, stopLiveCommands, } from "./live-context.js";
 import { exerciseDeployers, } from "./live-deployers.js";
+import { exerciseDss15Surface, } from "./live-dss15-surface.js";
 import { exerciseCoreFixtures, provisionCoreFixtures, } from "./live-fixtures.js";
 import { exerciseFlowJobs, } from "./live-flow-jobs.js";
 import { exerciseFoldersNotebooks, } from "./live-folders-notebooks.js";
@@ -69,6 +70,7 @@ const enabled = process.env.RUN_DATAIKU_LIVE === "1" && Boolean(process.env.DATA
 				await exerciseScenariosStats(ctx,);
 				await exerciseGapSurface(ctx,);
 				await exerciseCapabilities(ctx,);
+				await exerciseDss15Surface(ctx,);
 				if (ctx.profiles.includes("applications",)) await exerciseApplications(ctx,);
 				if (ctx.profiles.includes("infrastructure",)) {
 					await exerciseInfrastructureDisposable(ctx,);

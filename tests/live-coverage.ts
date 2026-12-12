@@ -62,6 +62,7 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		"actions": [
 			"create",
 			"delete",
+			"doctor",
 			"duplicate",
 			"export",
 			"flow",
@@ -186,6 +187,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"save-instance-manifest",
 			"set-manifest-version",
 			"successor-preflight",
+			"tile-add",
+			"tile-move",
+			"tile-remove",
+			"tile-update",
 			"validate-manifest",
 			"verify-instance",
 		],
@@ -505,6 +510,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		"actions": [
 			"run",
 		],
+	},
+	"environment": {
+		profile: "core",
+		reason: "Read-only capability evidence depends on the connected instance and caller permissions.",
+		actions: ["report",],
 	},
 	"wiki": {
 		"profile": "core",

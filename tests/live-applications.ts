@@ -966,6 +966,159 @@ async function exerciseOwnedTemplateDesignerFlow(
 	expect(afterDeletion.errors.some(issue => issue.code === "MISSING_FOLDER",),).toBe(true,);
 }
 
+interface TileEditReceipt {
+	beforeHash: string;
+	afterHash: string | null;
+	operation: string;
+	outcome: string;
+	changed: boolean;
+	persisted: boolean;
+	putAttempts: number;
+}
+
+async function exerciseAppTileLifecycle(ctx: LiveContext,): Promise<void> {
+	// Never bind the optional external template: this case always writes an
+	// incarnation-bound template created specifically for this lifecycle.
+	await withOwnedAppTemplate(ctx, "apptiles", async ({ appId, projectKey, },) => {
+		const options = { projectKey, };
+		const scenarioId = "DESIGNER_RUN";
+		await ctx.run([
+			"scenario",
+			"create",
+			scenarioId,
+			"Generate Designer result",
+			"--type",
+			"custom_python",
+		], options,);
+		await ctx.run([
+			"variable",
+			"set",
+			"--standard",
+			JSON.stringify({ designer_name: "Ada", },),
+		], options,);
+
+		const readManifest = () => ctx.run<JsonRecord>(["app", "instance-manifest",], options,);
+		const readHash = async () => {
+			const { manifestHash, } = await ctx.run<{ manifestHash: string; }>([
+				"app",
+				"manifest-version",
+			], options,);
+			expect(manifestHash,).toMatch(/^[a-f0-9]{64}$/,);
+			return manifestHash;
+		};
+		const initial = await readManifest();
+		const initialHash = await readHash();
+		const sections = Array.isArray(initial["homepageSections"],) ? initial["homepageSections"] : [];
+		const section = sections.length;
+		const { homepageSections: _sections, ...originalSettings } = initial;
+		let hash = initialHash;
+
+		const runEdit = (
+			operation: string,
+			data: JsonRecord,
+			expectedHash: string,
+			dryRun = false,
+		) =>
+			ctx.run<TileEditReceipt>([
+				"app",
+				`tile-${operation}`,
+				"--data",
+				JSON.stringify(data,),
+				"--expect-hash",
+				expectedHash,
+				...(dryRun ? ["--dry-run",] : []),
+			], options,);
+		const edit = async (operation: string, data: JsonRecord,) => {
+			let receipt: TileEditReceipt;
+			try {
+				receipt = await runEdit(operation, data, hash,);
+			} catch (error) {
+				const envelope = error instanceof LiveCommandError ? asRecord(error.result,) : undefined;
+				if (envelope?.["code"] !== "ambiguous_outcome") throw error;
+				// Reconcile against durable state for diagnostics, never replay a PUT
+				// or report a non-zero invocation as a live pass.
+				const observedHash = await readHash();
+				throw new Error(
+					`tile-${operation} outcome indeterminate on ${projectKey}; manifest hash before=${hash}, readback=${observedHash}; PUT was not retried`,
+					{ cause: error, },
+				);
+			}
+			expect(receipt.operation,).toBe(operation,);
+			expect(receipt.beforeHash,).toBe(hash,);
+			expect(receipt.outcome,).toBe("persisted",);
+			expect(receipt.persisted,).toBe(true,);
+			expect(receipt.changed,).toBe(true,);
+			expect(receipt.putAttempts,).toBe(1,);
+			const observedHash = await readHash();
+			if (receipt.afterHash === null) throw new Error("Persisted tile edit reported no hash",);
+			expect(observedHash,).toBe(receipt.afterHash,);
+			expect(observedHash,).not.toBe(hash,);
+			hash = observedHash;
+			const { homepageSections, ...settings } = await readManifest();
+			expect(settings,).toEqual(originalSettings,);
+			expect(Array.isArray(homepageSections,),).toBe(true,);
+			expect(settings["id"],).toBe(appId,);
+			const edited = homepageSections as unknown[];
+			expect(edited.slice(0, section,),).toEqual(sections,);
+			expect(edited,).toHaveLength(section + 1,);
+			const tiles = asRecord(edited[section],)?.["tiles"];
+			if (!Array.isArray(tiles,)) throw new Error("Missing tiles in the appended section",);
+			return tiles;
+		};
+
+		const addForm = {
+			section,
+			tile: {
+				type: "PROJECT_VARIABLES_EDIT",
+				behavior: "MODAL",
+				params: [{ name: "designer_name", label: "Name", type: "STRING", },],
+			},
+		};
+		const preview = await runEdit("add", addForm, initialHash, true,);
+		expect(preview,).toMatchObject({
+			operation: "add",
+			outcome: "dry-run",
+			beforeHash: initialHash,
+			afterHash: initialHash,
+			changed: true,
+			persisted: false,
+			putAttempts: 0,
+		},);
+		expect(await readHash(),).toBe(initialHash,);
+		const [form,] = await edit("add", addForm,);
+		expect(form,).toMatchObject(addForm.tile,);
+
+		const runTile = { type: "SCENARIO_RUN", scenarioId, buttonText: "Generate result", };
+		const added = await edit("add", { section, index: 1, tile: runTile, },);
+		expect(added,).toHaveLength(2,);
+		expect(added[0],).toEqual(form,);
+		expect(added[1],).toMatchObject(runTile,);
+
+		const patch = { buttonText: "Generate updated result", };
+		const update = { section, index: 1, patch, };
+		try {
+			await runEdit("update", update, initialHash,);
+			throw new Error("Stale --expect-hash allowed a tile edit",);
+		} catch (error) {
+			if (!(error instanceof LiveCommandError)) throw error;
+			expect(error.result,).toMatchObject({
+				code: "validation_failed",
+				details: { projectKey, expectedHash: initialHash, actualHash: hash, },
+			},);
+		}
+		expect(await readHash(),).toBe(hash,);
+
+		const updated = await edit("update", update,);
+		expect(updated,).toEqual([form, { ...added[1], ...patch, },],);
+		const moved = await edit("move", { section, index: 1, toSection: section, toIndex: 0, },);
+		expect(moved,).toEqual([updated[1], form,],);
+		expect(await edit("remove", { section, index: 1, },),).toEqual([updated[1],],);
+
+		const validation = await ctx.run<JsonRecord>(["app", "validate-manifest",], options,);
+		expect(validation["valid"],).toBe(true,);
+	},);
+}
+
 /**
  * The template-prerequisite case, consolidated from the capabilities module
  * with its original case id, capability and required flag. The external
@@ -1674,6 +1827,18 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 		},
 		{ capability: "applications.business-app-settings", required: false, },
 	);
+
+	await ctx.check("applications.app.tile-lifecycle", [
+		"app.tile-add",
+		"app.tile-update",
+		"app.tile-move",
+		"app.tile-remove",
+		"app.manifest-version",
+		"app.instance-manifest",
+		"app.validate-manifest",
+	], async () => {
+		await exerciseAppTileLifecycle(ctx,);
+	}, { capability: "applications.template-write", required: false, },);
 
 	await ctx.check(
 		"applications.template-prerequisite",

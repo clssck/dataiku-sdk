@@ -1,4 +1,5 @@
 import { expect, } from "bun:test";
+import { dashboardPages, } from "./live-collaboration.js";
 import { LiveCapabilityError, LiveCommandError, type LiveContext, } from "./live-context.js";
 
 /**
@@ -857,13 +858,7 @@ export async function exerciseScenariosStats(ctx: LiveContext,): Promise<void> {
 		"dashboard.delete",
 	], async () => {
 		const name = uniq(ctx, "Live dashboard export",);
-		const insightId = ctx.fixtures.insightId;
-		const pages = insightId
-			? [{
-				id: "page1",
-				grid: { tiles: [{ tileType: "INSIGHT", insightId, x: 0, y: 0, w: 6, h: 6, },], },
-			},]
-			: [{ id: "page1", grid: { tiles: [], }, },];
+		const pages = dashboardPages(ctx.fixtures.insightId,);
 		const created = await ctx.run<{ created: string; }>([
 			"dashboard",
 			"create",
