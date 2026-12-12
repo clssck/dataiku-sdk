@@ -1689,7 +1689,7 @@ function dssDiagnosticDetails(err: DataikuError,): Record<string, string> {
 		const sanitized = sanitizeSecrets(value.replace(/\s+/g, " ",).trim(), {
 			sensitiveKeys: {},
 			secrets,
-			redactUrlUserinfo: true,
+			anyUrlScheme: true,
 		},);
 		return sanitized.length > MAX_DSS_DIAGNOSTIC_LENGTH
 			? `${sanitized.slice(0, MAX_DSS_DIAGNOSTIC_LENGTH,)}…`

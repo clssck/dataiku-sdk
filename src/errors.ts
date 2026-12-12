@@ -1,3 +1,5 @@
+import { redactAnySchemeUrlUserinfo, } from "./utils/secret-sanitize.js";
+
 export type DataikuErrorCategory =
 	| "not_found"
 	| "forbidden"
@@ -267,7 +269,7 @@ function firstHtmlTextLine(body: string,): string | undefined {
 }
 
 function conciseErrorSummary(text: string,): string {
-	const sanitized = stripServerFilesystemPaths(text,);
+	const sanitized = redactAnySchemeUrlUserinfo(stripServerFilesystemPaths(text,),);
 	return sanitized.length > MAX_ERROR_SUMMARY_LENGTH
 		? `${sanitized.slice(0, MAX_ERROR_SUMMARY_LENGTH,)}…`
 		: sanitized;

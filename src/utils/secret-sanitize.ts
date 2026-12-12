@@ -36,6 +36,8 @@ export interface SecretSanitizeOptions {
 	secrets?: string[];
 	/** Also redact userinfo embedded in HTTP(S) URL authorities. */
 	redactUrlUserinfo?: boolean;
+	/** Redact userinfo of URLs of any scheme (implies `redactUrlUserinfo`). */
+	anyUrlScheme?: boolean;
 }
 
 /**
@@ -92,6 +94,19 @@ export function redactUrlUserinfo(text: string,): string {
 }
 
 /**
+ * Redact the userinfo of every `scheme://user:pass@host` authority, for any
+ * RFC 3986 scheme (`postgresql`, `mysql`, `redis`, `ftp`, `jdbc:postgresql`,
+ * ...), after the HTTP(S) pass. Only an `@` inside the authority counts, so
+ * e-mail addresses and `@` in a path or query are left alone.
+ */
+export function redactAnySchemeUrlUserinfo(text: string,): string {
+	return redactUrlUserinfo(text,).replace(
+		/([a-z][a-z0-9+.-]*:\/\/)[^\s"'<>/?#]*@/giu,
+		`$1${SECRET_REDACTED}@`,
+	);
+}
+
+/**
  * Recursively sanitize `value`: strings lose exact secret occurrences (and
  * URL userinfo when enabled), objects redact values under sensitive keys and
  * recurse, arrays recurse. Non-string scalars pass through unchanged.
@@ -99,7 +114,11 @@ export function redactUrlUserinfo(text: string,): string {
 export function sanitizeSecrets<T,>(value: T, options: SecretSanitizeOptions,): T {
 	const { secrets = [], } = options;
 	const stringPass = (text: string,): string => {
-		const sanitized = options.redactUrlUserinfo ? redactUrlUserinfo(text,) : text;
+		const sanitized = options.anyUrlScheme
+			? redactAnySchemeUrlUserinfo(text,)
+			: options.redactUrlUserinfo
+			? redactUrlUserinfo(text,)
+			: text;
 		return replaceSecrets(sanitized, secrets,);
 	};
 	if (typeof value === "string") {
