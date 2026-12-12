@@ -532,7 +532,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		examples: ["dss app instance-manifest --project-key MYINSTANCE",],
 	},
 	"save-instance-manifest": {
-		handler: (c, a, f,) => {
+		handler: async (c, a, f,) => {
 			requireNoArgs(
 				a,
 				commandUsage("app", "save-instance-manifest",),
@@ -541,12 +541,33 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 				f,
 				"--data, --data-file, or --stdin is required (manifest JSON).",
 			);
-			return c.applications.saveInstanceManifest(manifest, f["project-key"] as string | undefined,);
+			const expectHash = f["expect-hash"] as string | undefined;
+			if (
+				expectHash !== undefined
+				&& (typeof expectHash !== "string" || !/^[0-9a-fA-F]{64}$/.test(expectHash,))
+			) {
+				throw new ClientValidationError(
+					"Expected manifest hash must be a 64-character SHA-256 hex digest.",
+					"validation_failed",
+					"Use the manifestHash value returned by `dss app manifest-version`.",
+					{ projectKey: f["project-key"] ?? null, },
+				);
+			}
+			const result = await c.applications.saveTemplateManifest(manifest, {
+				...(expectHash !== undefined ? { expectHash, } : {}),
+				dryRun: executionMode(f,).dryRun,
+			}, f["project-key"] as string | undefined,);
+			if (result.outcome === "indeterminate") {
+				// The single PUT may or may not have landed and is never replayed.
+				throw new CommandResultFailure(result, 2, "ambiguous_outcome",);
+			}
+			return result;
 		},
 		description:
-			"Save the app manifest of a Dataiku App template project (homepage sections, use-as-recipe settings). Classic app-instance project manifests are read-only through this endpoint.",
+			"Save the full app manifest of a Dataiku App template project. Online: reads the live manifest, requires a template, optionally checks --expect-hash (non-atomic stale-read guard), validates homepage references, then issues exactly one unconditional PUT (never replayed) and verifies the persisted manifest on readback; --dry-run prints the diff without writing. Classic app-instance manifests are read-only.",
 		examples: [
-			"dss app save-instance-manifest --data-file manifest.json --project-key MYAPP_TEMPLATE",
+			"dss app save-instance-manifest --data-file manifest.json --project-key MYAPP_TEMPLATE --dry-run",
+			"dss app save-instance-manifest --data-file manifest.json --project-key MYAPP_TEMPLATE --expect-hash 480039fce035bfcd98740cb4fd9e67763b8ba68cac43d16a6e25bd9abb7548e8",
 		],
 	},
 	"set-manifest-version": {

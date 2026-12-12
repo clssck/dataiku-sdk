@@ -1393,6 +1393,24 @@ export class DataikuClient {
 	}
 
 	/**
+	 * PUT a JSON body at most once. Bun's `fetch` silently re-sends an
+	 * idempotent request when a *reused* keep-alive socket fails before a
+	 * response, which this client cannot observe. Opting out of keep-alive
+	 * forces a fresh connection (through the same proxy environment, TLS
+	 * session, redirect and deadline handling as every other request), so a
+	 * reset after dispatch surfaces as a transport error with the outcome
+	 * unknown instead of a second PUT.
+	 */
+	async putVoidOnce(path: string, body: unknown,): Promise<void> {
+		await this.fetchWithRetry(`${this.baseUrl}${path}`, {
+			method: "PUT",
+			headers: this.getHeaders(true,),
+			body: JSON.stringify(body,),
+			keepalive: false,
+		},);
+	}
+
+	/**
 	 * PUT without a request body. A few DSS endpoints (bundle export) reject
 	 * an empty JSON object body with 400 validation, and the official Python
 	 * client sends no body at all for them.

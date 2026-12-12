@@ -431,6 +431,10 @@ aggregate child failures and also exit `4` when any watched job fails.
 `Date` header from the public project-list call. Feature support remains behavioral: the CLI does
 not call an undocumented feature endpoint or infer licensed capabilities from a version string.
 
+### Native application development
+
+The [native app authoring guide](skills/dataiku-dss/references/app-development.md) covers converting a project to a template and adding parameter, scenario, and download tiles without creating a webapp. Work from the initialized manifest: `app save-instance-manifest` replaces the whole document. Preview the diff with `--dry-run`, pin the version you edited with `--expect-hash`, and keep existing sections and tiles intact. A matching readback verifies storage, not that the app works for a user: open an instance, change the parameter, run the scenario, and inspect its downloaded output.
+
 ### Application release safety
 
 Use the app commands as explicit release gates around a stable template, instance project key,

@@ -15,6 +15,12 @@ import {
 } from "../src/resources/applications.js";
 import { projectIncarnationHash, } from "../src/utils/project-incarnation.js";
 import { stableHash, } from "../src/utils/stable-hash.js";
+const manifestWithTile = (form: Record<string, unknown>, title?: string,) => ({
+	homepageSections: [
+		{ tiles: [], },
+		{ tiles: [{ type: "STATIC", }, form,], ...(title === undefined ? {} : { title, }), },
+	],
+});
 
 async function readBody(req: IncomingMessage,): Promise<string> {
 	let body = "";
@@ -172,11 +178,12 @@ describe("ApplicationsResource", () => {
 		expect(observedBody,).toEqual(body,);
 	});
 
-	it("saves the instance manifest", async () => {
+	it("saves the instance manifest with one PUT and a full readback", async () => {
 		const manifest = {
 			homepageSections: [{ type: "STATIC", title: "Overview", },],
 			useAsRecipeSettings: { enabled: true, },
 		};
+		let stored: Record<string, unknown> = { homepageSections: [], projectAppType: "APP_TEMPLATE", };
 		let observedBody: unknown;
 		const requests: string[] = [];
 
@@ -184,11 +191,12 @@ describe("ApplicationsResource", () => {
 			const request = `${req.method ?? ""} ${req.url ?? ""}`;
 			requests.push(request,);
 			if (req.method === "GET" && req.url === "/public/api/projects/TEST/app-manifest") {
-				sendJson(res, { homepageSections: [], projectAppType: "APP_TEMPLATE", },);
+				sendJson(res, stored,);
 				return;
 			}
 			if (req.method === "PUT" && req.url === "/public/api/projects/TEST/app-manifest") {
 				observedBody = JSON.parse(await readBody(req,),);
+				stored = { ...(observedBody as Record<string, unknown>), projectAppType: "APP_TEMPLATE", };
 				res.statusCode = 204;
 				res.end();
 				return;
@@ -203,8 +211,466 @@ describe("ApplicationsResource", () => {
 		expect(requests,).toEqual([
 			"GET /public/api/projects/TEST/app-manifest",
 			"PUT /public/api/projects/TEST/app-manifest",
+			"GET /public/api/projects/TEST/app-manifest",
 		],);
 		expect(observedBody,).toEqual(manifest,);
+	});
+
+	describe("saveTemplateManifest guard", () => {
+		const live = { homepageSections: [], projectAppType: "APP_TEMPLATE", };
+		const desired = { homepageSections: [{ type: "STATIC", title: "Hi", },], };
+
+		function guardServer(
+			opts: {
+				putStatus?: number;
+				liveManifest?: Record<string, unknown>;
+				destroyPut?: boolean;
+				readbackStatus?: number;
+				afterPut?: Record<string, unknown>;
+				variables?: Record<string, unknown>;
+			} = {},
+		) {
+			const requests: string[] = [];
+			let puts = 0;
+			let current: Record<string, unknown> = opts.liveManifest ?? live;
+			const handler = async (req: IncomingMessage, res: ServerResponse,) => {
+				const request = `${req.method ?? ""} ${req.url ?? ""}`;
+				requests.push(request,);
+				if (request === "GET /public/api/projects/TEST/app-manifest") {
+					if (puts > 0 && opts.readbackStatus) {
+						res.statusCode = opts.readbackStatus;
+						res.end("boom",);
+						return;
+					}
+					sendJson(res, current,);
+					return;
+				}
+				if (opts.variables && request === "GET /public/api/projects/TEST/variables/") {
+					sendJson(res, { standard: opts.variables, local: {}, },);
+					return;
+				}
+				if (request === "PUT /public/api/projects/TEST/app-manifest") {
+					puts += 1;
+					const body = JSON.parse(await readBody(req,),) as Record<string, unknown>;
+					if (opts.destroyPut) {
+						req.socket.destroy();
+						return;
+					}
+					if (opts.putStatus) {
+						res.statusCode = opts.putStatus;
+						res.end("no",);
+						return;
+					}
+					current = opts.afterPut ?? { ...body, projectAppType: "APP_TEMPLATE", };
+					res.statusCode = 204;
+					res.end();
+					return;
+				}
+				res.statusCode = 404;
+				res.end(`unexpected ${request}`,);
+			};
+			return { handler, requests, puts: () => puts, };
+		}
+
+		it("dry-run diffs without writing", async () => {
+			const g = guardServer();
+			await withServer(g.handler, async (url,) => {
+				const r = await new ApplicationsResource(createClient(url,),).saveTemplateManifest(
+					desired,
+					{ dryRun: true, },
+				);
+				expect(r.outcome,).toBe("dry-run",);
+				expect(r.changed,).toBe(true,);
+				expect(r.putAttempts,).toBe(0,);
+				expect(r.beforeHash,).toBe(stableHash(live,),);
+				expect(r.differences.map((d,) => d.path,),).toEqual(['$["homepageSections"][0]',],);
+			},);
+			expect(g.puts(),).toBe(0,);
+		});
+
+		it("refuses a stale expected hash before writing", async () => {
+			const g = guardServer();
+			await withServer(g.handler, async (url,) => {
+				const error = await new ApplicationsResource(createClient(url,),).saveTemplateManifest(
+					desired,
+					{ expectHash: "0".repeat(64,), },
+				).catch((e: unknown,) => e,);
+				expect(error,).toBeInstanceOf(ClientValidationError,);
+			},);
+			expect(g.puts(),).toBe(0,);
+		});
+
+		it("rejects an app-instance project and missing references before writing", async () => {
+			const g = guardServer();
+			await withServer(g.handler, async (url,) => {
+				const resource = new ApplicationsResource(createClient(url,),);
+				const error = await resource.saveTemplateManifest({
+					homepageSections: [{ tiles: [{ type: "SCENARIO_RUN", scenarioId: "", },], },],
+				},).catch((e: unknown,) => e,);
+				expect(error,).toBeInstanceOf(ClientValidationError,);
+				expect((error as ClientValidationError).details,).toMatchObject({ projectKey: "TEST", },);
+			},);
+			expect(g.puts(),).toBe(0,);
+		});
+
+		it("persists with one PUT and reports hashes", async () => {
+			const g = guardServer();
+			await withServer(g.handler, async (url,) => {
+				const r = await new ApplicationsResource(createClient(url,),).saveTemplateManifest(
+					desired,
+					{ expectHash: stableHash(live,), },
+				);
+				expect(r.outcome,).toBe("persisted",);
+				expect(r.persisted,).toBe(true,);
+				expect(r.putAttempts,).toBe(1,);
+				expect(r.concurrencyControl,).toBe(APP_MANIFEST_CONCURRENCY_CONTROL,);
+			},);
+			expect(g.puts(),).toBe(1,);
+		});
+
+		it("throws when readback differs from the submitted manifest", async () => {
+			const g = guardServer({ afterPut: { homepageSections: [], projectAppType: "APP_TEMPLATE", }, },);
+			await withServer(g.handler, async (url,) => {
+				const error = await new ApplicationsResource(createClient(url,),).saveTemplateManifest(
+					desired,
+				).catch((e: unknown,) => e,);
+				expect(error,).toBeInstanceOf(ClientValidationError,);
+			},);
+			expect(g.puts(),).toBe(1,);
+		});
+
+		it("reports indeterminate once, without replay, on a 5xx PUT or failed readback", async () => {
+			for (const opts of [{ putStatus: 503, }, { readbackStatus: 403, },]) {
+				const g = guardServer(opts,);
+				await withServer(g.handler, async (url,) => {
+					const resource = new ApplicationsResource(createClient(url,),);
+					const r = await resource.saveTemplateManifest(desired,);
+					expect(r.outcome,).toBe("indeterminate",);
+					expect(r.persisted,).toBeNull();
+					expect(r.putAttempts,).toBe(1,);
+					expect(r.error,).toBeDefined();
+					expect(g.puts(),).toBe(1,);
+					await expect(resource.saveInstanceManifest(desired,),).rejects.toBeDefined();
+				},);
+				expect(g.puts(),).toBe("putStatus" in opts ? 2 : 1,);
+			}
+		});
+
+		it("never re-sends the PUT after a connection reset", async () => {
+			const g = guardServer({ destroyPut: true, },);
+			let dispatched = 0;
+			const counting = async (req: IncomingMessage, res: ServerResponse,) => {
+				if (req.method === "PUT") dispatched += 1;
+				await g.handler(req, res,);
+			};
+			await withServer(counting, async (url,) => {
+				const resource = new ApplicationsResource(createClient(url,),);
+				const r = await resource.saveTemplateManifest(desired,);
+				expect(r.outcome,).toBe("indeterminate",);
+				expect(r.persisted,).toBeNull();
+				expect(r.putAttempts,).toBe(1,);
+				await new Promise((done,) => setTimeout(done, 100,),);
+				expect(dispatched,).toBe(1,);
+				// The void API must not resolve when the outcome is unknown.
+				await expect(resource.saveInstanceManifest(desired,),).rejects.toBeInstanceOf(DataikuError,);
+				expect(dispatched,).toBe(2,);
+			},);
+		});
+
+		it("never re-sends the PUT after a connection reset through a configured proxy", async () => {
+			const g = guardServer({ destroyPut: true, },);
+			let dispatched = 0;
+			let proxied = 0;
+			const proxy = async (req: IncomingMessage, res: ServerResponse,) => {
+				proxied += 1;
+				if (req.method === "PUT") dispatched += 1;
+				// Absolute-form request target: serve it as the origin path.
+				req.url = new URL(req.url ?? "/", "http://origin.invalid",).pathname;
+				await g.handler(req, res,);
+			};
+			const saved = {
+				HTTP_PROXY: process.env.HTTP_PROXY,
+				http_proxy: process.env.http_proxy,
+				NO_PROXY: process.env.NO_PROXY,
+				no_proxy: process.env.no_proxy,
+			};
+			try {
+				await withServer(proxy, async (proxyUrl,) => {
+					process.env.HTTP_PROXY = proxyUrl;
+					process.env.http_proxy = proxyUrl;
+					delete process.env.NO_PROXY;
+					delete process.env.no_proxy;
+					// `.invalid` never resolves: only the proxy can answer.
+					const resource = new ApplicationsResource(createClient("http://dss.invalid:10000",),);
+					const r = await resource.saveTemplateManifest(desired,);
+					expect(r.outcome,).toBe("indeterminate",);
+					await new Promise((done,) => setTimeout(done, 100,),);
+					expect(dispatched,).toBe(1,);
+					expect(proxied,).toBeGreaterThanOrEqual(2,);
+				},);
+			} finally {
+				for (const [key, value,] of Object.entries(saved,)) {
+					if (value === undefined) delete process.env[key];
+					else process.env[key] = value;
+				}
+			}
+		});
+
+		describe("DSS section-title normalization", () => {
+			const tile = { type: "STATIC", title: "Tile title", };
+			const withTitle = {
+				version: "1",
+				homepageSections: [{ title: "Designer workflow", tiles: [tile,], },],
+			};
+			const stripped = {
+				version: "1",
+				homepageSections: [{ tiles: [tile,], },],
+				projectAppType: "APP_TEMPLATE",
+			};
+
+			async function saveWith(
+				afterPut: Record<string, unknown>,
+			): Promise<{ result: unknown; puts: number; }> {
+				const g = guardServer({ afterPut, },);
+				let result: unknown;
+				await withServer(g.handler, async (url,) => {
+					result = await new ApplicationsResource(createClient(url,),).saveTemplateManifest(
+						withTitle,
+					).catch((e: unknown,) => e,);
+				},);
+				return { result, puts: g.puts(), };
+			}
+
+			it("accepts exactly the dropped section title and reports the path", async () => {
+				const { result, puts, } = await saveWith(stripped,);
+				expect(result,).toMatchObject({
+					outcome: "persisted",
+					persisted: true,
+					normalizedFields: ['$["homepageSections"][0]["title"]',],
+					beforeHash: stableHash(live,),
+					desiredHash: stableHash(withTitle,),
+					afterHash: stableHash(stripped,),
+				},);
+				expect(puts,).toBe(1,);
+			});
+
+			it("still rejects a changed section title, a dropped tile title, or other missing content", async () => {
+				const variants: Array<Record<string, unknown>> = [
+					{ ...stripped, homepageSections: [{ title: "Other", tiles: [tile,], },], },
+					{ ...stripped, homepageSections: [{ tiles: [{ type: "STATIC", },], },], },
+					{ ...stripped, version: "2", },
+					{ ...stripped, homepageSections: [], },
+				];
+				for (const variant of variants) {
+					const { result, } = await saveWith(variant,);
+					expect(result,).toBeInstanceOf(ClientValidationError,);
+				}
+			});
+
+			it("lists a title-only difference as DSS-dropped without a PUT", async () => {
+				const base = {
+					version: "1",
+					homepageSections: [{ tiles: [], },],
+					projectAppType: "APP_TEMPLATE",
+				};
+				const g = guardServer({ liveManifest: base, },);
+				await withServer(g.handler, async (url,) => {
+					const resource = new ApplicationsResource(createClient(url,),);
+					const r = await resource.saveTemplateManifest(
+						{ version: "1", homepageSections: [{ title: "T", tiles: [], },], },
+					);
+					expect(r.outcome,).toBe("unchanged",);
+					expect(r.changed,).toBe(false,);
+					expect(r.normalizedFields,).toEqual(['$["homepageSections"][0]["title"]',],);
+					expect(r.differences,).toEqual([
+						{
+							path: '$["homepageSections"][0]["title"]',
+							kind: "added",
+							after: "T",
+							dssDropsOnSave: true,
+						},
+					],);
+				},);
+				expect(g.puts(),).toBe(0,);
+			});
+		});
+
+		describe("DSS variable-edit tile defaults", () => {
+			const param = { name: "value", type: "STRING", };
+			const tile = { type: "PROJECT_VARIABLES_EDIT", params: [param,], };
+			const variables = { value: "example", };
+			const envSelection = { envMode: "INHERIT", };
+			const withDefaults = {
+				...tile,
+				envSelection,
+				params: [{ ...param, allowDuplicates: true, },],
+			};
+			const envPath = '$["homepageSections"][1]["tiles"][1]["envSelection"]';
+			const duplicatesPath = '$["homepageSections"][1]["tiles"][1]["params"][0]["allowDuplicates"]';
+
+			it("reports exactly the readback rewrites and keeps raw hashes on save and resubmission", async () => {
+				const submitted = manifestWithTile(tile, "Workflow",);
+				const afterPut = {
+					...manifestWithTile(withDefaults,),
+					projectAppType: "APP_TEMPLATE",
+					projectKey: "TEST",
+				};
+				const g = guardServer({ afterPut, variables, },);
+				const titlePath = '$["homepageSections"][1]["title"]';
+				const desiredHash = stableHash(submitted,);
+				const afterHash = stableHash(afterPut,);
+				await withServer(g.handler, async (url,) => {
+					const resource = new ApplicationsResource(createClient(url,),);
+					const first = await resource.saveTemplateManifest(submitted, {
+						expectHash: stableHash(live,),
+					},);
+					expect(first,).toMatchObject({
+						outcome: "persisted",
+						persisted: true,
+						beforeHash: stableHash(live,),
+						desiredHash,
+						afterHash,
+						normalizedFields: [titlePath, envPath, duplicatesPath,],
+						putAttempts: 1,
+					},);
+					await expect(resource.saveTemplateManifest(submitted, { expectHash: desiredHash, },),).rejects
+						.toMatchObject({ code: "validation_failed", details: { actualHash: afterHash, }, },);
+					const next = await resource.saveTemplateManifest(submitted, { expectHash: afterHash, },);
+					expect(next,).toMatchObject({
+						outcome: "unchanged",
+						changed: false,
+						beforeHash: afterHash,
+						desiredHash,
+						afterHash,
+						normalizedFields: [titlePath, envPath, duplicatesPath,],
+						putAttempts: 0,
+					},);
+					const dryRun = await resource.saveTemplateManifest(submitted, { dryRun: true, },);
+					expect(dryRun,).toMatchObject({
+						outcome: "dry-run",
+						changed: false,
+						normalizedFields: [titlePath, envPath, duplicatesPath,],
+						putAttempts: 0,
+					},);
+				},);
+				expect(g.puts(),).toBe(1,);
+			});
+
+			it("does not bypass the template guard for a manifest differing only by defaults", async () => {
+				const g = guardServer({
+					liveManifest: { ...manifestWithTile(withDefaults,), projectAppType: "APP_INSTANCE", },
+					variables,
+				},);
+				await withServer(g.handler, async (url,) => {
+					const resource = new ApplicationsResource(createClient(url,),);
+					await expect(resource.saveTemplateManifest(manifestWithTile(tile,),),).rejects.toMatchObject({
+						code: "validation_failed",
+						details: { projectAppType: "APP_INSTANCE", },
+					},);
+				},);
+				expect(g.puts(),).toBe(0,);
+			});
+
+			const explicitEnv = { ...tile, envSelection: { envMode: "EXPLICIT_ENV", envName: "custom", }, };
+			const explicitDuplicates = { ...tile, params: [{ ...param, allowDuplicates: false, },], };
+
+			it("treats adding and removing explicit nondefaults as real changes", async () => {
+				const liveManifest = { ...manifestWithTile(withDefaults,), projectAppType: "APP_TEMPLATE", };
+				const submitted = manifestWithTile({ ...explicitEnv, params: explicitDuplicates.params, },);
+				const g = guardServer({ liveManifest, variables, },);
+				await withServer(g.handler, async (url,) => {
+					const resource = new ApplicationsResource(createClient(url,),);
+					const result = await resource.saveTemplateManifest(submitted,);
+					expect(result,).toMatchObject({
+						outcome: "persisted",
+						changed: true,
+						afterHash: stableHash({ ...submitted, projectAppType: "APP_TEMPLATE", },),
+						normalizedFields: [],
+						putAttempts: 1,
+					},);
+					const omitted = manifestWithTile(tile,);
+					const dryRun = await resource.saveTemplateManifest(omitted, { dryRun: true, },);
+					expect(dryRun,).toMatchObject({ outcome: "dry-run", changed: true, normalizedFields: [], },);
+					const removed = await resource.saveTemplateManifest(omitted,);
+					expect(removed,).toMatchObject({
+						outcome: "persisted",
+						afterHash: stableHash({ ...omitted, projectAppType: "APP_TEMPLATE", },),
+						normalizedFields: [],
+						putAttempts: 1,
+					},);
+				},);
+				expect(g.puts(),).toBe(2,);
+			});
+
+			it.each(
+				[
+					["nondefault environment", tile, {
+						...withDefaults,
+						envSelection: explicitEnv.envSelection,
+					},],
+					["extra environment property", tile, {
+						...withDefaults,
+						envSelection: { ...envSelection, envName: "extra", },
+					},],
+					["nondefault duplicates flag", tile, { ...explicitDuplicates, envSelection, },],
+					[
+						"environment on another tile type",
+						{ ...tile, type: "STATIC", },
+						{ ...tile, type: "STATIC", envSelection, },
+					],
+					[
+						"duplicates flag on another tile type",
+						{ ...tile, type: "STATIC", },
+						{ ...tile, type: "STATIC", params: withDefaults.params, },
+					],
+					[
+						"duplicates flag on another param type",
+						{ ...tile, params: [{ ...param, type: "INT", },], },
+						{ ...withDefaults, params: [{ ...param, type: "INT", allowDuplicates: true, },], },
+					],
+					[
+						"default-lookalike in custom config",
+						{ ...tile, config: {}, },
+						{ ...withDefaults, config: { envSelection, allowDuplicates: true, }, },
+					],
+					[
+						"unrelated tile rewrite",
+						{ ...tile, label: "Before", },
+						{ ...withDefaults, label: "After", },
+					],
+					["rewritten explicit environment", explicitEnv, withDefaults,],
+					["rewritten explicit duplicates flag", explicitDuplicates, withDefaults,],
+				] as const,
+			)("rejects a readback with %s", async (_description, inputTile, readbackTile,) => {
+				const submitted = manifestWithTile(inputTile,);
+				const afterPut = { ...manifestWithTile(readbackTile,), projectAppType: "APP_TEMPLATE", };
+				const g = guardServer({ afterPut, variables, },);
+				await withServer(g.handler, async (url,) => {
+					const resource = new ApplicationsResource(createClient(url,),);
+					await expect(resource.saveTemplateManifest(submitted,),).rejects.toMatchObject({
+						code: "validation_failed",
+						details: {
+							beforeHash: stableHash(live,),
+							desiredHash: stableHash(submitted,),
+							afterHash: stableHash(afterPut,),
+							putAttempts: 1,
+						},
+					},);
+				},);
+				expect(g.puts(),).toBe(1,);
+			},);
+		});
+
+		it("keeps definitive 4xx rejections as errors", async () => {
+			const g = guardServer({ putStatus: 400, },);
+			await withServer(g.handler, async (url,) => {
+				const error = await new ApplicationsResource(createClient(url,),).saveTemplateManifest(
+					desired,
+				).catch((e: unknown,) => e,);
+				expect(error,).toBeInstanceOf(DataikuError,);
+			},);
+			expect(g.puts(),).toBe(1,);
+		});
 	});
 
 	it("rejects saving an app-instance manifest without sending a PUT", async () => {

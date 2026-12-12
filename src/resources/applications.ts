@@ -198,6 +198,155 @@ export interface AppManifestVersionWriteResult {
 	error?: AppManifestVersionWriteFailure;
 }
 
+export interface AppManifestSaveOptions {
+	/**
+	 * 64-hex `manifestHash` from `getManifestVersion`, used as a non-atomic
+	 * stale-read guard; it never makes the PUT conditional.
+	 */
+	expectHash?: string;
+	/** Validate and diff against the live manifest without issuing a write. */
+	dryRun?: boolean;
+}
+
+export interface AppManifestSaveDifference {
+	path: string;
+	kind: "added" | "removed" | "changed";
+	before?: unknown;
+	after?: unknown;
+	/** True for a section title DSS drops on save; it never persists. */
+	dssDropsOnSave?: true;
+}
+
+const SECTION_TITLE_PATH = /^\$\["homepageSections"\]\[\d+\]\["title"\]$/;
+const TILE_DEFAULT_PATH =
+	/^\$\["homepageSections"\]\[(\d+)\]\["tiles"\]\[(\d+)\](?:\["envSelection"\]|\["params"\]\[(\d+)\]\["allowDuplicates"\])$/;
+
+function sectionTitlePath(index: number,): string {
+	return `$["homepageSections"][${index}]["title"]`;
+}
+
+/** Paths of every `homepageSections[i].title` the manifest carries. */
+function sectionTitlePaths(manifest: Record<string, unknown>,): string[] {
+	const sections = manifest["homepageSections"];
+	if (!Array.isArray(sections,)) return [];
+	const paths: string[] = [];
+	sections.forEach((section, index,) => {
+		if (isPlainRecord(section,) && Object.hasOwn(section, "title",)) {
+			paths.push(sectionTitlePath(index,),);
+		}
+	},);
+	return paths;
+}
+
+/**
+ * The submitted manifest with `homepageSections[i].title` removed where, and
+ * only where, the readback section at the same index is an object lacking
+ * `title`. A title that is present but different is left in `expected`, so it
+ * still mismatches.
+ */
+function expectedAfterSectionTitleDrop(
+	desired: Record<string, unknown>,
+	after: Record<string, unknown>,
+): { expected: Record<string, unknown>; normalizedFields: string[]; } {
+	const sections = desired["homepageSections"];
+	const afterSections = after["homepageSections"];
+	if (!Array.isArray(sections,) || !Array.isArray(afterSections,)) {
+		return { expected: desired, normalizedFields: [], };
+	}
+	const normalizedFields: string[] = [];
+	const expectedSections = sections.map((section, index,) => {
+		const afterSection = afterSections[index];
+		if (
+			!isPlainRecord(section,) || !Object.hasOwn(section, "title",)
+			|| !isPlainRecord(afterSection,) || Object.hasOwn(afterSection, "title",)
+		) return section;
+		normalizedFields.push(sectionTitlePath(index,),);
+		const { title: _dropped, ...rest } = section;
+		return rest;
+	},);
+	return { expected: { ...desired, homepageSections: expectedSections, }, normalizedFields, };
+}
+
+/**
+ * A live → submitted removal at this path represents DSS restoring a field
+ * the submitter omitted. An explicit submitted value produces a different
+ * diff (or none at all) and is never treated as a normalization.
+ */
+function isDssSaveDefault(
+	{ path, kind, template, }: AppManifestPathDifference,
+	live: Record<string, unknown>,
+	submitted: Record<string, unknown>,
+): boolean {
+	if (kind !== "removed") return false;
+	const match = TILE_DEFAULT_PATH.exec(path,);
+	if (!match) return false;
+	const [, sectionIndex, tileIndex, paramIndex,] = match;
+	const getTile = (manifest: Record<string, unknown>,): Record<string, unknown> | undefined => {
+		const sections = manifest["homepageSections"];
+		const section: unknown = Array.isArray(sections,) ? sections[Number(sectionIndex,)] : undefined;
+		const tiles = isPlainRecord(section,) ? section["tiles"] : undefined;
+		const tile: unknown = Array.isArray(tiles,) ? tiles[Number(tileIndex,)] : undefined;
+		return isPlainRecord(tile,) && tile["type"] === "PROJECT_VARIABLES_EDIT" ? tile : undefined;
+	};
+	const liveTile = getTile(live,);
+	const submittedTile = getTile(submitted,);
+	if (!liveTile || !submittedTile) return false;
+	if (paramIndex === undefined) {
+		return isPlainRecord(template,) && Object.keys(template,).length === 1
+			&& template["envMode"] === "INHERIT";
+	}
+	if (template !== true) return false;
+	const isStringParam = (tile: Record<string, unknown>,): boolean => {
+		const params = tile["params"];
+		const param: unknown = Array.isArray(params,) ? params[Number(paramIndex,)] : undefined;
+		return isPlainRecord(param,) && param["type"] === "STRING";
+	};
+	return isStringParam(liveTile,) && isStringParam(submittedTile,);
+}
+
+export interface AppManifestSaveResult {
+	projectKey: string;
+	projectAppType: string | null;
+	/** True when the submitted manifest differs from the live one beyond known DSS rewrites and root identity fields. */
+	changed: boolean;
+	dryRun: boolean;
+	/** True only after one PUT and a matching readback, allowing known DSS rewrites; null when unobservable. */
+	persisted: boolean | null;
+	outcome: AppManifestVersionWriteOutcome;
+	/** Hash of the full live manifest before the write (same digest as `manifestHash` of manifest-version). */
+	beforeHash: string;
+	/** Hash of the submitted manifest. */
+	desiredHash: string;
+	/** Hash of the full manifest read back after the PUT; null when nothing was read back. */
+	afterHash: string | null;
+	/** Root identity fields DSS owns, excluded from the diff and readback comparison. */
+	omittedFields: string[];
+	/** Live → submitted differences. */
+	differences: AppManifestSaveDifference[];
+	/**
+	 * Exact paths of known DSS rewrites: dropped section titles and default
+	 * `envSelection` / `allowDuplicates` added to PROJECT_VARIABLES_EDIT tiles
+	 * / STRING params. After a write, these were observed in the readback;
+	 * without a write, titles are predicted and defaults are checked against live.
+	 * Manifest hashes are never normalized.
+	 */
+	normalizedFields: string[];
+	/** Number of PUTs issued: 0 or 1. The PUT is never replayed. */
+	putAttempts: 0 | 1;
+	concurrencyControl: AppManifestConcurrencyControl;
+	/** Present only when outcome is "indeterminate". */
+	error?: AppManifestVersionWriteFailure;
+}
+
+const APP_MANIFEST_SAVE_INDETERMINATE_REMEDIATION =
+	"Whether DSS persisted the manifest could not be verified. Re-read the manifest with `dss app manifest-version` and compare its hash to desiredHash before retrying; the save is never replayed automatically.";
+
+/** Thrown-error carrier so the void SDK entry point can rethrow the original cause. */
+interface AppManifestSaveOutcome {
+	result: AppManifestSaveResult;
+	cause?: unknown;
+}
+
 /**
  * Root-level project identity fields excluded from template-vs-instance
  * comparison. `projectAppType` differs by construction (APP_TEMPLATE vs
@@ -345,21 +494,33 @@ const APP_MANIFEST_WRITE_INDETERMINATE_REMEDIATION =
 	"Whether DSS persisted the manifest version could not be verified. Re-read the manifest version and compare its hash to the desired hash before retrying; a safe retry writes the identical manifest again.";
 
 /** Never echoes response bodies or secrets, only the DataikuError taxonomy. */
-function manifestVersionWriteErrorSummary(error: unknown,): AppManifestVersionWriteFailure {
+function manifestVersionWriteErrorSummary(
+	error: unknown,
+	remediation = APP_MANIFEST_WRITE_INDETERMINATE_REMEDIATION,
+): AppManifestVersionWriteFailure {
 	if (error instanceof DataikuError) {
 		return {
 			error: error.safeMessage,
 			errorStatus: error.status,
 			errorCategory: error.category,
-			remediation: APP_MANIFEST_WRITE_INDETERMINATE_REMEDIATION,
+			remediation,
 		};
 	}
 	return {
 		error: error instanceof Error ? error.message : String(error,),
 		errorStatus: null,
 		errorCategory: null,
-		remediation: APP_MANIFEST_WRITE_INDETERMINATE_REMEDIATION,
+		remediation,
 	};
+}
+
+/** Definitive 4xx rejections keep their classification; anything else leaves the write unobservable. */
+function isDefinitiveWriteRejection(error: unknown,): boolean {
+	return error instanceof DataikuError
+		&& !error.retryable
+		&& error.category !== "unknown"
+		&& error.status >= 400
+		&& error.status < 500;
 }
 
 function indeterminateManifestVersionWriteResult(
@@ -450,21 +611,217 @@ export class ApplicationsResource extends BaseResource {
 		);
 	}
 
-	/** Save the manifest for a Dataiku App template project (rejects classic app-instance projects). */
+	/**
+	 * Save the full manifest of a Dataiku App template project (rejects classic
+	 * app-instance projects). Runs the same guarded path as
+	 * `saveTemplateManifest` and resolves only after the readback matches;
+	 * an unobservable outcome rethrows the original error.
+	 */
 	async saveInstanceManifest(
 		manifest: Record<string, unknown>,
 		projectKey?: string,
 	): Promise<void> {
+		const { result, cause, } = await this.saveManifestGuarded(manifest, {}, projectKey,);
+		if (result.outcome === "indeterminate") throw cause;
+	}
+
+	/**
+	 * Guarded full-manifest save for a Dataiku App template.
+	 *
+	 * Order: validate input → read the live manifest → require APP_TEMPLATE →
+	 * optional non-atomic `expectHash` stale check → validate supported homepage
+	 * references → diff. Dry runs and unchanged manifests stop there with no
+	 * write. Otherwise exactly one unconditional PUT is issued (never replayed),
+	 * followed by a readback that must match the submitted manifest, allowing
+	 * known DSS rewrites and omitting root identity fields. Transport loss,
+	 * transient/server failures, or a failed readback yield outcome
+	 * "indeterminate"; a readback that otherwise differs throws.
+	 */
+	async saveTemplateManifest(
+		manifest: Record<string, unknown>,
+		options: AppManifestSaveOptions = {},
+		projectKey?: string,
+	): Promise<AppManifestSaveResult> {
+		return (await this.saveManifestGuarded(manifest, options, projectKey,)).result;
+	}
+
+	private async saveManifestGuarded(
+		manifest: Record<string, unknown>,
+		options: AppManifestSaveOptions,
+		projectKey?: string,
+	): Promise<AppManifestSaveOutcome> {
 		const pk = this.resolveProjectKey(projectKey,);
-		const currentManifest = await this.getInstanceManifest(pk,);
-		const projectAppType = typeof currentManifest.projectAppType === "string"
-			? currentManifest.projectAppType
-			: await this.getProjectAppType(pk,);
-		this.requireAppTemplateForManifestSave(pk, projectAppType,);
-		await this.client.putVoid(
-			`/public/api/projects/${encodeURIComponent(pk,)}/app-manifest`,
-			manifest,
-		);
+		if (!isPlainRecord(manifest,)) {
+			throw new ClientValidationError(
+				"App manifest must be a JSON object.",
+				"validation_failed",
+				"Supply the full manifest object read from `dss app instance-manifest`.",
+				{ projectKey: pk, },
+			);
+		}
+		const expectHash = options.expectHash;
+		if (
+			expectHash !== undefined
+			&& (typeof expectHash !== "string" || !SHA256_HEX_PATTERN.test(expectHash,))
+		) {
+			throw new ClientValidationError(
+				"Expected manifest hash must be a 64-character SHA-256 hex digest.",
+				"validation_failed",
+				"Use the manifestHash value returned by the manifest-version read.",
+				{ projectKey: pk, },
+			);
+		}
+		if (options.dryRun !== undefined && typeof options.dryRun !== "boolean") {
+			throw new ClientValidationError(
+				"Dry-run flag must be a boolean.",
+				"validation_failed",
+				undefined,
+				{ projectKey: pk, },
+			);
+		}
+		const dryRun = options.dryRun === true;
+
+		const { manifest: live, state: before, } = await this.readManifestVersion(pk,);
+		this.requireAppTemplateForManifestSave(pk, before.projectAppType,);
+		if (expectHash !== undefined && expectHash.toLowerCase() !== before.manifestHash) {
+			throw new ClientValidationError(
+				`The app manifest for project ${pk} changed since it was read.`,
+				"validation_failed",
+				"Re-read the manifest version and retry with the current manifestHash value.",
+				{
+					projectKey: pk,
+					expectedHash: expectHash.toLowerCase(),
+					actualHash: before.manifestHash,
+				},
+			);
+		}
+		const validation = await this.validateAppManifest(manifest, pk,);
+		if (!validation.valid) {
+			throw new ClientValidationError(
+				`The app manifest for project ${pk} has invalid or missing references.`,
+				"validation_failed",
+				"Fix the listed references (scenarios, managed folders, project variables) before saving.",
+				{ projectKey: pk, errors: validation.errors, checks: validation.checks, },
+			);
+		}
+
+		const omitted = APP_MANIFEST_COMPARE_OMITTED_FIELDS;
+		// Both inputs are plain records (validated above / read from DSS).
+		const desiredComparable = omitRootFields(manifest, omitted,) as Record<string, unknown>;
+		const liveComparable = omitRootFields(live, omitted,) as Record<string, unknown>;
+		const liveDefaults: string[] = [];
+		let changed = false;
+		const differences: AppManifestSaveDifference[] = diffValues(
+			liveComparable,
+			desiredComparable,
+			"$",
+		)
+			.map((difference,) => {
+				const { path, kind, template, instance, } = difference;
+				const dssDropsOnSave = kind === "added" && SECTION_TITLE_PATH.test(path,);
+				if (isDssSaveDefault(difference, liveComparable, desiredComparable,)) liveDefaults.push(path,);
+				else if (!dssDropsOnSave) changed = true;
+				return {
+					path,
+					kind,
+					...(kind === "added" ? {} : { before: template, }),
+					...(kind === "removed" ? {} : { after: instance, }),
+					...(dssDropsOnSave ? { dssDropsOnSave: true, } : {}),
+				};
+			},);
+		const base: Omit<
+			AppManifestSaveResult,
+			"persisted" | "outcome" | "afterHash" | "putAttempts" | "normalizedFields"
+		> = {
+			projectKey: pk,
+			projectAppType: before.projectAppType,
+			changed,
+			dryRun,
+			beforeHash: before.manifestHash,
+			desiredHash: stableHash(manifest,),
+			omittedFields: [...omitted,],
+			differences,
+			concurrencyControl: APP_MANIFEST_CONCURRENCY_CONTROL,
+		};
+		if (!changed || dryRun) {
+			return {
+				result: {
+					...base,
+					persisted: false,
+					normalizedFields: [...sectionTitlePaths(desiredComparable,), ...liveDefaults,],
+					outcome: dryRun ? "dry-run" : "unchanged",
+					afterHash: before.manifestHash,
+					putAttempts: 0,
+				},
+			};
+		}
+
+		const indeterminate = (cause: unknown,): AppManifestSaveOutcome => ({
+			result: {
+				...base,
+				persisted: null,
+				normalizedFields: [],
+				outcome: "indeterminate",
+				afterHash: null,
+				putAttempts: 1,
+				error: manifestVersionWriteErrorSummary(cause, APP_MANIFEST_SAVE_INDETERMINATE_REMEDIATION,),
+			},
+			cause,
+		});
+		try {
+			await this.client.putVoidOnce(
+				`/public/api/projects/${encodeURIComponent(pk,)}/app-manifest`,
+				manifest,
+			);
+		} catch (error) {
+			if (isDefinitiveWriteRejection(error,)) throw error;
+			return indeterminate(error,);
+		}
+		let after: { manifest: Record<string, unknown>; state: AppManifestVersionState; };
+		try {
+			after = await this.readManifestVersion(pk,);
+		} catch (error) {
+			return indeterminate(error,);
+		}
+		// DSS drops `homepageSections[].title` and adds known PROJECT_VARIABLES_EDIT
+		// defaults on save. Only those exact rewrites are tolerated, where the
+		// readback shows them; any other missing, added or changed content
+		// (a different title, a non-default envSelection, anything else) still
+		// fails the comparison.
+		const afterComparable = omitRootFields(after.manifest, omitted,) as Record<string, unknown>;
+		const titleDrop = expectedAfterSectionTitleDrop(desiredComparable, afterComparable,);
+		const normalizedFields = titleDrop.normalizedFields;
+		const unexpected = stableJson(afterComparable,) !== stableJson(titleDrop.expected,)
+			&& diffValues(afterComparable, titleDrop.expected, "$",).some((difference,) => {
+				if (!isDssSaveDefault(difference, afterComparable, titleDrop.expected,)) return true;
+				normalizedFields.push(difference.path,);
+				return false;
+			},);
+		if (unexpected) {
+			throw new ClientValidationError(
+				`Saving the app manifest for project ${pk} did not persist the submitted manifest.`,
+				"validation_failed",
+				"DSS rejected, rewrote, or concurrently replaced the manifest; re-read it before retrying.",
+				{
+					projectKey: pk,
+					beforeHash: before.manifestHash,
+					desiredHash: base.desiredHash,
+					afterHash: after.state.manifestHash,
+					putAttempts: 1,
+				},
+			);
+		}
+		return {
+			result: {
+				...base,
+				projectAppType: after.state.projectAppType,
+				persisted: true,
+				outcome: "persisted",
+				afterHash: after.state.manifestHash,
+				putAttempts: 1,
+				normalizedFields,
+			},
+		};
 	}
 
 	/**
@@ -629,12 +986,7 @@ export class ApplicationsResource extends BaseResource {
 			// Definitive server rejections keep their normal DataikuError
 			// classification; everything else means the write outcome cannot
 			// be observed and is reported as indeterminate, never as success.
-			const definitiveRejection = error instanceof DataikuError
-				&& !error.retryable
-				&& error.category !== "unknown"
-				&& error.status >= 400
-				&& error.status < 500;
-			if (definitiveRejection) throw error;
+			if (isDefinitiveWriteRejection(error,)) throw error;
 			return indeterminateManifestVersionWriteResult(pk, before, desired, requested, error,);
 		}
 		let afterManifest: Record<string, unknown>;

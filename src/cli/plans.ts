@@ -2696,10 +2696,29 @@ export function commandPlanShape(
 			};
 		case "app.save-instance-manifest": {
 			const targetProjectKey = requiredPlanProjectKey(flags, entry.usage,);
+			const expectHash = flags["expect-hash"] as string | undefined;
+			if (expectHash !== undefined && !/^[a-fA-F0-9]{64}$/.test(expectHash,)) {
+				throw new UsageError(
+					"Expected manifest hash must be a 64-character SHA-256 hex digest.",
+					"validation_failed",
+					`Usage: ${entry.usage}`,
+				);
+			}
 			return {
 				method: "PUT",
 				endpoint: `/public/api/projects/${encodeURIComponent(targetProjectKey,)}/app-manifest`,
-				identifiers: { projectKey: targetProjectKey, },
+				identifiers: {
+					projectKey: targetProjectKey,
+					...(expectHash !== undefined ? { expectHash: expectHash.toLowerCase(), } : {}),
+					concurrencyControl: APP_MANIFEST_CONCURRENCY_CONTROL,
+					staleReadCheck: expectHash === undefined
+						? "none"
+						: "client-side-expect-hash-compare-before-put",
+					putAttempts: "at-most-1-never-replayed",
+					readback: "full-manifest-compared-after-put",
+					note:
+						"Offline plan: no request is made. Apply reads the live manifest, requires an app template, validates homepage references, then issues one unconditional PUT and verifies the persisted manifest on readback; --dry-run at apply time prints the diff without writing.",
+				},
 				payload: requiredPlanJsonInput(flags, entry.usage,),
 			};
 		}

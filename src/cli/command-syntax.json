@@ -1401,6 +1401,25 @@
 						}
 					]
 				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "expect-hash",
+							"value": "SHA256"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
 			}
 		],
 		"app.set-manifest-version": [

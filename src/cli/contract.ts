@@ -1285,7 +1285,10 @@ function inferIdempotency(
 	) {
 		return "if-exists";
 	}
-	if (`${resource}.${action}` === "app.set-manifest-version") return "none";
+	if (
+		`${resource}.${action}` === "app.set-manifest-version"
+		|| `${resource}.${action}` === "app.save-instance-manifest"
+	) return "none";
 	// `app delete-instance` converges without an `--if-exists` flag: an absent
 	// target project is reported as an already-absent success instead of an
 	// error, so replaying the delete cannot fail on absence alone.

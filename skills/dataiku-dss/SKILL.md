@@ -47,14 +47,15 @@ Never load the full registry; export it if needed: `dss commands run --output co
 
 ## References: read on demand
 
-Paths are relative to this skill, not CWD. Do not preload all references.
+Skill-relative paths.
 
 | Task | Reference |
 | --- | --- |
 | Credentials, .env, TLS, shell setup | [Authentication](references/authentication.md) |
 | Discovery, output/file shapes | [Discovery](references/discovery.md) |
 | Writes, cleanup, batching | [Mutations](references/mutations.md) |
-| App releases, successors, permission restoration | [Applications](references/app-releases.md) |
+| Native app templates and tiles | [Authoring](references/app-development.md) |
+| App releases, successors, permissions | [Releases](references/app-releases.md) |
 | Flow maps and zones | [Flow](references/flow-maps.md) |
 | Recipes, libraries, notebooks, Git, code envs | [Coding](references/coding.md) |
 | Failures, build logs, downloads, SQL, schema changes | [Troubleshooting](references/troubleshooting.md) |

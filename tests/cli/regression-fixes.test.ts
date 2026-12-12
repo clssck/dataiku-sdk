@@ -818,6 +818,49 @@ describe("CLI regression fixes", () => {
 		expect(requests.some((request,) => request.startsWith("PUT ",),),).toBe(false,);
 	});
 
+	it("app save-instance-manifest --dry-run diffs the live template without a PUT, and apply verifies readback", async () => {
+		const requests: string[] = [];
+		let stored: Record<string, unknown> = { projectAppType: "APP_TEMPLATE", homepageSections: [], };
+		await withCliServer(async (req, res,) => {
+			const url = new URL(req.url ?? "/", "http://localhost",);
+			const request = `${req.method ?? ""} ${url.pathname}`;
+			requests.push(request,);
+			if (request === "GET /public/api/projects/TPL/app-manifest") {
+				sendJson(res, stored,);
+				return;
+			}
+			if (request === "PUT /public/api/projects/TPL/app-manifest") {
+				let body = "";
+				for await (const chunk of req) body += chunk.toString();
+				stored = { ...(JSON.parse(body,) as Record<string, unknown>), projectAppType: "APP_TEMPLATE", };
+				res.statusCode = 204;
+				res.end();
+				return;
+			}
+			res.statusCode = 404;
+			res.end(`unexpected ${request}`,);
+		}, async (url,) => {
+			const args = [
+				"app",
+				"save-instance-manifest",
+				"--data",
+				'{"homepageSections":[{"type":"STATIC"}]}',
+				"--project-key",
+				"TPL",
+			];
+			const dry = JSON.parse(
+				(await dss([...args, "--dry-run",], { env: cliEnv(url,), },)).stdout,
+			) as Record<string, unknown>;
+			expect(dry,).toMatchObject({ outcome: "dry-run", changed: true, putAttempts: 0, },);
+			expect(requests.some((r,) => r.startsWith("PUT ",),),).toBe(false,);
+			const applied = JSON.parse(
+				(await dss(args, { env: cliEnv(url,), },)).stdout,
+			) as Record<string, unknown>;
+			expect(applied,).toMatchObject({ outcome: "persisted", persisted: true, putAttempts: 1, },);
+		},);
+		expect(requests.filter((r,) => r.startsWith("PUT ",),),).toHaveLength(1,);
+	});
+
 	it("flow-zone graph without an id fetches the full project graph", async () => {
 		let requestPath = "";
 		await withCliServer((req, res,) => {
