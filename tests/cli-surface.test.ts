@@ -69,6 +69,33 @@ type CommandRegistryEntry = {
 type CommandRegistry = Record<string, Record<string, CommandRegistryEntry>>;
 
 const EXPECTED_COMMANDS: Record<string, string[]> = {
+	admin: [
+		"get-general-settings",
+		"save-general-settings",
+		"list-logs",
+		"get-log",
+		"add-audit-event",
+		"get-variables",
+		"save-variables",
+		"get-license-status",
+		"set-license",
+		"get-internal-metrics",
+		"get-prometheus-metrics",
+		"get-llm-cost-counters",
+	],
+	"global-tag": [
+		"list",
+		"get",
+		"create",
+		"update",
+		"delete",
+		"get-tag",
+		"create-tag",
+		"update-tag",
+		"delete-tag",
+	],
+	"model-comparison": ["list", "get", "create", "update", "delete",],
+	"evaluation-comparison": ["list", "get", "create", "update", "delete",],
 	code: ["run",],
 	project: [
 		"list",
@@ -155,6 +182,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"rules",
 		"get-rule",
 		"status",
+		"current-status",
 		"create-rule",
 		"update-rule",
 		"delete-rule",
@@ -169,6 +197,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"partitions-status",
 		"delete-history",
 	],
+	"feature-store": ["list-feature-groups",],
 	future: ["get", "peek", "wait", "abort", "list",],
 	dataset: [
 		"list",
@@ -275,6 +304,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 	],
 	variable: ["get", "set",],
 	connection: [
+		"admin-list",
 		"create",
 		"delete",
 		"execute-import",
@@ -397,6 +427,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"train",
 		"list-models",
 		"model-details",
+		"models-snippets",
 		"deploy",
 		"delete",
 		"list",
@@ -822,7 +853,11 @@ describe("CLI command surface", () => {
 			for (const [action, meta,] of Object.entries(actions,)) {
 				if (!action.startsWith("create",)) continue;
 				if (resource === "project") continue;
-				const deleteAction = action === "create-rule" ? "delete-rule" : "delete";
+				const deleteAction = resource === "global-tag" && action === "create-tag"
+					? "delete-tag"
+					: action === "create-rule"
+					? "delete-rule"
+					: "delete";
 				const deleteMeta = registry[resource]?.[deleteAction];
 				if (!deleteMeta) continue;
 				expect(meta.cleanupCommand, `${resource} ${action} cleanupCommand`,).toBe(

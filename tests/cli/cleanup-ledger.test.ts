@@ -397,6 +397,12 @@ const REPRESENTATIVES: Record<string, Representative> = {
 	"flow-zone.create": { args: [], flags: { name: "Z", }, result: { created: "zone1", }, },
 	"folder.create": { args: [], flags: { name: "raw", }, result: { created: "folder1", }, },
 	"folder.upload": { args: ["folder1", "a.csv",], flags: {}, result: {}, },
+	"global-tag.create": { args: [], flags: { data: `{"name":"dept"}`, }, result: { name: "dept", }, },
+	"global-tag.create-tag": {
+		args: ["dept",],
+		flags: { data: `{"name":"eng"}`, },
+		result: { name: "eng", },
+	},
 	"group.create": { args: [], flags: { data: `{"name":"analysts"}`, }, result: { msg: "ok", }, },
 	"insight.create": { args: [], flags: {}, result: { created: "INS1", }, },
 	"meaning.create": { args: ["vip", "VIP", "VALUES_LIST",], flags: {}, result: { id: "vip", }, },
@@ -412,6 +418,8 @@ const REPRESENTATIVES: Record<string, Representative> = {
 		result: { created: "TASK1", analysisId: "AN1", mlTaskId: "TASK1", },
 	},
 	"model-evaluation-store.create": { args: [], flags: {}, result: { created: "MES1", }, },
+	"model-comparison.create": { args: [], flags: {}, result: { created: "MC1", id: "MC1", }, },
+	"evaluation-comparison.create": { args: [], flags: {}, result: { created: "EC1", id: "EC1", }, },
 	"notebook.save-jupyter": { args: ["nb",], flags: {}, result: { saved: "nb", created: true, }, },
 	"notebook.save-sql": {
 		args: ["q",],

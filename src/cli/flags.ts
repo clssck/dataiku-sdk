@@ -219,7 +219,10 @@ export const VALUE_FLAGS = new Set([
 	"log-filter",
 	"log-id",
 	"model-evaluation-store",
+	"model-ids",
 	"model-name",
+	"model-task-type",
+	"compared",
 	"name",
 	"object",
 	"metastore-table",
@@ -372,7 +375,11 @@ export const VALUE_FLAGS = new Set([
 	"automation-node-id",
 	"id",
 	"old",
+	"deletion-mode",
+	"reassign-to",
 	"new",
+	"verbosity",
+	"unset",
 ],);
 
 export const REPEATABLE_VALUE_FLAGS = new Set([
@@ -388,6 +395,7 @@ export const REPEATABLE_VALUE_FLAGS = new Set([
 	"replace-output",
 	"replace-payload-text",
 	"attachment",
+	"compared",
 ],);
 
 export const KNOWN_LONG_FLAGS = new Set([

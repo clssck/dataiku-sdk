@@ -236,6 +236,7 @@ const READ_ACTIONS = new Set([
 	"test-report",
 	"version",
 	"version-snippet",
+	"models-snippets",
 ],);
 
 /**
@@ -408,6 +409,8 @@ const ALLOWED_CLEANUP_ACTIONS: ReadonlySet<string> = new Set([
 	// Must mirror every cleanup.argv shape emitted by cleanupLedgerEntry().
 	"analysis delete",
 	"model-evaluation-store delete",
+	"model-comparison delete",
+	"evaluation-comparison delete",
 	"ml-task delete",
 	"dataset delete",
 	"recipe delete",
@@ -423,6 +426,8 @@ const ALLOWED_CLEANUP_ACTIONS: ReadonlySet<string> = new Set([
 	"project delete",
 	"app delete-instance",
 	"meaning delete",
+	"global-tag delete",
+	"global-tag delete-tag",
 	"notebook delete-jupyter",
 	"notebook delete-sql",
 	"project-library delete",
@@ -1039,6 +1044,9 @@ const SCOPED_OUTPUT_SHAPES: Readonly<Record<string, CommandOutputShape>> = {
 	"project-library.get": "string",
 	"messaging-channel.permissions-get": "array",
 	"project-library.diff": "object",
+	"data-quality.current-status": "string",
+	"connection.admin-list": "array",
+	"admin.get-prometheus-metrics": "string",
 };
 
 function inferOutputShape(resource: string, action: string,): CommandOutputShape {
@@ -1141,6 +1149,8 @@ function cleanupCommandFromDeleteUsage(resource: string, action: string,): strin
 	}
 	const deleteAction = action === "create-rule"
 		? "delete-rule"
+		: resource === "global-tag" && action === "create-tag"
+		? "delete-tag"
 		: action === "create-instance" || action === "create-successor-instance"
 		? "delete-instance"
 		: "delete";
@@ -1189,6 +1199,8 @@ const EXPLICIT_DESTRUCTIVE_KEYS: Record<string, true> = {
 	"scenario.reporter-remove": true,
 	// A sent mail is delivered to external recipients and cannot be recalled.
 	"messaging-channel.send": true,
+	// Installing a license replaces the current one; no public route restores it.
+	"admin.set-license": true,
 };
 
 function inferDestructiveLevel(
@@ -1317,6 +1329,8 @@ export function inferCleanupHint(resource: string, action: string,): string | un
 	if (LEDGER_ONLY_CLEANUP_KEYS[key] === true) return LEDGER_ONLY_CLEANUP_HINT;
 	const deleteAction = action === "create-rule"
 		? "delete-rule"
+		: resource === "global-tag" && action === "create-tag"
+		? "delete-tag"
 		: action === "create-instance" || action === "create-successor-instance"
 		? "delete-instance"
 		: "delete";
@@ -1328,6 +1342,11 @@ export function inferCleanupHint(resource: string, action: string,): string | un
 	}
 	if (resource === "data-quality") {
 		return `Delete with \`dss data-quality delete-rule <dataset> <rule-id>${ifExists}\`.`;
+	}
+	if (resource === "global-tag") {
+		return action === "create-tag"
+			? `Delete with \`dss global-tag delete-tag <categoryName> <tagName>${ifExists}\`.`
+			: `Delete with \`dss global-tag delete <categoryName>${ifExists}\`.`;
 	}
 	return `For disposable creates: \`dss ${resource} delete <id>${ifExists}\`.`;
 }

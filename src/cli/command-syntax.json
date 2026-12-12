@@ -1,6 +1,258 @@
 {
 	"format": 3,
 	"commands": {
+		"admin.add-audit-event": [
+			"dss",
+			"admin",
+			"add-audit-event",
+			{
+				"arg": "customMsgType"
+			},
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
+		"admin.get-general-settings": [
+			"dss",
+			"admin",
+			"get-general-settings"
+		],
+		"admin.get-internal-metrics": [
+			"dss",
+			"admin",
+			"get-internal-metrics"
+		],
+		"admin.get-license-status": [
+			"dss",
+			"admin",
+			"get-license-status"
+		],
+		"admin.get-llm-cost-counters": [
+			"dss",
+			"admin",
+			"get-llm-cost-counters"
+		],
+		"admin.get-log": [
+			"dss",
+			"admin",
+			"get-log",
+			{
+				"arg": "name"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "format",
+							"values": [
+								"json",
+								"text"
+							]
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "max-lines",
+							"value": "N"
+						}
+					]
+				]
+			}
+		],
+		"admin.get-prometheus-metrics": [
+			"dss",
+			"admin",
+			"get-prometheus-metrics",
+			{
+				"optional": [
+					[
+						{
+							"flag": "name",
+							"value": "REGEX"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "verbosity",
+							"values": [
+								"default",
+								"full",
+								"minimal"
+							]
+						}
+					]
+				]
+			}
+		],
+		"admin.get-variables": [
+			"dss",
+			"admin",
+			"get-variables"
+		],
+		"admin.list-logs": [
+			"dss",
+			"admin",
+			"list-logs"
+		],
+		"admin.save-general-settings": [
+			"dss",
+			"admin",
+			"save-general-settings",
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
+		"admin.save-variables": [
+			"dss",
+			"admin",
+			"save-variables",
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "replace"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "unset",
+							"value": "NAMES"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
+		"admin.set-license": [
+			"dss",
+			"admin",
+			"set-license",
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
 		"agent.contract": [
 			"dss",
 			"agent",
@@ -2499,6 +2751,11 @@
 				]
 			}
 		],
+		"connection.admin-list": [
+			"dss",
+			"connection",
+			"admin-list"
+		],
 		"connection.create": [
 			"dss",
 			"connection",
@@ -3628,6 +3885,24 @@
 						}
 					]
 				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"data-quality.current-status": [
+			"dss",
+			"data-quality",
+			"current-status",
+			{
+				"arg": "dataset"
 			},
 			{
 				"optional": [
@@ -5325,6 +5600,218 @@
 					]
 				]
 			}
+		],
+		"evaluation-comparison.create": [
+			"dss",
+			"evaluation-comparison",
+			"create",
+			{
+				"flag": "name",
+				"value": "NAME"
+			},
+			{
+				"flag": "model-task-type",
+				"value": "TYPE"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "compared",
+							"value": "IDS"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"evaluation-comparison.delete": [
+			"dss",
+			"evaluation-comparison",
+			"delete",
+			{
+				"arg": "comparisonId"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "if-exists"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"evaluation-comparison.get": [
+			"dss",
+			"evaluation-comparison",
+			"get",
+			{
+				"arg": "comparisonId"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "full"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"evaluation-comparison.list": [
+			"dss",
+			"evaluation-comparison",
+			"list",
+			{
+				"optional": [
+					[
+						{
+							"flag": "contains",
+							"value": "TEXT"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "limit",
+							"value": "N"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "full"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "model-task-type",
+							"value": "TYPES"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"evaluation-comparison.update": [
+			"dss",
+			"evaluation-comparison",
+			"update",
+			{
+				"arg": "comparisonId"
+			},
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"feature-store.list-feature-groups": [
+			"dss",
+			"feature-store",
+			"list-feature-groups"
 		],
 		"fixtures.run": [
 			"dss",
@@ -8308,6 +8795,305 @@
 				]
 			}
 		],
+		"global-tag.create": [
+			"dss",
+			"global-tag",
+			"create",
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
+		"global-tag.create-tag": [
+			"dss",
+			"global-tag",
+			"create-tag",
+			{
+				"arg": "categoryName"
+			},
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
+		"global-tag.delete": [
+			"dss",
+			"global-tag",
+			"delete",
+			{
+				"arg": "categoryName"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "deletion-mode",
+							"values": [
+								"KEEP",
+								"REMOVE",
+								"REASSIGN"
+							]
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "reassign-to",
+							"value": "NAME"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "if-exists"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
+		"global-tag.delete-tag": [
+			"dss",
+			"global-tag",
+			"delete-tag",
+			{
+				"arg": "categoryName"
+			},
+			{
+				"arg": "tagName"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "deletion-mode",
+							"values": [
+								"KEEP",
+								"REMOVE",
+								"REASSIGN"
+							]
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "reassign-to",
+							"value": "NAME"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "if-exists"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
+		"global-tag.get": [
+			"dss",
+			"global-tag",
+			"get",
+			{
+				"arg": "categoryName"
+			}
+		],
+		"global-tag.get-tag": [
+			"dss",
+			"global-tag",
+			"get-tag",
+			{
+				"arg": "categoryName"
+			},
+			{
+				"arg": "tagName"
+			}
+		],
+		"global-tag.list": [
+			"dss",
+			"global-tag",
+			"list",
+			{
+				"optional": [
+					[
+						{
+							"flag": "contains",
+							"value": "TEXT"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "limit",
+							"value": "N"
+						}
+					]
+				]
+			}
+		],
+		"global-tag.update": [
+			"dss",
+			"global-tag",
+			"update",
+			{
+				"arg": "categoryName"
+			},
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
+		"global-tag.update-tag": [
+			"dss",
+			"global-tag",
+			"update-tag",
+			{
+				"arg": "categoryName"
+			},
+			{
+				"arg": "tagName"
+			},
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			}
+		],
 		"meaning.create": [
 			"dss",
 			"meaning",
@@ -9626,6 +10412,37 @@
 				]
 			}
 		],
+		"ml-task.models-snippets": [
+			"dss",
+			"ml-task",
+			"models-snippets",
+			{
+				"arg": "analysisId"
+			},
+			{
+				"arg": "mlTaskId"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "model-ids",
+							"value": "IDS"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
 		"ml-task.reguess": [
 			"dss",
 			"ml-task",
@@ -10231,6 +11048,203 @@
 						{
 							"flag": "target",
 							"value": "COLUMN"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"model-comparison.create": [
+			"dss",
+			"model-comparison",
+			"create",
+			{
+				"flag": "name",
+				"value": "NAME"
+			},
+			{
+				"flag": "prediction-type",
+				"value": "TYPE"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "compared",
+							"value": "IDS"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"model-comparison.delete": [
+			"dss",
+			"model-comparison",
+			"delete",
+			{
+				"arg": "comparisonId"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "if-exists"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"model-comparison.get": [
+			"dss",
+			"model-comparison",
+			"get",
+			{
+				"arg": "comparisonId"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "full"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"model-comparison.list": [
+			"dss",
+			"model-comparison",
+			"list",
+			{
+				"optional": [
+					[
+						{
+							"flag": "contains",
+							"value": "TEXT"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "limit",
+							"value": "N"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "full"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
+		"model-comparison.update": [
+			"dss",
+			"model-comparison",
+			"update",
+			{
+				"arg": "comparisonId"
+			},
+			{
+				"oneOf": [
+					[
+						{
+							"flag": "data",
+							"value": "JSON"
+						}
+					],
+					[
+						{
+							"flag": "data-file",
+							"value": "PATH"
+						}
+					],
+					[
+						{
+							"flag": "stdin"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
 						}
 					]
 				]

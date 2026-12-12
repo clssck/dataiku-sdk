@@ -49,6 +49,8 @@ const CLEANUP_INPUT_IDENTIFIER_FIELDS: Readonly<Record<string, string>> = {
 	"connection.create": "name",
 	"user.create": "login",
 	"group.create": "name",
+	"global-tag.create": "name",
+	"global-tag.create-tag": "name",
 };
 
 /** Input field that identifies the created object, when the result does not. */
@@ -232,6 +234,16 @@ export function cleanupLedgerEntry(
 				},
 			};
 		}
+		case "model-comparison.create":
+		case "evaluation-comparison.create": {
+			const id = stringField(record, ["created", "id",],);
+			if (!id) return undefined;
+			return {
+				...base,
+				id,
+				cleanup: { argv: [resource, "delete", id, "--if-exists", ...withProject,], },
+			};
+		}
 		case "ml-task.create": {
 			const analysisId = args[0] || stringField(record, ["analysisId",],);
 			const taskId = stringField(record, ["created", "mlTaskId", "id",],);
@@ -295,6 +307,26 @@ export function cleanupLedgerEntry(
 				...base,
 				id,
 				cleanup: { argv: ["plugin", "delete", id,], },
+			};
+		}
+		case "global-tag.create": {
+			const pinned = inputIdentifier(resource, action, flags,);
+			if (!pinned) return undefined;
+			return {
+				...base,
+				name: pinned.identifier,
+				cleanup: { argv: ["global-tag", "delete", pinned.identifier, "--if-exists",], },
+			};
+		}
+		case "global-tag.create-tag": {
+			const pinned = inputIdentifier(resource, action, flags,);
+			if (!pinned || !args[0]) return undefined;
+			return {
+				...base,
+				name: pinned.identifier,
+				cleanup: {
+					argv: ["global-tag", "delete-tag", args[0], pinned.identifier, "--if-exists",],
+				},
 			};
 		}
 		case "connection.create":

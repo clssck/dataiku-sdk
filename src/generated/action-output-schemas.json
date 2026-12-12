@@ -257,6 +257,71 @@
 				}
 			}
 		},
+		"connection.admin-list": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": [
+					"name"
+				],
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string"
+					},
+					"usableBy": {
+						"type": "string"
+					},
+					"credentialsMode": {
+						"type": "string"
+					},
+					"allowWrite": {
+						"type": "boolean"
+					},
+					"allowManagedDatasets": {
+						"type": "boolean"
+					},
+					"allowManagedFolders": {
+						"type": "boolean"
+					},
+					"maxActivities": {
+						"type": "number"
+					},
+					"allowedGroups": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"malformed": {
+						"const": true
+					}
+				}
+			}
+		},
+		"data-quality.current-status": {
+			"anyOf": [
+				{
+					"const": "OK",
+					"type": "string"
+				},
+				{
+					"const": "WARNING",
+					"type": "string"
+				},
+				{
+					"const": "ERROR",
+					"type": "string"
+				},
+				{
+					"const": "EMPTY",
+					"type": "string"
+				}
+			]
+		},
 		"dataset.get": {
 			"additionalProperties": true,
 			"type": "object",

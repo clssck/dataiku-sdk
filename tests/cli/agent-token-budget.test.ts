@@ -37,8 +37,8 @@ const TOKEN_BUDGETS = {
 	// smaller DSS 15 gap actions add 220 tokens of action names.
 	// agentContract 8: the scoped-discovery hint describes compact RESOURCE.ACTION entries and --full.
 	agentContract: { baseline: 4_126, maxTokens: 4_350, },
-	// Action names grow with the surface: +56 DSS 15 gap actions (1_577 before), scenario trigger-run actions.
-	commandsRunDefault: { baseline: 1_886, maxTokens: 1_990, },
+	// Five DSS 15 resources and their actions add names to both discovery summaries.
+	commandsRunDefault: { baseline: 2_019, maxTokens: 2_125, },
 	registryExportStdout: { baseline: 17, maxTokens: 40, },
 	// A bare resource lists usage/description/sideEffect per action (was 15_718 as full entries).
 	// +145 tokens: `dataset import-file` (usage, description, three examples).
@@ -57,15 +57,15 @@ const TOKEN_BUDGETS = {
 	datasetCreateUsage: { baseline: 77, maxTokens: 90, },
 	datasetCreateDescription: { baseline: 11, maxTokens: 24, },
 	scopedBootstrap: { baseline: 302, maxTokens: 330, },
-	actionSummary: { baseline: 1_949, maxTokens: 2_050, },
+	actionSummary: { baseline: 2_087, maxTokens: 2_195, },
 	fourFieldProjection: { baseline: 392, maxTokens: 420, },
 	// Error envelopes no longer repeat `ok:false` or echo `resource`/`action` (was 92 / 71 / 242).
 	fieldsUsageFailure: { baseline: 87, maxTokens: 105, },
 	// The usage line in the hint replaces a ~850-token `commands run --fields` round trip.
 	unknownFlag: { baseline: 59, maxTokens: 75, },
-	// validResources lists every resource; flow and mlflow add two names.
-	// The default stdout layout wraps the 1_109-byte envelope: 251 tokens compact, 264 wrapped.
-	unknownResourceRecovery: { baseline: 264, maxTokens: 285, },
+	// The expanded validResources array now exceeds the 760-byte line cap; the
+	// error retains every recovery choice, with one JSON string per wrapped line.
+	unknownResourceRecovery: { baseline: 409, maxTokens: 430, },
 	doctorFailure: { baseline: 105, maxTokens: 130, },
 	batchFailure: { baseline: 188, maxTokens: 220, },
 	cleanupFailure: { baseline: 99, maxTokens: 130, },

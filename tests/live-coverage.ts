@@ -6,6 +6,55 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 	string,
 	{ profile: string; reason: string; actions: readonly string[]; }
 > = {
+	"admin": {
+		profile: "infrastructure",
+		reason:
+			"Instance administration requires separate authorization; project tests must not alter shared settings, licenses, or variables.",
+		actions: [
+			"get-general-settings",
+			"save-general-settings",
+			"list-logs",
+			"get-log",
+			"add-audit-event",
+			"get-variables",
+			"save-variables",
+			"get-license-status",
+			"set-license",
+			"get-internal-metrics",
+			"get-prometheus-metrics",
+			"get-llm-cost-counters",
+		],
+	},
+	"global-tag": {
+		profile: "infrastructure",
+		reason: "Global tag categories and their assignments are shared across projects.",
+		actions: [
+			"list",
+			"get",
+			"create",
+			"update",
+			"delete",
+			"get-tag",
+			"create-tag",
+			"update-tag",
+			"delete-tag",
+		],
+	},
+	"model-comparison": {
+		profile: "ml",
+		reason: "Requires a project with comparable trained models.",
+		actions: ["list", "get", "create", "update", "delete",],
+	},
+	"evaluation-comparison": {
+		profile: "ml",
+		reason: "Requires compatible model evaluations in the project.",
+		actions: ["list", "get", "create", "update", "delete",],
+	},
+	"feature-store": {
+		profile: "infrastructure",
+		reason: "Requires access to the DSS instance feature store.",
+		actions: ["list-feature-groups",],
+	},
 	"project": {
 		"profile": "core",
 		"reason":
@@ -66,6 +115,7 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"list",
 			"list-models",
 			"model-details",
+			"models-snippets",
 			"reguess",
 			"reguess-forecasting",
 			"set-settings",
@@ -531,6 +581,7 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"project-timeline",
 			"rules",
 			"status",
+			"current-status",
 			"status-by-partition",
 			"update-rule",
 		],
@@ -774,6 +825,7 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		"reason":
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
 		"actions": [
+			"admin-list",
 			"create",
 			"delete",
 			"execute-import",

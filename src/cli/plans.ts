@@ -48,9 +48,11 @@ import {
 	textInput,
 	unknownJsonInput,
 } from "./coerce.js";
+import { adminPlanShape, } from "./commands/admin.js";
 import { parseCodeRunIntegerFlag, resolveCodeInputWithSource, } from "./commands/code.js";
 import { sanitizeConnectionSecrets, } from "./commands/connection.js";
 import { schemaPropagationOptionsFromFlags, } from "./commands/flow.js";
+import { globalTagPlanShape, } from "./commands/global-tag.js";
 import { messagingChannelPlanShape, } from "./commands/messaging-channel.js";
 import {
 	mlTaskFieldsFromFlags,
@@ -94,6 +96,7 @@ import {
 import { buildRegistryEntry, type CommandRegistryEntry, splitPackageSpec, } from "./contract.js";
 import { ambientProjectKey, } from "./env.js";
 import { executionMode, } from "./flags.js";
+import { comparisonPlanShape, type ComparisonResource, } from "./helpers/comparison.js";
 import { datasetSqlSourceFromFlags, } from "./helpers/dataset.js";
 import {
 	flowZoneColor,
@@ -1789,6 +1792,11 @@ export function commandPlanShape(
 				identifiers: { deploymentId: id, },
 			};
 		}
+		case "admin.save-general-settings":
+		case "admin.save-variables":
+		case "admin.set-license":
+		case "admin.add-audit-event":
+			return adminPlanShape(action, args, flags,);
 		case "messaging-channel.create":
 		case "messaging-channel.settings-set":
 		case "messaging-channel.permissions-set":
@@ -1939,6 +1947,13 @@ export function commandPlanShape(
 				identifiers: { workspaceKey: id, },
 				payload: requiredPlanJsonInput(flags, entry.usage,),
 			};
+		case "global-tag.create":
+		case "global-tag.update":
+		case "global-tag.delete":
+		case "global-tag.create-tag":
+		case "global-tag.update-tag":
+		case "global-tag.delete-tag":
+			return globalTagPlanShape(action, args, flags,);
 		case "meaning.create": {
 			const body = jsonInput(flags,) ?? {};
 			const payload = {
@@ -1973,6 +1988,19 @@ export function commandPlanShape(
 				endpoint: `/public/api/meanings/${encodeURIComponent(id,)}`,
 				identifiers: { id, },
 			};
+		case "model-comparison.create":
+		case "model-comparison.update":
+		case "model-comparison.delete":
+		case "evaluation-comparison.create":
+		case "evaluation-comparison.update":
+		case "evaluation-comparison.delete":
+			return comparisonPlanShape(
+				resource as ComparisonResource,
+				action,
+				args,
+				flags,
+				requiredProjectKey(),
+			);
 		case "llm.list": {
 			const params = new URLSearchParams();
 			const purpose = flags["purpose"];

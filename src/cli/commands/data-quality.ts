@@ -43,6 +43,15 @@ export const dataQualityCommands: Record<string, CommandMeta> = withUsage("data-
 		description: "Get the aggregate data quality status for a dataset.",
 		examples: ["dss data-quality status orders",],
 	},
+	"current-status": {
+		handler: (c, a, f,) => {
+			requireArgs(a, 1, commandUsage("data-quality", "current-status",),);
+			return c.dataQuality.currentStatus(a[0], f["project-key"] as string | undefined,);
+		},
+		description:
+			"Get the current data quality status of a dataset (the bare DSS status string; the worst last-computed partition for a partitioned dataset). DSS answers 404 when no status has been computed. `status` keeps the per-partition summary.",
+		examples: ["dss data-quality current-status orders",],
+	},
 	"instance-status": {
 		handler: (c,) => c.dataQuality.instanceStatus(),
 		description:

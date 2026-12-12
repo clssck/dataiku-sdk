@@ -94,6 +94,72 @@ function requireConnectionName(value: string | undefined, usage: string,): strin
 	}
 	return trimmed;
 }
+
+/** Most group names kept per connection summary. */
+const ADMIN_LIST_MAX_GROUPS = 50;
+/** Longest string kept for any summary field. */
+const ADMIN_LIST_MAX_STRING = 200;
+
+const ADMIN_LIST_STRING_FIELDS = ["type", "usableBy", "credentialsMode",] as const;
+const ADMIN_LIST_BOOLEAN_FIELDS = [
+	"allowWrite",
+	"allowManagedDatasets",
+	"allowManagedFolders",
+] as const;
+
+export interface AdminConnectionSummary {
+	name: string;
+	type?: string;
+	usableBy?: string;
+	credentialsMode?: string;
+	allowWrite?: boolean;
+	allowManagedDatasets?: boolean;
+	allowManagedFolders?: boolean;
+	maxActivities?: number;
+	allowedGroups?: string[];
+	/** Set when the DSS entry was not an object; only the name is reported. */
+	malformed?: true;
+}
+
+/**
+ * Reduce the admin connection dictionary (`GET /admin/connections`) to a
+ * bounded, allowlisted, name-sorted summary per connection. Only primitive
+ * values of the expected type are copied from a fixed set of non-secret
+ * fields; `params` and every other key (where credentials live) are never
+ * read, so nothing credential-bearing can reach the output, `--fields` or
+ * `--output`.
+ */
+export function summarizeAdminConnections(
+	connections: Record<string, unknown>,
+): AdminConnectionSummary[] {
+	return Object.keys(connections,).sort().map((name,): AdminConnectionSummary => {
+		const entry = connections[name];
+		if (entry === null || typeof entry !== "object" || Array.isArray(entry,)) {
+			return { name, malformed: true, };
+		}
+		const source = entry as Record<string, unknown>;
+		const summary: AdminConnectionSummary = { name, };
+		for (const key of ADMIN_LIST_STRING_FIELDS) {
+			const value = source[key];
+			if (typeof value === "string") summary[key] = value.slice(0, ADMIN_LIST_MAX_STRING,);
+		}
+		for (const key of ADMIN_LIST_BOOLEAN_FIELDS) {
+			const value = source[key];
+			if (typeof value === "boolean") summary[key] = value;
+		}
+		if (typeof source["maxActivities"] === "number" && Number.isFinite(source["maxActivities"],)) {
+			summary.maxActivities = source["maxActivities"];
+		}
+		const groups = source["allowedGroups"];
+		if (Array.isArray(groups,)) {
+			summary.allowedGroups = groups
+				.filter((group,): group is string => typeof group === "string",)
+				.slice(0, ADMIN_LIST_MAX_GROUPS,)
+				.map((group,) => group.slice(0, ADMIN_LIST_MAX_STRING,),);
+		}
+		return summary;
+	},);
+}
 export const connectionCommands: Record<string, CommandMeta> = withUsage("connection", {
 	list: {
 		handler: (c, _a, f,) =>
@@ -102,6 +168,12 @@ export const connectionCommands: Record<string, CommandMeta> = withUsage("connec
 			},),
 		description: "List all connection names, optionally filtered by connection type.",
 		examples: ["dss connection list", "dss connection list --type Filesystem",],
+	},
+	"admin-list": {
+		handler: async (c,) => summarizeAdminConnections(await c.connections.adminList(),),
+		description:
+			"Admin: list every connection with a non-secret summary (name, type, usableBy, credentialsMode, allowWrite, allowManagedDatasets, allowManagedFolders, maxActivities, allowedGroups). Params and credentials are never returned; use `connection get NAME` for one definition (redacted). Names only: `connection list`.",
+		examples: ["dss connection admin-list", "dss connection admin-list --fields name,type,usableBy",],
 	},
 	infer: {
 		handler: (c, _a, f,) =>

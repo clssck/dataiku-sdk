@@ -211,6 +211,21 @@ export const mlTaskCommands: Record<string, CommandMeta> = withUsage("ml-task", 
 			"dss ml-task model-details ANALYSIS_ID TASK_ID MODEL_ID --project-key PROJECT",
 		],
 	},
+	"models-snippets": {
+		handler: (c, a, f,) => {
+			requireArgs(a, 2, commandUsage("ml-task", "models-snippets",),);
+			return c.mlTasks.modelsSnippets(a[0], a[1], {
+				modelIds: f["model-ids"] === undefined ? undefined : splitCsvFlag(f["model-ids"],),
+				projectKey: f["project-key"] as string | undefined,
+			},);
+		},
+		description:
+			"Quick summaries of the task's trained models keyed by full model id (algorithm, train state, metrics); --model-ids ID1,ID2 limits it to those models, default every model. Read-only.",
+		examples: [
+			"dss ml-task models-snippets ANALYSIS_ID TASK_ID --project-key PROJECT",
+			"dss ml-task models-snippets ANALYSIS_ID TASK_ID --model-ids FULL_MODEL_ID --project-key PROJECT",
+		],
+	},
 	deploy: {
 		handler: async (c, a, f,) => {
 			const usage = commandUsage("ml-task", "deploy",);

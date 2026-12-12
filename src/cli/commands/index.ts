@@ -19,6 +19,14 @@ export const commands: Record<string, Record<string, CommandMeta>> = {
 		return (require("./model-evaluation-store.js",) as typeof import("./model-evaluation-store.js"))
 			.modelEvaluationStoreCommands;
 	},
+	get "model-comparison"() {
+		return (require("./model-comparison.js",) as typeof import("./model-comparison.js"))
+			.modelComparisonCommands;
+	},
+	get "evaluation-comparison"() {
+		return (require("./evaluation-comparison.js",) as typeof import("./evaluation-comparison.js"))
+			.evaluationComparisonCommands;
+	},
 	get "app"() {
 		return (require("./app.js",) as typeof import("./app.js")).appCommands;
 	},
@@ -66,6 +74,9 @@ export const commands: Record<string, Record<string, CommandMeta>> = {
 	get "discussion"() {
 		return (require("./discussion.js",) as typeof import("./discussion.js")).discussionCommands;
 	},
+	get "global-tag"() {
+		return (require("./global-tag.js",) as typeof import("./global-tag.js")).globalTagCommands;
+	},
 	get "meaning"() {
 		return (require("./meaning.js",) as typeof import("./meaning.js")).meaningCommands;
 	},
@@ -78,6 +89,9 @@ export const commands: Record<string, Record<string, CommandMeta>> = {
 	},
 	get "metrics"() {
 		return (require("./metrics.js",) as typeof import("./metrics.js")).metricsCommands;
+	},
+	get "admin"() {
+		return (require("./admin.js",) as typeof import("./admin.js")).adminCommands;
 	},
 	get "doctor"() {
 		return (require("./doctor.js",) as typeof import("./doctor.js")).doctorCommands;
@@ -93,6 +107,10 @@ export const commands: Record<string, Record<string, CommandMeta>> = {
 	},
 	get "data-quality"() {
 		return (require("./data-quality.js",) as typeof import("./data-quality.js")).dataQualityCommands;
+	},
+	get "feature-store"() {
+		return (require("./feature-store.js",) as typeof import("./feature-store.js"))
+			.featureStoreCommands;
 	},
 	get "future"() {
 		return (require("./future.js",) as typeof import("./future.js")).futureCommands;

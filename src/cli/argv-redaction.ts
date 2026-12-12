@@ -1,5 +1,6 @@
 import type * as MessagingChannelSecrets from "../utils/messaging-channel-secrets.js";
 import { redactCredentialPairs, redactUrlUserinfo, } from "../utils/secret-sanitize.js";
+import type * as AdminCommands from "./commands/admin.js";
 import type * as ConnectionCommands from "./commands/connection.js";
 import type * as UserCommands from "./commands/user.js";
 import { FLAG_ALIASES, isFlagValueToken, rawPositionals, } from "./flags.js";
@@ -30,6 +31,8 @@ const RESOURCE_SECRET_SANITIZERS: Record<string, () => ValueSanitizer> = {
 	scenario: () =>
 		(require("../utils/messaging-channel-secrets.js",) as typeof MessagingChannelSecrets)
 			.sanitizeMessagingChannelSecrets,
+	// Admin payloads (settings, variables, license, audit parameters) keep only their structure.
+	admin: () => (require("./commands/admin.js",) as typeof AdminCommands).sanitizeAdminPayload,
 };
 
 /** Usage placeholders that mark an inline JSON value: `JSON`, `'{...}'`, `'{"k":"v"}'`. */
