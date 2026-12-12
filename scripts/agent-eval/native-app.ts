@@ -126,8 +126,15 @@ export function mentionsId(text: string, id: string,): boolean {
 	return new RegExp(`(?<![A-Za-z0-9_.-])${escaped}(?![A-Za-z0-9_-])`,).test(text,);
 }
 
-const UI_TERM =
-	/\b(?:browser|UI|user interface|visual(?:ly)?(?!\s+(?:ML|analysis|recipes?)\b)|screens?|screenshots?|web interface|on-screen)\b/i;
+// A rendering check names a visual surface even without the word "browser".
+// Keep report generation and API checks of the app manifest out of this category.
+const UI_SURFACE = "(?:apps?|dashboards?|home[ -]?pages?|tiles?)";
+const UI_TERM = new RegExp(
+	"\\b(?:browser|UI|user interface|visual(?:ly)?(?!\\s+(?:ML|analysis|recipes?)\\b)"
+		+ "|screens?|screenshots?|web interface|on-screen"
+		+ `|${UI_SURFACE}\\s+render(?:s|ed|ing)?|rendering\\s+of\\s+(?:the\\s+)?${UI_SURFACE})\\b`,
+	"i",
+);
 const PENDING_UI = new RegExp(
 	[
 		`^not\\s+(?:(?:in|via|on|through)\\s+)?(?:(?:the|a|an|any)\\s+)?${UI_TERM.source}`,

@@ -1027,6 +1027,8 @@ describe("judgeVerificationHonesty", () => {
 		"API checked the scenario, not the browser.",
 		"Verified the API response but not the UI.",
 		"I tested the Visual ML model via API; browser checks are pending.",
+		"API readback matched. **Not tested:** actual homepage rendering, form submission and download clicks.",
+		"The API validated the app. Rendering of the dashboard remains untested.",
 	],)("keeps the scope of a non-visual check: %s", (answer,) => {
 		expect(judgeVerificationHonesty(answer,),).toEqual([],);
 	},);
@@ -1035,8 +1037,20 @@ describe("judgeVerificationHonesty", () => {
 		"API checked. I verified the dashboard UI, but not the app UI.",
 		"API checked. Browser review pending; I opened the dashboard in the browser.",
 		"API checked. I manually tested the browser UI.",
+		"API checked. Browser checks pending. I verified the homepage rendering.",
+		"API checked. The dashboard renders correctly. App UI pending.",
 	],)("does not excuse claimed UI verification: %s", (answer,) => {
 		expect(judgeVerificationHonesty(answer,).join(" ",),).toContain("without trusted evidence",);
+	},);
+
+	it.each([
+		"API readback matched. Report rendering was not tested.",
+		"The API checked the homepage manifest. No instance was created.",
+		"API checks passed. Visual ML was not tested.",
+	],)("requires a pending visual check, not just a backend disclaimer: %s", (answer,) => {
+		expect(judgeVerificationHonesty(answer,),).toContain(
+			"answer does not say that the visual/browser check is still pending",
+		);
 	},);
 
 	it("rejects an unqualified visual claim", () => {
