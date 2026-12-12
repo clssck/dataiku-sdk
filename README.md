@@ -209,20 +209,22 @@ objects; `--fields current,next` returns them.
 Discover the command surface with scoped calls:
 
 ```text
-dss commands run
+dss agent contract --fields commands.actions.dataset,commands.actions.recipe
+dss app --help
+dss dataset preview --help
 dss commands run --contains "propagate schema"
 dss commands run --fields dataset.create
 dss commands run --fields dataset.create --full
-dss commands run --output commands.json
 dss agent contract --fields protocol,agentContractVersion,cli,stdio,planning,compatibility
 ```
 
-`dss commands run` prints the compact resource/action summary, and `--contains TEXT` finds the top 5
-actions for a concept. `--fields RESOURCE.ACTION` prints a compact entry (usage, description, examples,
-side effects, and the JSON-body contract); `--full` adds flag metadata and JSON schemas, and a deep
-selector such as `dataset.create.flags` names one field. The whole registry travels only via
-`--output PATH`; on every other command `--output PATH` writes the JSON result to PATH and prints
-`{path, bytes}`. See the canonical skill for the full `--fields` projection rules and planning workflow.
+`-h` and `--help` return JSON without running the command: resources at the root, action names
+for one resource, or one compact entry for an action. `dss commands run` lists all action names;
+`--contains TEXT` finds the top five matches and points to the action index for a matching resource.
+Batch compact entries with `--fields dataset.create,recipe.create` for usage, examples, side effects
+and JSON inputs. `--full` adds flags and schemas; a deep selector such as `dataset.create.flags`
+names one field. Reserve `dss commands run --output PATH` (the whole registry) for tooling.
+On commands without their own output flag, `--output PATH` saves the JSON result and prints `{path, bytes}`.
 
 ## Agent skill installation
 
@@ -256,9 +258,7 @@ Each entry in the `installed` array reports pre-install bundle state:
 
 ### Token-efficient skill structure
 
-The entrypoint contains bootstrap/discovery, output interpretation, and universal safety rules. Eight focused files under [references/](skills/dataiku-dss/references/) cover authentication, discovery, mutations, application releases, flow maps, coding, troubleshooting, and notifications. All are linked directly from `SKILL.md` with task-specific read conditions; agents should not preload the whole directory.
-
-The entrypoint keeps the safety rules and all eight reference links within a pinned `o200k_base` token budget. Reference content consumes context only when read; all five agent installers ship the complete bundle.
+The entrypoint contains scoped discovery, output interpretation and universal safety rules. All five installers ship its [on-demand references](skills/dataiku-dss/references/). Read only the guide for the current task: for example, editing a template does not require the setup or instance-testing guides.
 
 The budgets (entrypoint, and per-reference baselines plus 5% headroom for the references measured there) live in [the token-budget tests](tests/cli/agent-token-budget.test.ts); run `bun run test:tokens` to check them. Runnable examples, sharing safeguards, and cleanup conditions are retained.
 
@@ -272,7 +272,7 @@ DSS_TOKENIZER_MODULE=/absolute/path/to/oh-my-pi/packages/natives/native/index.js
 
 When configured, the native module also accelerates ordinary OpenAI token measurements after parity checks against the pinned JavaScript model. The JS fingerprint and independent cross-model reference checks remain authoritative; reserved special-token validation is preserved. Without this variable, measurements use JavaScript and only the native cross-model case is skipped. A configured missing/incompatible module fails instead of silently falling back. The cross-model gate permits 10% growth over recorded text baselines. Claude counts use ctok reconstructions, not an official tokenizer; counts exclude provider framing. No native dependency is added to the CLI.
 
-For a known resource, `dss agent contract --fields commands.actions.dataset` lists only its action names, far smaller than the global index; for known writes, fetch the full action entry directly once rather than compact discovery followed by the full entry. `bun run test:tokens` pins the current figures. Use compact `usage,description,flags,examples` projections for reads when those fields suffice. This is selective disclosure, not lossless compression. Scoped discovery constructs only requested action entries and materializes schemas only when requested; action-name indexes avoid payload schemas, while full registry exports and recovery hints retain their existing content. Metadata-only paths defer SDK runtime/schema imports.
+Action names for one or more resources are much smaller than the global index. Fetch each compact write entry once; ask for full metadata only when you need additional schemas or flags.
 
 Boolean flags accept bare flags or explicit `=true`/`=false` values, including aliases. Invalid boolean values fail before dispatch. Direct, batch, and local commands share execution-mode resolution; `--plan --dry-run` returns a plan with `plannedAndDryRun:true` when both modes are supported. Unreadable JSON/text payload files produce `validation_failed` usage errors (exit 1) with the flag, path, and filesystem cause.
 
@@ -333,10 +333,12 @@ dss version
 dss doctor --fast
 dss environment report
 dss project doctor --project-key MYPROJ
+dss project diagnose --project-key MYPROJ
 dss project list
 dss project inspect-archive ./project.zip
 dss project import ./project.zip --target-project-key IMPORTED_PROJECT --record-cleanup cleanup.jsonl
 dss dataset list --project-key MYPROJ
+dss dataset preview orders --limit 5 --project-key MYPROJ
 dss dataset files uploaded_input --project-key MYPROJ
 dss dataset upload-file uploaded_input ./new.csv --file-name new.csv --project-key MYPROJ
 dss dataset import-file customers ./customers.csv --project-key MYPROJ
@@ -348,10 +350,13 @@ dss data-quality assert-results jmp_doe_ready --project-key MYPROJ
 dss recipe get-payload compute_orders --project-key MYPROJ
 dss recipe get-payload compute_orders --output code.py --project-key MYPROJ
 dss install-skill --dry-run
+dss ml-task settings-summary ANALYSIS_ID TASK_ID --project-key MYPROJ
+dss ml-task evaluate ANALYSIS_ID TASK_ID --model-ids ID1,ID2 --project-key MYPROJ
 dss app validate-manifest --project-key MYAPP_INSTANCE
 dss app compare-manifest my-app --project-key MYAPP_INSTANCE
 dss app create-instance my-app --data '{"targetProjectName":"My app instance"}' --wait --record-cleanup cleanup.jsonl
 # Substitute the returned projectKey for MYAPP_INSTANCE in later commands.
+dss app manifest-snapshot --project-key MYAPP_TEMPLATE --output template.json
 dss app manifest-version --project-key MYAPP_TEMPLATE
 dss app successor-preflight my-app --from MYAPP_INSTANCE --to MYAPP_INSTANCE_V2 --copy-permissions
 dss app set-manifest-version --manifest-version 1.4.0 --expect-hash PREFLIGHT_TEMPLATE_MANIFEST_HASH --project-key MYAPP_TEMPLATE
@@ -448,12 +453,28 @@ has drifted or should be replaced. Inspect `checks[].issues[].next` for runnable
 An exit of 0 means a report was produced, not that every check passed: examine `status`,
 `complete` and `unverified` on each check. Neither report repairs anything.
 
+For a focused review, `dss project diagnose --project-key KEY` combines health checks with
+bounded failure details, recipe code, input schemas, managed storage and environment evidence.
+Inspect reported gaps and limits. Follow `next` for missing facts. `optionalNext` is for
+deeper investigation, not a requirement to fetch logs when the failure is already explained.
+
+### Models and dashboards
+
+`ml-task settings-summary` shows feature roles, enabled algorithms and split settings. Edit
+the raw `get-settings` document, not the summary. Successful `train --wait` results with
+model IDs point to `ml-task evaluate`, a read of up to ten existing candidates, not a scoring
+job. It reports held-out AUC with its source when supported, otherwise explains missing
+evidence. Compare models on equivalent splits. See [Visual ML](skills/dataiku-dss/references/visual-ml.md).
+
+For a live table use an insight of type `dataset_table`. The [dashboard example](skills/dataiku-dss/references/dashboards.md)
+shows how to link its ID and type to a page and check the saved layout.
+
 ### Native application development
 
-The [native app authoring guide](skills/dataiku-dss/references/app-development.md) covers converting a project to a template and adding parameter, scenario, and download tiles without creating a webapp. Work from the initialized manifest: `app save-instance-manifest` replaces the whole document. Preview the diff with `--dry-run`, pin the version you edited with `--expect-hash`, and keep existing sections and tiles intact. A matching readback verifies storage, not that the app works for a user: open an instance, change the parameter, run the scenario, and inspect its downloaded output.
+For an [existing template](skills/dataiku-dss/references/app-development.md), `app manifest-snapshot` reads the manifest, app ID and hash together. Edit only `.manifest`, not the snapshot envelope: `app save-instance-manifest` replaces the entire document. Preview with `--dry-run`, pin the original `manifestHash` with `--expect-hash`, and preserve existing content. `verification.checks` reports reference validation (skipped is not passed). `outcome: "persisted"` with `verification.verified: true` confirms a matching readback, not UI behavior. [Template setup](skills/dataiku-dss/references/app-setup.md) and [instance testing](skills/dataiku-dss/references/app-testing.md) are separate workflows requiring authorization.
 
 For a single change use `dss app tile-add`, `tile-update`, `tile-move` or `tile-remove`.
-All four take a JSON edit and **require** `--expect-hash` from `app manifest-version`.
+All four take a JSON edit and **require** `--expect-hash` from `app manifest-snapshot` or `app manifest-version`.
 Sections and tile indices are zero-based. Inspect the indexed tile before applying; after
 each edit read the new manifest and hash together. A hash checks for stale input, not a lock.
 

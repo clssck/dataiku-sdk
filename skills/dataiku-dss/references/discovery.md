@@ -2,7 +2,7 @@
 
 ## Contract
 
-- Stdout: exactly one JSON value (line-wrapped past 760 bytes; `DSS_PRETTY=0` forces one line); void success: `{ok:true}`. No prompts, help screens, tables, banners, or prose.
+- Stdout: one JSON value (line-wrapped past 760 bytes; `DSS_PRETTY=0` forces one line); void success: `{ok:true}`. Even `--help`/`-h` is JSON.
 - Dispatch/runtime failure: stdout error object (`type:"error"`, `error`, `code`, `category`, `exitCode`; `projectKey` when resolved), nonzero exit. `doctor`/`batch`/`cleanup` failures instead return direct result objects; inspect exit code and fields.
 - Stderr: JSONL diagnostics only; `type:"warning"` / `type:"trace"` for warnings / `--verbose` HTTP traces, flushed before success or failure output.
 - Exits: 0 success, 1 usage/configuration, 2 DSS/internal/permission-or-environment, 3 transient/retryable DSS error, 4 failed long-running result/assertion.
@@ -15,16 +15,15 @@
 ## Discovery
 
 ```text
-dss commands run
+dss agent contract --fields commands.actions.dataset,commands.actions.recipe
+dss dataset --help
+dss dataset preview --help
 dss commands run --contains "propagate schema"
-dss agent contract --fields commands.actions.dataset
 dss commands run --fields dataset.create,dataset.update
 dss commands run --fields dataset.create --full
-dss commands run --output commands.json
 dss agent contract --fields protocol,agentContractVersion,cli,stdio,planning,compatibility
-dss agent contract --fields commands.actions
 ```
 
-`commands run`: resource→action summary (~1.6k tokens). Unknown name: `--contains TEXT` gives the top 5 actions with usage. Known resource: `agent contract --fields commands.actions.RESOURCE`. Global flags (`--fields`, `--output PATH`, `--verbose`, connection/TLS) appear once in `commands.globalFlags`, not per entry.
+Ask for names first: `--help` lists resources, `RESOURCE --help` its actions; `RESOURCE ACTION --help` returns one compact entry without running it. Batch names via `commands.actions.RESOURCE`. `--contains` searches concepts (top five). Look up shared flags once in `commands.globalFlags`.
 
-`RESOURCE.ACTION` is one compact entry: `usage`, `description`, `examples`, `sideEffect`, the JSON-body contract (`inputContract`, `schemas.input`), and only the non-default facts (`destructive`, `dryRun:false`, `idempotency`, `async`, `producesLocalFile`, `unsafeOutputs`, cleanup). `--full` or `.FIELD` (`.flags`, `.schemas.argv`) gives the rest; commas batch; keys echo selectors. Unknown selectors among known ones are skipped (`unknown_fields` warning with `suggestions`). Unknown flags, resources, and actions exit 1 with the usage line or valid options. Full registry: `commands run --output PATH` only; stdout is `{"path":"PATH"}`.
+`commands run --fields RESOURCE.ACTION` returns usage, description, examples, side effects, JSON inputs and non-default facts (risk, dry-run, cleanup). Commas batch paths; keys echo selectors. `--full` or `.FIELD` (e.g. `.schemas.argv`) gives details. Unknown selectors alongside valid ones trigger `unknown_fields` with suggestions. Invalid commands and flags exit 1 with recovery guidance. Reserve `commands run --output PATH` (whole registry, `{"path":"PATH"}` on stdout) for tooling, not exploration.

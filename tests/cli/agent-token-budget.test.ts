@@ -1,4 +1,5 @@
 import { describe, expect, it, } from "bun:test";
+import { readdirSync, } from "node:fs";
 import { AGENTS, } from "../../src/skill.js";
 import {
 	dss,
@@ -105,11 +106,27 @@ describe("agent-facing token budgets", () => {
 			authentication: 504,
 			discovery: 802,
 			mutations: 556,
+			"app-development": 1_553,
+			"app-setup": 667,
+			"app-testing": 731,
+			dashboards: 686,
+			"visual-ml": 636,
+			notifications: 1_239,
 			"app-releases": 872,
 			"flow-maps": 159,
 			coding: 418,
 			troubleshooting: 1_328,
 		};
+		const bundle = join(SDK_ROOT, "skills", "dataiku-dss",);
+		const references = readdirSync(join(bundle, "references",),).filter(name =>
+			name.endsWith(".md",),
+		);
+		expect(references.sort(),).toEqual(Object.keys(baselines,).map(name => `${name}.md`,).sort(),);
+		const entrypoint = readFileSync(join(bundle, "SKILL.md",), "utf8",);
+		const links = [...entrypoint.matchAll(/\]\(references\/([^)]+\.md)\)/g,),].map(match =>
+			match[1],
+		);
+		expect(links.sort(),).toEqual(references,);
 		for (const [name, baseline,] of Object.entries(baselines,)) {
 			const text = readFileSync(
 				join(SDK_ROOT, "skills", "dataiku-dss", "references", `${name}.md`,),
