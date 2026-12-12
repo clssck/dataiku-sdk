@@ -159,7 +159,7 @@ const CREDENTIAL_KEY_FRAGMENTS = [
 const CREDENTIAL_SETTING_SUFFIXES = ["mode", "type", "policy",] as const;
 
 /** Credential-like key (normalized fragment match, minus credential settings). */
-function isCredentialKey(key: string,): boolean {
+export function isCredentialKey(key: string,): boolean {
 	const normalized = normalizeSecretKey(key,);
 	if (CREDENTIAL_SETTING_SUFFIXES.some((suffix,) => normalized.endsWith(suffix,),)) return false;
 	return CREDENTIAL_KEY_FRAGMENTS.some((fragment,) => normalized.includes(fragment,),);
@@ -180,6 +180,59 @@ export function redactCredentialPairs(text: string,): string {
 		(pair, key: string, separator: string, value: string,) =>
 			value.length > 0 && isCredentialKey(key,) ? `"${key}"${separator}"${SECRET_REDACTED}"` : pair,
 	);
+}
+
+/** Credential-named keys that carry a measurement or limit, not a secret (`tokenCount`, `passwordTtl`). */
+const MEASUREMENT_KEY_SUFFIXES = [
+	"count",
+	"total",
+	"size",
+	"length",
+	"limit",
+	"ttl",
+	"timeout",
+	"num",
+] as const;
+
+/** `key=value`, `key: value`, `"key":"value"`, `key='a b'` in free text (key may be quoted). */
+const CREDENTIAL_ASSIGNMENT =
+	/(["']?)([A-Za-z][\w.-]*)\1(\s*[:=]\s*)(\[redacted\]|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,;&"'}\])]+)/g;
+const AUTHORIZATION_HEADER =
+	/(\bauthorization["']?\s*[:=]\s*)(?:(?:bearer|basic|token)\s+)?[^\s"',;]+/gi;
+const BEARER_TOKEN = /\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
+
+/**
+ * Redact the value of every credential-named assignment in free text, quoted
+ * or not (`password=XYZ`, `apiKey: "XYZ"`, `{"token":"XYZ"}`, query strings),
+ * `Authorization:` headers, and `Bearer` tokens. Numeric measurements under
+ * credential-like names (`tokens_total=5`) and credential settings
+ * (`passwordType`) are kept. A value that is already the redaction marker is
+ * left as is, so the pass is idempotent.
+ */
+export function redactCredentialAssignments(text: string,): string {
+	return text
+		.replace(AUTHORIZATION_HEADER, `$1${SECRET_REDACTED}`,)
+		.replace(BEARER_TOKEN, `$1 ${SECRET_REDACTED}`,)
+		.replace(
+			CREDENTIAL_ASSIGNMENT,
+			(match, quote: string, key: string, separator: string, value: string,) => {
+				if (value === SECRET_REDACTED || value === `"${SECRET_REDACTED}"`) return match;
+				if (!isCredentialKey(key,)) return match;
+				const normalized = normalizeSecretKey(key,);
+				if (MEASUREMENT_KEY_SUFFIXES.some((suffix,) => normalized.endsWith(suffix,),)) return match;
+				const valueQuote = value[0] === '"' || value[0] === "'" ? value[0] : "";
+				if (valueQuote !== "" && value.length === 2) return match;
+				return `${quote}${key}${quote}${separator}${valueQuote}${SECRET_REDACTED}${valueQuote}`;
+			},
+		);
+}
+
+/**
+ * One line of platform log text: credential assignments and headers, then URL
+ * userinfo of any scheme. Ordinary text passes through unchanged.
+ */
+export function redactLogText(text: string,): string {
+	return redactAnySchemeUrlUserinfo(redactCredentialAssignments(redactCredentialPairs(text,),),);
 }
 
 /**

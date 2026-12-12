@@ -14,13 +14,19 @@ import {
 	redirectNotFollowedError,
 	RESPONSE_TOO_LARGE_STATUS_TEXT,
 } from "./errors.js";
+import { getWithBody, GetWithBodyTimeoutError, } from "./utils/http-get-body.js";
 
+import type { AdminResource, } from "./resources/admin.js";
 import type { AnalysesResource, } from "./resources/analyses.js";
 import type { ApiDeployerResource, } from "./resources/api-deployer.js";
 import type { ApiServicesResource, } from "./resources/api-services.js";
 import type { ApplicationsResource, } from "./resources/applications.js";
 import type { BundlesResource, ProjectDeployerResource, } from "./resources/bundles.js";
 import type { CodeEnvsResource, } from "./resources/code-envs.js";
+import type {
+	EvaluationComparisonsResource,
+	ModelComparisonsResource,
+} from "./resources/comparisons.js";
 import type { ConnectionsResource, } from "./resources/connections.js";
 import type { ContinuousActivitiesResource, } from "./resources/continuous-activities.js";
 import type { DashboardsResource, } from "./resources/dashboards.js";
@@ -28,10 +34,12 @@ import type { DataCollectionsResource, } from "./resources/data-collections.js";
 import type { DataQualityResource, } from "./resources/data-quality.js";
 import type { DatasetsResource, } from "./resources/datasets.js";
 import type { DiscussionsResource, } from "./resources/discussions.js";
+import type { FeatureStoreResource, } from "./resources/feature-store.js";
 import type { FlowZonesResource, } from "./resources/flow-zones.js";
 import type { FlowResource, } from "./resources/flow.js";
 import type { FoldersResource, } from "./resources/folders.js";
 import type { FuturesResource, } from "./resources/futures.js";
+import type { GlobalTagsResource, } from "./resources/global-tags.js";
 import type { GroupsResource, } from "./resources/groups.js";
 import type { InsightsResource, } from "./resources/insights.js";
 import type { JobsResource, } from "./resources/jobs.js";
@@ -441,6 +449,8 @@ export class DataikuClient {
 	 * client that expects strict verification. Default-TLS clients use plain fetch.
 	 */
 	private readonly session: Bun.FetchSession | undefined;
+	/** TLS settings reused by transports that cannot go through `fetch` (GET with a body). */
+	private readonly tlsOptions: FetchTlsOptions | undefined;
 	private readonly onTrace: (event: DataikuClientTraceEvent,) => void;
 	private readonly onValidationWarning: (method: string, errors: string[],) => void;
 
@@ -454,6 +464,7 @@ export class DataikuClient {
 	private futuresResource?: FuturesResource;
 	private scenariosResource?: ScenariosResource;
 	private foldersResource?: FoldersResource;
+	private featureStoreResource?: FeatureStoreResource;
 	private flowZonesResource?: FlowZonesResource;
 	private flowResource?: FlowResource;
 	private mlflowExtensionResource?: MlflowExtensionResource;
@@ -479,11 +490,14 @@ export class DataikuClient {
 	private workspacesResource?: WorkspacesResource;
 	private metricsResource?: MetricsResource;
 	private meaningsResource?: MeaningsResource;
+	private globalTagsResource?: GlobalTagsResource;
 	private messagingChannelsResource?: MessagingChannelsResource;
 	private analysesResource?: AnalysesResource;
 	private mlTasksResource?: MlTasksResource;
 	private savedModelsResource?: SavedModelsResource;
 	private modelEvaluationStoresResource?: ModelEvaluationStoresResource;
+	private modelComparisonsResource?: ModelComparisonsResource;
+	private evaluationComparisonsResource?: EvaluationComparisonsResource;
 	private projectFoldersResource?: ProjectFoldersResource;
 	private dataCollectionsResource?: DataCollectionsResource;
 	private llmsResource?: LlmsResource;
@@ -492,6 +506,7 @@ export class DataikuClient {
 	private pluginsResource?: PluginsResource;
 	private usersResource?: UsersResource;
 	private groupsResource?: GroupsResource;
+	private adminResource?: AdminResource;
 
 	// Resource modules load on first access (like commands/index.ts): a command
 	// that touches one resource does not parse the other forty-odd.
@@ -575,6 +590,15 @@ export class DataikuClient {
 			this.foldersResource = new Resource(this,);
 		}
 		return this.foldersResource;
+	}
+	get featureStore(): FeatureStoreResource {
+		if (!this.featureStoreResource) {
+			const { FeatureStoreResource: Resource, } = require(
+				"./resources/feature-store.js",
+			) as typeof import("./resources/feature-store.js");
+			this.featureStoreResource = new Resource(this,);
+		}
+		return this.featureStoreResource;
 	}
 	get flowZones(): FlowZonesResource {
 		if (!this.flowZonesResource) {
@@ -801,6 +825,15 @@ export class DataikuClient {
 		}
 		return this.meaningsResource;
 	}
+	get globalTags(): GlobalTagsResource {
+		if (!this.globalTagsResource) {
+			const { GlobalTagsResource: Resource, } = require(
+				"./resources/global-tags.js",
+			) as typeof import("./resources/global-tags.js");
+			this.globalTagsResource = new Resource(this,);
+		}
+		return this.globalTagsResource;
+	}
 	get messagingChannels(): MessagingChannelsResource {
 		if (!this.messagingChannelsResource) {
 			const { MessagingChannelsResource: Resource, } = require(
@@ -845,6 +878,24 @@ export class DataikuClient {
 			this.modelEvaluationStoresResource = new Resource(this,);
 		}
 		return this.modelEvaluationStoresResource;
+	}
+	get modelComparisons(): ModelComparisonsResource {
+		if (!this.modelComparisonsResource) {
+			const { ModelComparisonsResource: Resource, } = require(
+				"./resources/comparisons.js",
+			) as typeof import("./resources/comparisons.js");
+			this.modelComparisonsResource = new Resource(this,);
+		}
+		return this.modelComparisonsResource;
+	}
+	get evaluationComparisons(): EvaluationComparisonsResource {
+		if (!this.evaluationComparisonsResource) {
+			const { EvaluationComparisonsResource: Resource, } = require(
+				"./resources/comparisons.js",
+			) as typeof import("./resources/comparisons.js");
+			this.evaluationComparisonsResource = new Resource(this,);
+		}
+		return this.evaluationComparisonsResource;
 	}
 	get projectFolders(): ProjectFoldersResource {
 		if (!this.projectFoldersResource) {
@@ -918,6 +969,15 @@ export class DataikuClient {
 		}
 		return this.groupsResource;
 	}
+	get admin(): AdminResource {
+		if (!this.adminResource) {
+			const { AdminResource: Resource, } = require(
+				"./resources/admin.js",
+			) as typeof import("./resources/admin.js");
+			this.adminResource = new Resource(this,);
+		}
+		return this.adminResource;
+	}
 
 	constructor(config?: DataikuClientConfig,) {
 		/* oxlint-disable dss/no-direct-process-env -- SDK constructor defaults (DATAIKU_URL/DATAIKU_API_KEY) for library callers */
@@ -951,6 +1011,7 @@ export class DataikuClient {
 		this.retryMaxAttempts = Math.min(Math.max(1, rawMax,), MAX_RETRY_ATTEMPTS_CAP,);
 		this.verbose = config?.verbose === true;
 		const tls = config ? buildFetchTlsOptions(config,) : undefined;
+		this.tlsOptions = tls;
 		this.session = tls ? new Bun.FetchSession({ tls, },) : undefined;
 		this.onTrace = config?.onTrace ?? defaultTrace;
 		this.onValidationWarning = config?.onValidationWarning ?? defaultValidationWarning;
@@ -1016,6 +1077,108 @@ export class DataikuClient {
 		},);
 		const data = await this.parseJsonResponse<T>(res,);
 		return { data, meta: this.responseMeta(res.headers,), };
+	}
+
+	/**
+	 * GET carrying a JSON body, for the few DSS endpoints that require one
+	 * (`fetch` rejects a GET body). One attempt, no retry, no redirect following
+	 * (a 3xx is reported, never replayed), same scheme/credentials/TLS settings
+	 * as every other request, bounded by the client request timeout and
+	 * `maxResponseBodyBytes`.
+	 */
+	async getWithBody<T = unknown,>(
+		path: string,
+		body: unknown,
+		options?: { headers?: Record<string, string>; },
+	): Promise<T> {
+		const url = `${this.baseUrl}${path}`;
+		const startedAt = Date.now();
+		this.logTrace({ phase: "request", method: "GET", url, attempt: 1, maxAttempts: 1, },);
+		let res;
+		try {
+			res = await getWithBody({
+				url,
+				headers: { ...this.getHeaders(true,), ...options?.headers, },
+				body: JSON.stringify(body ?? {},),
+				timeoutMs: this.requestTimeoutMs,
+				maxBytes: this.maxResponseBodyBytes,
+				tls: this.tlsOptions,
+			},);
+		} catch (error) {
+			const timedOut = error instanceof GetWithBodyTimeoutError;
+			const detail = timedOut ? error.message : transportErrorDetail(error,);
+			this.logTrace({
+				phase: "error",
+				method: "GET",
+				url,
+				attempt: 1,
+				maxAttempts: 1,
+				elapsedMs: Date.now() - startedAt,
+				detail,
+			},);
+			throw new DataikuError(
+				0,
+				timedOut ? "Request Timeout" : "Network Error",
+				detail,
+				buildRetryMetadata("GET", false, 1, 1, [], timedOut,),
+			);
+		}
+		this.logTrace({
+			phase: "response",
+			method: "GET",
+			url,
+			attempt: 1,
+			maxAttempts: 1,
+			status: res.status,
+			elapsedMs: Date.now() - startedAt,
+		},);
+		const requestId = this.requestIdFromHeaders(new Headers(
+			Object.entries(res.headers,).flatMap(([name, value,],): [string, string,][] =>
+				typeof value === "string" ? [[name, value,],] : [],
+			),
+		),);
+		const retry = buildRetryMetadata("GET", false, 1, 1, [], false,);
+		if (res.status >= 300 && res.status < 400) {
+			const location = res.headers.location;
+			throw redirectNotFollowedError(
+				res.status,
+				"GET",
+				redirectOrigin(typeof location === "string" ? location : null, url,),
+				retry,
+				requestId,
+			);
+		}
+		if (res.status < 200 || res.status >= 300) {
+			throw new DataikuError(
+				res.status,
+				res.statusText,
+				res.text,
+				retry,
+				requestId,
+				res.truncated ? { bodyTruncated: true, } : undefined,
+			);
+		}
+		if (res.truncated) {
+			throw new DataikuError(
+				res.status,
+				RESPONSE_TOO_LARGE_STATUS_TEXT,
+				`Response body exceeded the ${this.maxResponseBodyBytes}-byte limit; the body was cancelled after ${this.maxResponseBodyBytes} bytes.`,
+				undefined,
+				requestId,
+			);
+		}
+		if (!res.text) return undefined as T;
+		try {
+			return JSON.parse(res.text,) as T;
+		} catch {
+			throw new DataikuError(
+				res.status,
+				res.statusText || "Invalid JSON response",
+				nonJsonResponseBody(res.text,),
+				undefined,
+				requestId,
+			);
+		}
 	}
 
 	/**

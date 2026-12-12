@@ -31,12 +31,23 @@ export {
 } from "./errors.js";
 
 // Resources (for advanced use / extension)
+export {
+	type AdminLogContent,
+	type AdminLogFile,
+	AdminResource,
+	type LlmCostLimitingCounter,
+	type LlmCostLimitingCounters,
+	PROMETHEUS_VERBOSITIES,
+	type PrometheusMetricsOptions,
+	type PrometheusVerbosity,
+} from "./resources/admin.js";
 export * from "./resources/analyses.js";
 export { ApiDeployerResource, } from "./resources/api-deployer.js";
 export { ApiServicesResource, } from "./resources/api-services.js";
 export { ApplicationsResource, } from "./resources/applications.js";
 export { BundlesResource, ProjectDeployerResource, } from "./resources/bundles.js";
 export { CodeEnvsResource, } from "./resources/code-envs.js";
+export * from "./resources/comparisons.js";
 export {
 	type ConnectionAdminInput,
 	type ConnectionSchemaListOptions,
@@ -71,10 +82,25 @@ export {
 } from "./resources/datasets.js";
 export { DiscussionsResource, } from "./resources/discussions.js";
 export { type DocumentationTemplate, } from "./resources/documentation.js";
+export { FeatureStoreResource, } from "./resources/feature-store.js";
 export { type FlowZoneItemInput, FlowZonesResource, } from "./resources/flow-zones.js";
 export { FlowResource, type SchemaPropagationOptions, } from "./resources/flow.js";
 export { FoldersResource, } from "./resources/folders.js";
 export { type DssTask, FuturesResource, type FutureWaitOptions, } from "./resources/futures.js";
+export {
+	GLOBAL_TAG_DELETION_MODES,
+	type GlobalTag,
+	type GlobalTagAppliesTo,
+	type GlobalTagCategory,
+	type GlobalTagCategoryCreateRequest,
+	type GlobalTagCategoryUpdateRequest,
+	type GlobalTagCreateRequest,
+	type GlobalTagDeleteOptions,
+	type GlobalTagDeleteResult,
+	type GlobalTagDeletionMode,
+	GlobalTagsResource,
+	type GlobalTagUpdateRequest,
+} from "./resources/global-tags.js";
 export { type DssGroup, type GroupCreateRequest, GroupsResource, } from "./resources/groups.js";
 export { InsightsResource, } from "./resources/insights.js";
 export {

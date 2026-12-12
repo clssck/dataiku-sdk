@@ -1,4 +1,4 @@
-import { ClientValidationError, } from "../errors.js";
+import { ClientValidationError, unexpectedResponseError, } from "../errors.js";
 import {
 	computeNextPollDelayMs,
 	isRequestDeadlineError,
@@ -86,6 +86,16 @@ export interface MlTaskSettings extends Record<string, unknown> {
 export interface MlTaskActionResult extends Record<string, unknown> {
 	message?: string;
 }
+
+/** Options of {@link MlTasksResource.modelsSnippets}. */
+export interface MlTaskModelsSnippetsOptions {
+	/** Full model ids to summarize (from `listTrainedModels`); omit for every trained model. */
+	modelIds?: string[];
+	projectKey?: string;
+}
+
+/** Snippet of each requested trained model, keyed by full model id. */
+export type MlTaskModelsSnippets = Record<string, Record<string, unknown>>;
 
 export interface MlTaskTrainOptions {
 	analysisId: string;
@@ -431,6 +441,40 @@ export class MlTasksResource extends BaseResource {
 		return this.client.get<MlTrainedModelDetails>(
 			`${this.taskPath(analysisId, mlTaskId, projectKey,)}/models/${id}/details`,
 		);
+	}
+
+	/**
+	 * Quick summaries (snippets) of trained models, keyed by full model id.
+	 *
+	 * DSS reads the optional id filter from a JSON body on a GET
+	 * (`GET .../models-snippets` with `{"modelsIds": [...]}`), which `fetch`
+	 * cannot send, so this goes through {@link DataikuClient.getWithBody}: one
+	 * attempt, no redirect following. Without `modelIds` every trained model
+	 * of the task is returned.
+	 */
+	async modelsSnippets(
+		analysisId: string,
+		mlTaskId: string,
+		opts: MlTaskModelsSnippetsOptions = {},
+	): Promise<MlTaskModelsSnippets> {
+		const body: { modelsIds?: string[]; } = {};
+		if (opts.modelIds !== undefined) {
+			if (!Array.isArray(opts.modelIds,) || opts.modelIds.length === 0) {
+				throw new ClientValidationError(
+					"modelIds must be a non-empty array of model ids; omit it to get every model.",
+					"validation_failed",
+				);
+			}
+			body.modelsIds = opts.modelIds.map((id, index,) => requireNonEmpty(id, `modelIds[${index}]`,),);
+		}
+		const raw = await this.client.getWithBody(
+			`${this.taskPath(analysisId, mlTaskId, opts.projectKey,)}/models-snippets`,
+			body,
+		);
+		if (raw === null || typeof raw !== "object" || Array.isArray(raw,)) {
+			throw unexpectedResponseError("mlTasks.modelsSnippets: DSS did not return an object.",);
+		}
+		return raw as MlTaskModelsSnippets;
 	}
 
 	/** Deploy a trained model to the Flow as a saved model and training recipe. */

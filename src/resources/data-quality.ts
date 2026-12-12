@@ -1,6 +1,7 @@
 import { DataikuError, unexpectedResponseError, } from "../errors.js";
 import type {
 	DataQualityComputeResult,
+	DataQualityCurrentStatus,
 	DataQualityProjectStatus,
 	DataQualityRule,
 	DataQualityRuleResult,
@@ -12,6 +13,7 @@ import type {
 } from "../schemas.js";
 import {
 	DataQualityComputeResultSchema,
+	DataQualityCurrentStatusSchema,
 	DataQualityProjectStatusSchema,
 	DataQualityRuleArraySchema,
 	DataQualityRuleResultArraySchema,
@@ -22,7 +24,7 @@ import {
 	DataQualityTimelineSchema,
 } from "../schemas.js";
 import { deepMerge, } from "../utils/deep-merge.js";
-import { BaseResource, } from "./base.js";
+import { BaseResource, requirePathSegment, } from "./base.js";
 
 export interface DataQualityProjectOptions {
 	projectKey?: string;
@@ -71,8 +73,10 @@ export interface DataQualityProjectTimelineOptions extends DataQualityProjectOpt
 }
 
 function dataQualityPath(projectKey: string, datasetName: string,): string {
-	return `/public/api/projects/${encodeURIComponent(projectKey,)}/datasets/${
-		encodeURIComponent(datasetName,)
+	const pk = requirePathSegment(projectKey, "projectKey",);
+	const dataset = requirePathSegment(datasetName, "datasetName",);
+	return `/public/api/projects/${encodeURIComponent(pk,)}/datasets/${
+		encodeURIComponent(dataset,)
 	}/data-quality`;
 }
 
@@ -173,6 +177,24 @@ export class DataQualityResource extends BaseResource {
 			`${dataQualityPath(pk, datasetName,)}/status-by-partition`,
 		);
 		return this.client.safeParse(DataQualityStatusSchema, raw, "dataQuality.status",);
+	}
+
+	/**
+	 * Current data quality status of a dataset (`GET .../data-quality/status`):
+	 * a bare JSON string, documented as `OK`, `WARNING`, `ERROR` or `EMPTY`
+	 * (the worst last-computed partition for a partitioned dataset). A non-string
+	 * answer is rejected as an unexpected response; a string outside the
+	 * documented values is returned with a validation warning.
+	 * DSS answers 404 when the dataset has no computed status (and for an unknown
+	 * dataset); {@link status} keeps the earlier per-partition summary behaviour.
+	 */
+	async currentStatus(datasetName: string, projectKey?: string,): Promise<DataQualityCurrentStatus> {
+		const pk = this.resolveProjectKey(projectKey,);
+		const raw = await this.client.get(`${dataQualityPath(pk, datasetName,)}/status`,);
+		if (typeof raw !== "string") {
+			throw unexpectedResponseError("dataQuality.currentStatus: DSS did not return a status string.",);
+		}
+		return this.client.safeParse(DataQualityCurrentStatusSchema, raw, "dataQuality.currentStatus",);
 	}
 
 	async statusByPartition(

@@ -1111,6 +1111,15 @@ export const DataQualityStatusSchema = Type.Union([
 ],);
 export type DataQualityStatus = Static<typeof DataQualityStatusSchema>;
 
+/** `GET .../data-quality/status`: a bare JSON string, documented as one of these four values. */
+export const DataQualityCurrentStatusSchema = Type.Union([
+	Type.Literal("OK",),
+	Type.Literal("WARNING",),
+	Type.Literal("ERROR",),
+	Type.Literal("EMPTY",),
+],);
+export type DataQualityCurrentStatus = Static<typeof DataQualityCurrentStatusSchema>;
+
 export const DataQualityProjectStatusSchema = Type.Record(Type.String(), Type.Unknown(),);
 export type DataQualityProjectStatus = Static<typeof DataQualityProjectStatusSchema>;
 
@@ -1424,6 +1433,18 @@ export const ProjectGitFutureStateSchema = Type.Object(
 	{ additionalProperties: true, },
 );
 export type ProjectGitFutureState = Static<typeof ProjectGitFutureStateSchema>;
+
+// ---------------------------------------------------------------------------
+// Feature Store
+// ---------------------------------------------------------------------------
+
+/** One feature group of the Feature Store: a dataset `name` of project `projectKey`. */
+export const FeatureGroupSchema = Type.Object(
+	{ projectKey: Type.String(), name: Type.String(), },
+	{ additionalProperties: true, },
+);
+export type FeatureGroup = Static<typeof FeatureGroupSchema>;
+export const FeatureGroupArraySchema = Type.Array(FeatureGroupSchema,);
 
 // ---------------------------------------------------------------------------
 // Array wrappers (for runtime validation of list() responses)

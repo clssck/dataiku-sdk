@@ -1,5 +1,5 @@
 import type { DataikuClient, } from "../client.js";
-import { ClientValidationError, } from "../errors.js";
+import { ClientValidationError, unexpectedResponseError, } from "../errors.js";
 import { type ConnectionSummary, type FutureState, FutureStateSchema, } from "../schemas.js";
 import { BaseResource, requireNonEmpty, } from "./base.js";
 
@@ -246,7 +246,7 @@ export class ConnectionsResource extends BaseResource {
 	async adminList(): Promise<Record<string, Record<string, unknown>>> {
 		const raw = await this.client.get("/public/api/admin/connections",);
 		if (raw === undefined || raw === null || typeof raw !== "object" || Array.isArray(raw,)) {
-			return {};
+			throw unexpectedResponseError("connections.adminList: DSS did not return an object.",);
 		}
 		return raw as Record<string, Record<string, unknown>>;
 	}
