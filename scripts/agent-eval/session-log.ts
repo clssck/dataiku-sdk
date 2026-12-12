@@ -1,11 +1,14 @@
 /**
- * Pure parser for omp session logs (`<session-dir>/<timestamp>_<id>.jsonl`).
+ * Pure parser for OMP session recordings and parent-captured message streams.
  *
  * Extracts what the agent-eval report needs: tool calls by tool, every `dss`
  * invocation (from bash `command` strings and eval `code`), failed dss calls
  * with their structured error `code`, token usage, and the final answer.
  * No I/O: callers pass the jsonl text.
  */
+import { parseJsonValue, } from "../../src/cli/coerce.js";
+import { parseArgs, type ParsedArgs, rawPositionals, } from "../../src/cli/flags.js";
+import { UsageError, } from "../../src/cli/usage.js";
 
 export interface SessionTokens {
 	input: number;
@@ -44,6 +47,9 @@ export interface DssToolResult {
 	toolCallId: string;
 	invocations: string[][];
 	text: string;
+	/** True only for a standalone dss command witnessed on the live OMP pipe. */
+	direct: boolean;
+	failed: boolean;
 }
 
 export interface SessionMetrics {
@@ -73,9 +79,13 @@ interface ToolCallRecord {
 	id: string;
 	name: string;
 	invocations: string[][];
+	direct: boolean;
 }
 
-export function parseSessionLog(jsonl: string,): SessionMetrics {
+export function parseSessionLog(
+	jsonl: string,
+	source: "recording" | "process" = "recording",
+): SessionMetrics {
 	const metrics: SessionMetrics = {
 		toolCalls: 0,
 		toolCallsByTool: {},
@@ -129,8 +139,18 @@ export function parseSessionLog(jsonl: string,): SessionMetrics {
 				const id = typeof block["id"] === "string" ? block["id"] : `call-${metrics.toolCalls}`;
 				metrics.toolCalls += 1;
 				metrics.toolCallsByTool[name] = (metrics.toolCallsByTool[name] ?? 0) + 1;
-				const invocations = toolCallInvocations(asRecord(block["arguments"],) ?? {}, helpers,);
-				calls.set(id, { id, name, invocations, },);
+				const args = asRecord(block["arguments"],) ?? {};
+				const command = args["command"];
+				const code = args["code"];
+				const segments = typeof command === "string" ? shellSegments(command,) : undefined;
+				const invocations = segments
+					? segmentInvocations(segments,)
+					: typeof code === "string"
+					? extractCodeDssInvocations(code, helpers,)
+					: [];
+				const direct = source === "process" && name === "bash"
+					&& segments?.length === 1 && segments[0][0] === "dss";
+				calls.set(id, { id, name, invocations, direct, },);
 				for (const argv of invocations) {
 					metrics.dssInvocations.push({ tool: name, toolCallId: id, argv, },);
 				}
@@ -156,6 +176,8 @@ export function parseSessionLog(jsonl: string,): SessionMetrics {
 				toolCallId: call.id,
 				invocations: call.invocations,
 				text,
+				direct: call.direct,
+				failed: message["isError"] === true,
 			},);
 			const errors = extractDssErrors(text,);
 			errors.forEach((error, index,) => {
@@ -182,14 +204,6 @@ export function parseSessionLog(jsonl: string,): SessionMetrics {
 		}
 	}
 	return metrics;
-}
-
-function toolCallInvocations(args: Record<string, unknown>, helpers: Set<string>,): string[][] {
-	const command = args["command"];
-	if (typeof command === "string") return extractShellDssInvocations(command,);
-	const code = args["code"];
-	if (typeof code === "string") return extractCodeDssInvocations(code, helpers,);
-	return [];
 }
 
 function addUsage(tokens: SessionTokens, usage: Record<string, unknown> | undefined,): void {
@@ -251,10 +265,30 @@ const SHELL_PREFIX_WORDS: Record<string, true> = {
 	env: true,
 };
 
-/** `dss` argv for every shell command segment that runs `dss` (or a path ending in `/dss`). */
+/** Shell interpreters whose `-c` argument is itself a shell command string. */
+const SHELL_INTERPRETER = /(?:^|\/)(?:ash|bash|dash|ksh|mksh|sh|yash|zsh)$/;
+/** Interpreter options that consume the following word (`-o pipefail`, `-O extglob`). */
+const SHELL_OPTION_WITH_ARGUMENT = /^[-+][A-Za-z]*[oO]$/;
+
+/**
+ * `dss` argv for every shell command segment that runs `dss` (or a path ending in `/dss`),
+ * including commands inside a literal `bash -c '...'` / `sh -c` / `bash -lc` string.
+ */
 export function extractShellDssInvocations(command: string,): string[][] {
+	return segmentInvocations(shellSegments(command,),);
+}
+
+function segmentInvocations(segments: string[][],): string[][] {
 	const invocations: string[][] = [];
-	for (const words of shellSegments(command,)) {
+	// Visit wrapped commands in place, without changing the outer segments used to identify direct calls.
+	const pending = [segments.values(),];
+	for (let current = pending.at(-1,); current; current = pending.at(-1,)) {
+		const next = current.next();
+		if (next.done) {
+			pending.pop();
+			continue;
+		}
+		const words = next.value;
 		let index = 0;
 		while (index < words.length) {
 			const word = words[index] ?? "";
@@ -265,11 +299,40 @@ export function extractShellDssInvocations(command: string,): string[][] {
 			else break;
 		}
 		const head = words[index];
-		if (head !== undefined && /(?:^|\/)dss(?:\.js)?$/.test(head,)) {
+		if (head === undefined) continue;
+		if (/(?:^|\/)dss(?:\.js)?$/.test(head,)) {
 			invocations.push(words.slice(index + 1,),);
+		} else if (SHELL_INTERPRETER.test(head,)) {
+			const script = shellCommandString(words, index + 1,);
+			if (script !== undefined) pending.push(shellSegments(script,).values(),);
 		}
 	}
 	return invocations;
+}
+
+/**
+ * The literal command string of `sh [options] -c STRING`: the first operand
+ * after interpreter options when one short-option cluster contains `c`
+ * (`-c`, `-lc`, `-ec`). Undefined for a script file or stdin invocation.
+ */
+function shellCommandString(words: string[], start: number,): string | undefined {
+	let commandMode = false;
+	for (let index = start; index < words.length; index += 1) {
+		const word = words[index] ?? "";
+		if (word === "--" || word === "-") return commandMode ? words[index + 1] : undefined;
+		if (/^--[\w-]+$/.test(word,)) {
+			if (word === "--help" || word === "--version") return undefined;
+			if (word === "--init-file" || word === "--rcfile") index += 1;
+			continue;
+		}
+		if (/^[-+][A-Za-z]+$/.test(word,)) {
+			if (word.startsWith("-",) && word.includes("c",)) commandMode = true;
+			if (SHELL_OPTION_WITH_ARGUMENT.test(word,)) index += 1;
+			continue;
+		}
+		return commandMode ? word : undefined;
+	}
+	return undefined;
 }
 
 /**
@@ -530,10 +593,115 @@ function numberOr0(value: unknown,): number {
 	return typeof value === "number" && Number.isFinite(value,) ? value : 0;
 }
 
-/** `resource.action` of a dss argv (first two positional words), or undefined when unresolved. */
-export function dssActionOf(argv: string[],): string | undefined {
-	const [resource, action,] = argv;
+// ---------------------------------------------------------------------------
+// Effective commands. Keep physical invocations intact for reporting and receipts.
+// ---------------------------------------------------------------------------
+
+export function commandArgs(argv: string[],): ParsedArgs {
+	try {
+		return parseArgs(argv,);
+	} catch (error) {
+		if (!(error instanceof UsageError)) throw error;
+		// Incomplete calls and source-level expressions are common in recordings.
+		// Keep the attempted command, but don't infer a preview from unparsed flags.
+		return { positional: rawPositionals(argv,), flags: {}, };
+	}
+}
+
+function preview({ positional, flags, }: ParsedArgs,): boolean {
+	return flags["dry-run"] === true || flags["plan"] === true
+		|| (positional[0] === "cleanup" && flags["apply"] !== true);
+}
+
+export function isDssPreview(argv: string[],): boolean {
+	return preview(commandArgs(argv,),);
+}
+
+function dynamicCommand([resource, action,]: string[],): boolean {
+	const dynamic = /[{$`*]/;
+	return dynamic.test(resource ?? "",) || dynamic.test(action ?? "",);
+}
+
+function actionName(
+	positional: string[],
+	dynamic = dynamicCommand(positional,),
+): string | undefined {
+	const [resource, action,] = positional;
+	if (dynamic) return undefined;
+	if (resource === "batch" || resource === "cleanup") return `${resource}.run`;
 	if (!resource || !action || resource.startsWith("-",) || action.startsWith("-",)) return undefined;
-	if (resource.startsWith("{",) || resource.startsWith("*",)) return undefined;
 	return `${resource}.${action}`;
+}
+
+/** `resource.action` of a dss argv, including the implicit `run` on batch and cleanup. */
+export function dssActionOf(argv: string[],): string | undefined {
+	return actionName(rawPositionals(argv,),);
+}
+
+function inlineSteps(flags: ParsedArgs["flags"],): string[][] | undefined {
+	const data = flags["data"];
+	// Never open a file from a recording or infer stdin from an agent-controlled result.
+	if (typeof data !== "string" || flags["data-file"] !== undefined || flags["stdin"] === true) {
+		return undefined;
+	}
+	try {
+		const steps = parseJsonValue(data, "--data",);
+		if (
+			Array.isArray(steps,)
+			&& steps.every(step => Array.isArray(step,) && step.every(token => typeof token === "string",),)
+		) return steps;
+	} catch (error) {
+		if (!(error instanceof UsageError)) throw error;
+	}
+	return undefined;
+}
+
+interface DssOperation {
+	source: DssInvocation;
+	argv: string[];
+	action: string | undefined;
+	objectId: string | undefined;
+	/** A batch envelope is never a standalone creation receipt, even for one step. */
+	batched: boolean;
+	unresolved: boolean;
+}
+
+function* operations(
+	source: DssInvocation,
+	argv: string[],
+	batched: boolean,
+	parentProject?: string,
+): Generator<DssOperation> {
+	const args = commandArgs(argv,);
+	if (preview(args,)) return;
+	const { flags, positional, } = args;
+	const project = flags["project-key"];
+	if (positional[0] === "batch") {
+		const steps = inlineSteps(flags,);
+		if (steps) {
+			for (const step of steps) {
+				yield* operations(source, step, true, typeof project === "string" ? project : parentProject,);
+			}
+			return;
+		}
+		// An opaque apply stays a batch.run, not a proven read-only sequence.
+	}
+	const dynamic = dynamicCommand(positional,);
+	if (parentProject && project === undefined) {
+		const end = argv.indexOf("--",);
+		argv.splice(end === -1 ? argv.length : end, 0, "--project-key", parentProject,);
+	}
+	yield {
+		source,
+		argv,
+		action: actionName(positional, dynamic,),
+		objectId: positional[2],
+		batched,
+		unresolved: positional[0] === "batch" || dynamic,
+	};
+}
+
+/** Each non-preview action in execution order, including nested inline batches. */
+export function* appliedDssCalls(invocations: DssInvocation[],): Generator<DssOperation> {
+	for (const source of invocations) yield* operations(source, source.argv, false,);
 }

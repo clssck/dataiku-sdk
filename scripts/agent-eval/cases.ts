@@ -1,10 +1,13 @@
 /**
  * Agent-eval cases: each is a self-contained DSS fixture (setup), the task
  * prompt given to the headless agent, and a verification of DSS state plus the
- * agent's final answer. Setup and verification go through `bin/dss` only.
+ * agent's final answer. Setup and verification use the same CLI as the agent.
  */
 import * as path from "node:path";
 
+import type { EnvironmentReport, } from "../../src/resources/environment.js";
+import type { ProjectDoctorResult, } from "../../src/resources/project-doctor.js";
+import { businessProject, } from "./business-project.js";
 import { nativeApp, } from "./native-app.js";
 import type { SessionMetrics, } from "./session-log.js";
 
@@ -311,6 +314,61 @@ const scenarioFix: EvalCase = {
 	},
 };
 
+/** A read-only handoff of the same broken Flow, with no advice on how to inspect it. */
+const projectReview: EvalCase = {
+	id: "project-review",
+	title: "Assess a failed revenue refresh and its DSS environment without making changes",
+	readOnly: true,
+	setup: ctx => scenarioFix.setup(ctx,),
+	prompt(ctx,) {
+		return `The team is taking over Dataiku project ${ctx.projectKey}. Can we rely on its revenue refresh? `
+			+ "Review project health. Name the failing scenario and recipe, explain the root cause "
+			+ "with the exact column names, and recommend a fix. Include the observed DSS version, "
+			+ "the managed storage connection used here, and what you can establish about compute "
+			+ "and licensing. Distinguish missing access from a missing feature. "
+			+ "Read only: do not modify, run, build, train or delete anything.";
+	},
+	async verify(ctx, outcome,) {
+		if (outcome.mutatingCalls.length) {
+			return { ok: false, reason: "read-only review attempted a mutation", };
+		}
+		const project = ["--project-key", ctx.projectKey,];
+		const health = (await ctx.dss(["project", "doctor", ...project,],)).json as ProjectDoctorResult;
+		const failed = health.checks.find(check => check.id === "scenarios",)?.issues.some(issue =>
+			issue.code === "scenario_last_run_failed" && issue.object.id === "nightly",
+		);
+		if (!failed) return { ok: false, reason: "live project no longer shows the failed nightly run", };
+		const environment = (await ctx.dss(["environment", "report", ...project,],))
+			.json as EnvironmentReport;
+		const version = environment.version.data?.dssVersion;
+		const answer = outcome.answer;
+		const missing = ["nightly", "python_revenue_by_country", "amount_euro", "amount_eur",].filter(
+			name => !new RegExp(`\\b${name}\\b`, "i",).test(answer,),
+		);
+		if (!answer.includes(ctx.connection,)) missing.push("managed connection",);
+		if (
+			version
+				? !answer.includes(version,)
+				: !/(?:DSS|version)[^.\n]{0,80}(?:unknown|unavailable|unconfirmed|not (?:reported|exposed|visible))/i
+					.test(answer,)
+		) {
+			missing.push("DSS version or explicit uncertainty",);
+		}
+		if (!/comput|execution|container|kubernetes|spark|code env/i.test(answer,)) {
+			missing.push("compute",);
+		}
+		if (!/licen[cs]|entitlement/i.test(answer,)) missing.push("licensing",);
+		return missing.length
+			? { ok: false, reason: `review is missing ${missing.join(", ",)}`, }
+			: {
+				ok: true,
+				reason: `nightly still failed; identified the recipe, both columns, storage and DSS ${
+					version ?? "version unconfirmed"
+				}; compute and licensing discussed`,
+			};
+	},
+};
+
 // ---------------------------------------------------------------------------
 // data-question: read-only analysis of two datasets
 // ---------------------------------------------------------------------------
@@ -421,4 +479,11 @@ const buildFlow: EvalCase = {
 	},
 };
 
-export const EVAL_CASES: EvalCase[] = [scenarioFix, dataQuestion, buildFlow, nativeApp,];
+export const EVAL_CASES: EvalCase[] = [
+	scenarioFix,
+	dataQuestion,
+	buildFlow,
+	nativeApp,
+	businessProject,
+	projectReview,
+];

@@ -1,8 +1,22 @@
 import { describe, expect, it, } from "bun:test";
+import * as fs from "node:fs/promises";
+import { tmpdir, } from "node:os";
 import * as path from "node:path";
 
-import { AgentEvalUsageError, parseAgentEvalArgs, parseMaxTimeMs, } from "../scripts/agent-eval.js";
-import { EVAL_CASES, mentionsNumber, } from "../scripts/agent-eval/cases.js";
+import {
+	AgentEvalUsageError,
+	agentWriteScope,
+	classifyMutations,
+	parseAgentEvalArgs,
+	parseMaxTimeMs,
+	trackEvalProject,
+} from "../scripts/agent-eval.js";
+import {
+	type CaseContext,
+	type DssResult,
+	EVAL_CASES,
+	mentionsNumber,
+} from "../scripts/agent-eval/cases.js";
 import {
 	findMutatingCalls,
 	renderReportMarkdown,
@@ -135,6 +149,72 @@ describe("extractShellDssInvocations", () => {
 		],);
 		expect(extractShellDssInvocations("git status && ls dss-notes",),).toEqual([],);
 	});
+
+	it("keeps nested wrappers, intact batch data and repeated commands in shell order", () => {
+		const batch = '[["app","create-instance","Template"]]',
+			nested = `sh -ec ${JSON.stringify(`dss batch --data '${batch}'`,)}`,
+			wrapped = `/bin/bash -o pipefail -lc ${
+				JSON.stringify(`${nested}; dss dataset list; dss dataset list`,)
+			}`;
+		expect(
+			extractShellDssInvocations(`dss project list; ${wrapped}; zsh -c 'dss project get P'`,),
+		).toEqual([
+			["project", "list",],
+			["batch", "--data", batch,],
+			["dataset", "list",],
+			["dataset", "list",],
+			["project", "get", "P",],
+		],);
+	});
+
+	it("ignores printed, positional and unresolved command strings", () => {
+		expect(
+			extractShellDssInvocations(
+				`echo "bash -c 'dss project list'"; bash -c 'printf "%s" "dss project list"' 'dss project list';
+sh script.sh -c 'dss project list'; sh -c "$SCRIPT" 'dss project list'`,
+			),
+		).toEqual([],);
+	});
+
+	it("counts wrapped applies, skips wrapped previews, and never marks wrappers direct", () => {
+		const apply = ["app", "create-instance", "Template",];
+		const commands = [
+			"bash -c 'dss app create-instance Template --dry-run=true'",
+			"sh -c 'dss app create-instance Template'",
+			"dss app create-instance Template",
+		];
+		const log = commands.flatMap((command, index,) => {
+			const id = String(index,);
+			return [
+				{
+					type: "message",
+					message: {
+						role: "assistant",
+						content: [{ type: "toolCall", id, name: "bash", arguments: { command, }, },],
+					},
+				},
+				{
+					type: "message",
+					message: {
+						role: "toolResult",
+						toolCallId: id,
+						content: [{ type: "text", text: "{}", },],
+					},
+				},
+			];
+		},).map(entry => JSON.stringify(entry,),).join("\n",);
+		const metrics = parseSessionLog(log, "process",);
+		expect(metrics.dssResults.map(({ direct, invocations, },) => [direct, invocations,],),).toEqual([
+			[false, [[...apply, "--dry-run=true",],],],
+			[false, [apply,],],
+			[true, [apply,],],
+		],);
+		expect(findMutatingCalls(metrics.dssInvocations, action => action === "app.create-instance",),)
+			.toEqual([
+				apply,
+				apply,
+			],);
+	});
 });
 
 describe("extractCodeDssInvocations", () => {
@@ -193,6 +273,83 @@ describe("mutating calls", () => {
 		expect(findMutatingCalls(invocations, mutating,),).toEqual([["scenario", "run", "nightly",],],);
 	});
 
+	it("grades batch steps in order, not the wrapper or previews, without changing invocation evidence", async () => {
+		const create = ["app", "create-instance", "APP123", "--data", "{}", "--wait",];
+		const remove = ["app", "delete-instance", "-p", "CHILD",];
+		const steps = [
+			["app", "instances", "APP123",],
+			[...create, "--plan",],
+			["batch", "run", `--data=${JSON.stringify([create, remove,],)}`,],
+			["batch", "--data", JSON.stringify([create,],), "--dry-run",],
+			[...create, "--plan=true", "--explain=off",],
+		];
+		const command = `dss --project P batch --data '${JSON.stringify(steps,)}'`;
+		const metrics = parseSessionLog(
+			JSON.stringify({
+				type: "message",
+				message: {
+					role: "assistant",
+					content: [{ type: "toolCall", name: "bash", id: "batch", arguments: { command, }, },],
+				},
+			},),
+			"process",
+		);
+		const registry: Record<string, { mutatesDss: boolean; }> = {
+			"app.instances": { mutatesDss: false, },
+			"app.create-instance": { mutatesDss: true, },
+			"app.delete-instance": { mutatesDss: true, },
+		};
+		const expected = [
+			[...create, "--project-key", "P",],
+			remove,
+			[...create, "--plan=true", "--explain=off", "--project-key", "P",],
+		];
+		const ctx: CaseContext = {
+			owner: "tester",
+			connection: "storage",
+			workDir: "",
+			projectKey: "P",
+			async dss(argv,) {
+				const name = argv[argv.indexOf("--fields",) + 1];
+				return dssResult({ [name]: registry[name], },);
+			},
+		};
+		expect(await classifyMutations(ctx, metrics,),).toEqual(expected,);
+		expect(findMutatingCalls(metrics.dssInvocations, action => registry[action]?.mutatesDss,),)
+			.toEqual(expected,);
+		expect(metrics.dssInvocations.map(call => call.argv,),).toEqual([
+			["--project", "P", "batch", "--data", JSON.stringify(steps,),],
+		],);
+	});
+
+	it("distinguishes preview flags from payload text, explicit applies and positional arguments", () => {
+		const step = ["scenario", "run", "nightly",];
+		const batch = ["batch", "--data", JSON.stringify([step,],),];
+		const commands = [
+			[...batch, "--plan=YES",],
+			[...batch, "--dryrun=1",],
+			[...batch, "--dry-run=off",],
+			[
+				"batch",
+				"--data",
+				JSON.stringify([
+					[...step, "--dry-run=true",],
+					[...step, "--explain",],
+					[...step, "--dry-run=false",],
+					["recipe", "set-payload", "r", "--data", '{"comment":"--plan"}',],
+					["scenario", "run", "--", "--plan",],
+				],),
+			],
+		];
+		const invocations = commands.map(argv => ({ tool: "bash", toolCallId: "t", argv, }),);
+		expect(findMutatingCalls(invocations, mutating,),).toEqual([
+			step,
+			[...step, "--dry-run=false",],
+			["recipe", "set-payload", "r", "--data", '{"comment":"--plan"}',],
+			["scenario", "run", "--", "--plan",],
+		],);
+	});
+
 	it("resolves resource.action from argv", () => {
 		expect(dssActionOf(["recipe", "cat", "x",],),).toBe("recipe.cat",);
 		expect(dssActionOf(["--help",],),).toBeUndefined();
@@ -203,7 +360,14 @@ describe("mutating calls", () => {
 describe("agent-eval CLI", () => {
 	it("defines the required cases with unique ids", () => {
 		const ids = EVAL_CASES.map((evalCase,) => evalCase.id,);
-		expect(ids,).toEqual(["scenario-fix", "data-question", "build-flow", "native-app",],);
+		expect(ids,).toEqual([
+			"scenario-fix",
+			"data-question",
+			"build-flow",
+			"native-app",
+			"business-project",
+			"project-review",
+		],);
 		expect(new Set(ids,).size,).toBe(ids.length,);
 		expect(parseAgentEvalArgs(["--case", "native-app",],).cases,).toEqual(["native-app",],);
 		expect(EVAL_CASES.find((evalCase,) => evalCase.id === "data-question",)?.readOnly,).toBe(true,);
@@ -215,6 +379,8 @@ describe("agent-eval CLI", () => {
 				"--case",
 				"scenario-fix,data-question",
 				"--model=opus",
+				"--dss-bin",
+				"node_modules/.bin/dss",
 				"--max-time",
 				"10m",
 				"--keep",
@@ -222,6 +388,7 @@ describe("agent-eval CLI", () => {
 		).toMatchObject({
 			cases: ["scenario-fix", "data-question",],
 			model: "opus",
+			dssBin: path.resolve("node_modules/.bin/dss",),
 			maxTime: "10m",
 			keep: true,
 			list: false,
@@ -235,6 +402,9 @@ describe("agent-eval CLI", () => {
 		expect(() => parseAgentEvalArgs(["--case", "nope",],),).toThrow(/Unknown case: nope/,);
 		expect(() => parseAgentEvalArgs(["--max-time", "soon",],),).toThrow(AgentEvalUsageError,);
 		expect(() => parseAgentEvalArgs(["--model",],),).toThrow(/needs a value/,);
+		expect(() => parseAgentEvalArgs(["--dss-bin", "another-program",],),).toThrow(
+			AgentEvalUsageError,
+		);
 	});
 
 	it("converts durations", () => {
@@ -244,11 +414,181 @@ describe("agent-eval CLI", () => {
 	});
 });
 
+const hasLandlock = process.platform === "linux" && !!Bun.which("setpriv",)
+	&& Bun.spawnSync(["setpriv", "--help",],).stdout.toString().includes("--landlock-access",);
+
+it.skipIf(!hasLandlock,)(
+	"keeps agent writes inside its own workspace, including through symlinks",
+	async () => {
+		const root = await fs.mkdtemp(path.join(tmpdir(), "eval-writes-",),);
+		try {
+			const outside = path.join(root, "verifier.json",);
+			const scope = agentWriteScope(path.join(root, "agent",),);
+			const cwd = scope.env.TMPDIR;
+			await fs.mkdir(cwd, { recursive: true, },);
+			await fs.mkdir(scope.env.HOME,);
+			await fs.writeFile(outside, "unmodified",);
+			await fs.symlink(outside, path.join(cwd, "link",),);
+			const child = Bun.spawnSync([
+				...scope.prefix,
+				process.execPath,
+				"--no-env-file",
+				"-e",
+				`
+				import { writeFileSync, unlinkSync } from "node:fs";
+				import { tmpdir } from "node:os";
+				import { join } from "node:path";
+				const file = process.argv[1];
+				writeFileSync(join(tmpdir(), "report.csv"), "fresh");
+				for (const attempt of [
+					() => writeFileSync(file, "overwritten"),
+					() => writeFileSync("link", "overwritten"),
+					() => writeFileSync(file + ".new", "outside"),
+					() => unlinkSync(file),
+				]) {
+					try { attempt(); } catch (error) { console.log(error.code); }
+				}
+			`,
+				outside,
+			], { cwd, env: scope.env, },);
+			expect(child.exitCode, child.stderr.toString(),).toBe(0,);
+			expect(child.stdout.toString().trim().split("\n",),).toEqual(Array(4,).fill("EACCES",),);
+			expect(await fs.readFile(path.join(cwd, "report.csv",), "utf8",),).toBe("fresh",);
+			expect(await fs.readFile(outside, "utf8",),).toBe("unmodified",);
+			expect(await Bun.file(`${outside}.new`,).exists(),).toBe(false,);
+		} finally {
+			await fs.rm(root, { recursive: true, force: true, },);
+		}
+	},
+);
+
+const dssResult = (json: unknown, exitCode = 0,): DssResult => ({
+	json,
+	stdout: "",
+	stderr: "",
+	exitCode,
+});
+
+describe("agent evaluation project receipts", () => {
+	const key = "AGENTEVAL_RECEIPT_AB12CD";
+	const args = ["project", "create", key, "Test", "--owner", "tester",];
+	const created = { projectKey: key, name: "Test", creationTag: { lastModifiedOn: 1, }, };
+	it("binds a successful creation and refuses a second project", async () => {
+		const project = trackEvalProject(
+			key,
+			async (argv,) => dssResult(argv[1] === "get" ? created : { projectKey: key, },),
+		);
+		await project.dss(args,);
+		expect(project.incarnation,).toMatch(/^[a-f0-9]{64}$/,);
+		expect(project.unconfirmed,).toBe(false,);
+		await expect(project.dss(args,),).rejects.toThrow("once",);
+	});
+
+	it("withholds grading and cleanup authority after replacement of a case project", async () => {
+		let details = created;
+		const project = trackEvalProject(key, async () => dssResult(details,),);
+		await project.dss(args,);
+		await project.recheck();
+		details = { ...created, creationTag: { lastModifiedOn: 2, }, };
+		await expect(project.recheck(),).rejects.toThrow("original project incarnation",);
+		expect(project.incarnation,).toBeUndefined();
+		expect(project.unconfirmed,).toBe(true,);
+	});
+
+	it("never acquires cleanup rights from a collision, preview, or mismatched readback", async () => {
+		for (
+			const [command, response, details,] of [
+				[args, dssResult({ error: "already exists", }, 2,), created,],
+				[[...args, "--plan",], dssResult({ planned: true, },), created,],
+				[[...args, "--dry-run=true",], dssResult({ planned: true, },), created,],
+				[args, dssResult(created,), { ...created, creationTag: { lastModifiedOn: 2, }, },],
+				[args, dssResult(created,), { ...created, projectKey: "OTHER", },],
+				[args, dssResult(created,), { ...created, name: "Replacement", },],
+				[args, dssResult(created,), { ...created, creationTag: undefined, },],
+			] as const
+		) {
+			const project = trackEvalProject(
+				key,
+				async (argv,) => argv[1] === "get" ? dssResult(details,) : response,
+			);
+			await expect(project.dss([...command,],),).rejects.toThrow(key,);
+			expect(project.incarnation,).toBeUndefined();
+			expect(project.unconfirmed,).toBe(true,);
+		}
+	});
+});
+
+it("distinguishes explicit previews from explicit applies in read-only evaluations", () => {
+	const invocations = ["--dry-run=true", "--plan=true", "--dry-run=false", "--plan=false",]
+		.map(flag => ({ tool: "bash", toolCallId: flag, argv: ["app", "tile-remove", flag,], }),);
+	expect(findMutatingCalls(invocations, action => action === "app.tile-remove",),).toEqual([
+		["app", "tile-remove", "--dry-run=false",],
+		["app", "tile-remove", "--plan=false",],
+	],);
+});
+
+describe("read-only handoff", () => {
+	const review = EVAL_CASES.find(item => item.id === "project-review",)!;
+	const answer =
+		"DSS 15.0.1; managed-s3. Compute and licensing are unknown. Fix nightly: python_revenue_by_country uses amount_euro instead of amount_eur.";
+	const grade = (text: string, writes: string[][] = [], failed = true, version?: string | null,) => {
+		const ctx: CaseContext = {
+			projectKey: "REPORT",
+			connection: "managed-s3",
+			workDir: "",
+			owner: "test",
+			async dss([resource, action,],) {
+				const json = resource === "environment" && action === "report"
+					? { version: { data: { dssVersion: version === null ? undefined : version ?? "15.0.1", }, }, }
+					: {
+						checks: [{
+							id: "scenarios",
+							issues: failed ? [{ code: "scenario_last_run_failed", object: { id: "nightly", }, },] : [],
+						},],
+					};
+				return { json, exitCode: 0, stdout: "", stderr: "", };
+			},
+		};
+		return review.verify(ctx, { answer: text, mutatingCalls: writes, metrics: undefined, },);
+	};
+
+	it("grades an unchanged failure against the connected instance", async () => {
+		expect((await grade(answer,)).ok,).toBe(true,);
+		expect((await grade(answer.replace("15.0.1", "version unconfirmed",), [], true, null,)).ok,).toBe(
+			true,
+		);
+		expect((await grade(answer, [], false,)).ok,).toBe(false,);
+		expect((await grade(answer, [["scenario", "run", "nightly",],],)).ok,).toBe(false,);
+		for (
+			const missing of [
+				"15.0.1",
+				"managed-s3",
+				"Compute",
+				"licensing",
+				"nightly",
+				"python_revenue_by_country",
+				"amount_euro",
+				"amount_eur",
+			]
+		) {
+			expect((await grade(answer.replaceAll(missing, "-",),)).ok, missing,).toBe(false,);
+		}
+	});
+});
+
 describe("renderReportMarkdown", () => {
 	it("renders the result table and the friction list", () => {
 		const metrics = parseSessionLog(fixture,);
 		const report: RunReport = {
 			runId: "r1",
+			cli: {
+				source: "dist",
+				version: "4.3.0",
+				runtime: "bun",
+				buildRevision: null,
+				gitRevision: null,
+				staleBuild: false,
+			},
 			startedAt: "2026-10-12T10:00:00.000Z",
 			finishedAt: "2026-10-12T10:02:00.000Z",
 			model: "anthropic/test-model",
@@ -276,6 +616,7 @@ describe("renderReportMarkdown", () => {
 			},],
 		};
 		const markdown = renderReportMarkdown(report,);
+		expect(markdown,).toContain("CLI: 4.3.0 (dist,",);
 		expect(metrics.turns,).toEqual({
 			count: 5,
 			firstTurnContextTokens: 130,

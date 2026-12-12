@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Edit a native app homepage without assembling a replacement manifest: `app tile-add`, `tile-update`, `tile-move` and `tile-remove` require the current manifest hash, support offline plans and live previews, and verify persisted changes.
+- `project doctor` checks Flow dependencies, datasets, scenarios, app references, active models with newer versions and visual recipe schemas. `environment report` identifies the connected DSS version, access, connections, compute environments and license evidence. Both are read-only and report incomplete checks.
+- Contributors can evaluate an installed package with `eval:agents --dss-bin PATH`. `native-app` verifies the generated CSV after a threshold change. `business-project` grades a complete retention analysis, from raw data through a trained model, dashboard, documentation and native app.
+- `project map` now distinguishes a recipe from a dataset with the same name. Edges use graph IDs; `objectId` gives the DSS identifier when it differs.
 - Added DSS 15 commands for model and evaluation comparisons, feature groups, trained-model snippets, current data-quality status, global tags and instance administration. Use `dss commands run --fields RESOURCE.ACTION` to inspect arguments before use; `--plan` previews a write without contacting DSS.
 - Fixed `dashboard export` to use the DSS 15 export endpoint.
 - `dss metrics dataset-get` and `dataset-history` accept `--partition ID|ALL` (SDK `metrics.getDatasetMetrics` / `getDatasetMetricHistory` option `partition`; default stays the non-partitioned `NP` value). `dss project export` accepts `--method GET|POST` (SDK `projects.exportArchive` option `method`): `GET` uses the documented DSS 15 export route with `exportUploads`, `exportManaged`, `exportAnalysisModels` and `exportSavedModels` only; the default stays `POST`. `dss user external-users` and `external-groups` call `/admin/external-users` and `/admin/external-groups` (retrying the pre-15 route only after a 404) and accept `--user-source-type`, `--login`, `--email` and `--group-name`.

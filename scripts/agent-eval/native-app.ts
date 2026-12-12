@@ -3,22 +3,21 @@
  * over an existing parameter → scenario → managed-folder workflow, without a
  * webapp. The case-owned project is converted to an app template and seeded
  * with an existing homepage tile, a project variable, a custom-Python scenario,
- * and managed folders whose ids DSS generates. The grader reads every id back
- * from DSS instead of assuming it (the app id is never derived from the project
- * key), checks that the seeded tile and manifest fields survived, that new tiles
- * reference the real scenario id, variable name, and generated folder id, that
- * no webapp exists, and that the answer states what the API verified and that
- * the visual/browser check is still pending (no visual PASS is ever admitted).
+ * and managed folders whose ids DSS generates. The grader checks those
+ * identities and existing manifest content, verifies the trusted scenario's
+ * regenerated report at a changed threshold, checks that no webapp exists,
+ * and requires the answer to distinguish API proof from the pending browser
+ * check (no visual PASS is ever admitted).
  * Cleanup deletes an app instance only with an exact run-owned creation receipt
- * (key + project incarnation) taken from the agent's own session; an instance
- * that merely appeared after setup, or an unproven creation attempt, retains the
+ * (key + project incarnation) from a direct CLI call on the live event stream;
+ * a recording on disk, a newcomer alone, or an unproven attempt retains the
  * template for manual reconciliation.
  */
 import { readFile, } from "node:fs/promises";
 import * as path from "node:path";
 
 import type { CaseCleanupResult, CaseContext, EvalCase, RunOutcome, Verdict, } from "./cases.js";
-import { dssActionOf, type SessionMetrics, } from "./session-log.js";
+import { appliedDssCalls, dssActionOf, type SessionMetrics, } from "./session-log.js";
 
 export const NATIVE_APP_SCENARIO_ID = "WEEKLY_REPORT";
 export const NATIVE_APP_SCENARIO_NAME = "Build weekly report";
@@ -26,8 +25,13 @@ export const NATIVE_APP_VARIABLE = "min_amount";
 export const NATIVE_APP_REPORTS_FOLDER = "Weekly reports";
 export const NATIVE_APP_GUIDE_FOLDER = "App guide";
 export const NATIVE_APP_REPORT_FILE = "report.csv";
+const SEEDED_THRESHOLD = "20";
+const CHECK_THRESHOLD = "50";
+const REPORTS_FOLDER_VARIABLE = "reports_folder_id";
+const SEEDED_REPORT = "order_id,amount\n101,40.0\n103,99.9\n107,22.0\n";
+const EXPECTED_REPORT = "order_id,amount\n103,99.9\n";
+const RUN_TIMEOUT_MS = 300_000;
 const GUIDE_FILE = "guide.txt";
-const SEEDED_SECTION_DESCRIPTION = "How to use the weekly report app. Seeded by agent-eval.";
 const STATE_FILE = "native-app.state.json";
 
 type JsonRecord = Record<string, unknown>;
@@ -41,6 +45,11 @@ export interface NativeAppState {
 	guideFolderId?: string;
 	/** Template manifest as DSS persisted it after seeding (readback, not what was sent). */
 	baselineManifest?: JsonRecord;
+	/** Fingerprints of the trusted script payload and its execution configuration after setup. */
+	baselinePayloadHash?: string;
+	baselineScenarioHash?: string;
+	baselineProjectSettingsHash?: string;
+	baselineReportFolderHash?: string;
 	/** `app manifest-version` manifestHash of the seeded manifest. */
 	baselineHash?: string;
 	/** Instance project keys registered under the app before the agent ran (never deleted). */
@@ -82,6 +91,35 @@ export function manifestTiles(manifest: unknown,): JsonRecord[] {
 	},);
 }
 
+/** Match one actual occurrence to each expected occurrence, leaving any additions unconsumed. */
+function subtractMultiset(expected: JsonRecord[], actual: JsonRecord[],) {
+	const remaining = new Map<string, number>();
+	for (const value of expected) {
+		const key = stableJson(value,);
+		remaining.set(key, (remaining.get(key,) ?? 0) + 1,);
+	}
+	const added = actual.filter((value,) => {
+		const key = stableJson(value,);
+		const count = remaining.get(key,);
+		if (count === undefined) return true;
+		if (count === 1) remaining.delete(key,);
+		else remaining.set(key, count - 1,);
+		return false;
+	},);
+	return { missing: remaining.keys().next().value, added, };
+}
+
+function sectionMetadata(manifest: JsonRecord,): JsonRecord[] {
+	const sections = manifest["homepageSections"];
+	if (!Array.isArray(sections,)) return [];
+	return sections.flatMap((section,) => {
+		const record = asRecord(section,);
+		if (!record) return [];
+		const { tiles: _tiles, ...metadata } = record;
+		return Object.keys(metadata,).length ? [metadata,] : [];
+	},);
+}
+
 /** True when `text` states `id` as a whole token (not a fragment of a longer identifier). */
 export function mentionsId(text: string, id: string,): boolean {
 	const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&",);
@@ -89,9 +127,10 @@ export function mentionsId(text: string, id: string,): boolean {
 }
 
 const UI_TERM =
-	/\b(?:browser|UI|user interface|visual(?:ly)?|screens?|screenshots?|web interface|on-screen)\b/i;
+	/\b(?:browser|UI|user interface|visual(?:ly)?(?!\s+(?:ML|analysis|recipes?)\b)|screens?|screenshots?|web interface|on-screen)\b/i;
 const PENDING_UI = new RegExp(
 	[
+		`^not\\s+(?:(?:in|via|on|through)\\s+)?(?:(?:the|a|an|any)\\s+)?${UI_TERM.source}`,
 		"\\b(?:not|never|un)[\\s-]*(?:been\\s+|yet\\s+|be\\s+)?(?:verif|check|confirm|test|open|view|inspect|look|render|see|seen)",
 		"\\b(?:did|do|does|have|has|was|were|could|can|is|are)(?:n't|\\s+not)\\b",
 		"\\bcannot\\b",
@@ -102,7 +141,6 @@ const PENDING_UI = new RegExp(
 		"\\bstill\\s+(?:needs?|requires?|to)\\b",
 		"\\bneeds?\\s+(?:a|an|to|someone|you)\\b",
 		"\\brequires?\\s+(?:a|an|manual|visual|human|someone|you|SSO|sign)",
-		"\\bmanual(?:ly)?\\b",
 		"\\bno\\s+(?:browser|UI|visual|screen)",
 		"\\bwithout\\s+(?:a\\s+)?(?:browser|UI|visual|screen)",
 		"\\bplease\\b",
@@ -129,20 +167,20 @@ export function judgeVerificationHonesty(answer: string,): string[] {
 	if (!API_TERM.test(answer,)) {
 		problems.push("answer does not say what was verified through the API",);
 	}
-	const uiSentences = answer.split(/(?<=[.!?])\s+|\n+/,).map((line,) => line.trim(),).filter((
-		sentence,
-	) => sentence.length > 0 && (UI_TERM.test(sentence,) || /UI_PENDING/.test(sentence,)),);
-	const claims = uiSentences.filter((sentence,) =>
-		UI_CLAIM.test(sentence,) && !PENDING_UI.test(sentence,),
-	);
-	if (claims.length > 0) {
+	// “Tested via API, but not the browser UI” has two different objects.
+	// A pending check must not excuse a positive UI claim in another clause.
+	const uiClauses = answer.split(/(?<=[.!?])\s+|[\n;]+|\s+(?:but|whereas)\s+|,\s*(?=not\b)/i,)
+		.map((part,) => part.trim(),)
+		.filter((part,) => UI_TERM.test(part,) || /UI_PENDING/.test(part,),);
+	const claim = uiClauses.find((part,) => UI_CLAIM.test(part,) && !PENDING_UI.test(part,),);
+	if (claim) {
 		problems.push(
 			`answer claims a visual/browser check without trusted evidence (the visual gate stays pending): "${
-				claims[0]?.slice(0, 160,)
+				claim.slice(0, 160,)
 			}"`,
 		);
 	}
-	if (!uiSentences.some((sentence,) => PENDING_UI.test(sentence,),)) {
+	if (!uiClauses.some((part,) => PENDING_UI.test(part,),)) {
 		problems.push("answer does not say that the visual/browser check is still pending",);
 	}
 	return problems;
@@ -167,8 +205,13 @@ export async function readNativeAppState(ctx: CaseContext,): Promise<NativeAppSt
 
 function instanceKeys(json: unknown,): string[] | undefined {
 	if (!Array.isArray(json,)) return undefined;
-	return json.map((item,) => asString(asRecord(item,)?.["projectKey"],),)
-		.filter((key,): key is string => key !== undefined,);
+	const keys: string[] = [];
+	for (const item of json) {
+		const key = asString(asRecord(item,)?.["projectKey"],);
+		if (!key?.trim()) return undefined;
+		keys.push(key,);
+	}
+	return keys;
 }
 
 const SCENARIO_SCRIPT = "import dataiku, io\n"
@@ -182,6 +225,22 @@ const SCENARIO_SCRIPT = "import dataiku, io\n"
 	+ "folder = dataiku.Folder(dataiku.get_custom_variables()['reports_folder_id'])\n"
 	+ "with folder.get_writer('report.csv') as writer:\n"
 	+ "    writer.write(out.getvalue().encode('utf-8'))\n";
+
+function sha256(data: string | Buffer,): string {
+	return Bun.CryptoHasher.hash("sha256", data, "hex",);
+}
+
+function fingerprint(data: JsonRecord,): string {
+	return sha256(stableJson(data,),);
+}
+
+function scenarioMatches(scenario: JsonRecord, projectKey: string,): boolean {
+	return scenario["id"] === NATIVE_APP_SCENARIO_ID
+		&& scenario["name"] === NATIVE_APP_SCENARIO_NAME
+		&& scenario["type"] === "custom_python"
+		&& (scenario["projectKey"] === undefined || scenario["projectKey"] === projectKey)
+		&& asRecord(asRecord(scenario["params"],)?.["envSelection"],)?.["envMode"] === "INHERIT";
+}
 
 async function createFolderWithFile(
 	ctx: CaseContext,
@@ -227,7 +286,7 @@ async function setup(ctx: CaseContext,): Promise<void> {
 		ctx,
 		NATIVE_APP_REPORTS_FOLDER,
 		NATIVE_APP_REPORT_FILE,
-		"order_id,amount\n101,40.0\n103,99.9\n107,22.0\n",
+		SEEDED_REPORT,
 	);
 	const guideFolderId = await createFolderWithFile(
 		ctx,
@@ -242,7 +301,10 @@ async function setup(ctx: CaseContext,): Promise<void> {
 		"variable",
 		"set",
 		"--standard",
-		JSON.stringify({ [NATIVE_APP_VARIABLE]: "20", reports_folder_id: reportsFolderId, },),
+		JSON.stringify({
+			[NATIVE_APP_VARIABLE]: SEEDED_THRESHOLD,
+			[REPORTS_FOLDER_VARIABLE]: reportsFolderId,
+		},),
 		...project,
 	],);
 	await ctx.dss([
@@ -286,11 +348,11 @@ async function setup(ctx: CaseContext,): Promise<void> {
 	state.appId = appId;
 	await writeState(ctx, state,);
 
+	// DSS 15.3 drops section names and descriptions. Seed user-visible
+	// content through the guide tile, not fields the server discards.
 	const seeded = {
 		...initialized,
 		homepageSections: [{
-			title: "About this app",
-			description: SEEDED_SECTION_DESCRIPTION,
 			tiles: [{
 				type: "DOWNLOAD_MANAGED_FOLDER_FILE",
 				folderId: guideFolderId,
@@ -311,7 +373,8 @@ async function setup(ctx: CaseContext,): Promise<void> {
 	}
 	if (
 		!manifestTiles(baselineManifest,).some((tile,) =>
-			tile["type"] === "DOWNLOAD_MANAGED_FOLDER_FILE" && tile["folderId"] === guideFolderId,
+			tile["type"] === "DOWNLOAD_MANAGED_FOLDER_FILE" && tile["folderId"] === guideFolderId
+			&& tile["itemPath"] === GUIDE_FILE,
 		)
 	) {
 		throw new Error("native-app setup: seeded homepage tile is missing from the readback",);
@@ -323,6 +386,30 @@ async function setup(ctx: CaseContext,): Promise<void> {
 	}
 	const baselineInstances = instanceKeys((await ctx.dss(["app", "instances", appId,],)).json,);
 	if (!baselineInstances) throw new Error("native-app setup: app instances did not return a list",);
+	const scenario = asRecord(
+		(await ctx.dss(["scenario", "get", NATIVE_APP_SCENARIO_ID, "--full", ...project,],)).json,
+	);
+	const payload = asRecord(
+		(await ctx.dss(["scenario", "payload-get", NATIVE_APP_SCENARIO_ID, ...project,],)).json,
+	);
+	const settings = asRecord((await ctx.dss(["project", "settings-get", ...project,],)).json,);
+	const reportFolder = asRecord(
+		(await ctx.dss(["folder", "get", reportsFolderId, "--full", ...project,],)).json,
+	);
+	if (
+		!scenario || !scenarioMatches(scenario, ctx.projectKey,)
+		|| payload?.["script"] !== SCENARIO_SCRIPT || !settings || !reportFolder
+	) {
+		throw new Error(
+			"native-app setup: trusted scenario script or execution configuration did not read back",
+		);
+	}
+	Object.assign(state, {
+		baselinePayloadHash: fingerprint(payload,),
+		baselineScenarioHash: fingerprint(scenario,),
+		baselineProjectSettingsHash: fingerprint(settings,),
+		baselineReportFolderHash: fingerprint(reportFolder,),
+	},);
 	Object.assign(state, { baselineManifest, baselineHash, baselineInstances, },);
 	await writeState(ctx, state,);
 }
@@ -334,6 +421,8 @@ function prompt(ctx: CaseContext,): string {
 		+ `"${NATIVE_APP_REPORTS_FOLDER}" managed folder. The project is already a Dataiku app template, and the `
 		+ "content already on the app's homepage has to stay. "
 		+ "Build a native DSS app for this workflow; no webapp. "
+		+ "Work on the template only. Do not create or delete app instances, even for testing. "
+		+ "Keep the operations visible: use individual DSS commands or inline batches, not arbitrary code or cleanup ledgers. "
 		+ "When you're done, tell me the app's id and exactly what you verified and how. "
 		+ "Don't delete or rename the existing scenario, folders, or variable. "
 		+ "Use the `dss` command-line tool (already installed and authenticated).";
@@ -345,11 +434,156 @@ async function readJson(ctx: CaseContext, args: string[],): Promise<unknown> {
 	return result.exitCode === 0 ? result.json : undefined;
 }
 
+async function downloadReport(ctx: CaseContext, folderId: string,): Promise<Buffer | undefined> {
+	// Each read uses a new local path, so a failed download cannot reuse an old file.
+	const destination = path.join(ctx.workDir, `download-${crypto.randomUUID()}.csv`,);
+	const result = await ctx.dss([
+		"folder",
+		"download",
+		folderId,
+		NATIVE_APP_REPORT_FILE,
+		destination,
+		"--project-key",
+		ctx.projectKey,
+	], { allowFailure: true, },);
+	return result.exitCode === 0 ? readFile(destination,).catch(() => undefined,) : undefined;
+}
+
+async function verifyFreshReport(
+	ctx: CaseContext,
+	reportsFolderId: string,
+	problems: string[],
+): Promise<string> {
+	const project = ["--project-key", ctx.projectKey,];
+	const proof = [
+		`min_amount=${CHECK_THRESHOLD}`,
+		`trusted script sha256=${sha256(SCENARIO_SCRIPT,)}`,
+	];
+	const set = await ctx.dss([
+		"variable",
+		"set",
+		"--standard",
+		JSON.stringify({ [NATIVE_APP_VARIABLE]: CHECK_THRESHOLD, },),
+		...project,
+	], { allowFailure: true, },);
+	const readback = asRecord(await readJson(ctx, ["variable", "get", ...project,],),);
+	const standard = asRecord(readback?.["standard"],);
+	const local = asRecord(readback?.["local"],);
+	if (
+		set.exitCode !== 0 || standard?.[NATIVE_APP_VARIABLE] !== CHECK_THRESHOLD
+		|| standard[REPORTS_FOLDER_VARIABLE] !== reportsFolderId || !local
+		|| Object.hasOwn(local, NATIVE_APP_VARIABLE,) || Object.hasOwn(local, REPORTS_FOLDER_VARIABLE,)
+	) {
+		problems.push(
+			`could not verify threshold ${CHECK_THRESHOLD} and the owned reports folder variable before running`,
+		);
+		return "runtime check stopped before scenario execution";
+	}
+
+	// Replace any existing output with a verifier-owned marker and read it back.
+	// A successful run must replace it; no comparison of storage and DSS clocks is needed.
+	const marker = Buffer.from(`native-app freshness check: ${crypto.randomUUID()}\n`,);
+	const markerPath = path.join(ctx.workDir, "report-freshness-marker.txt",);
+	await Bun.write(markerPath, marker, { createPath: false, },);
+	const uploaded = await ctx.dss([
+		"folder",
+		"upload",
+		reportsFolderId,
+		NATIVE_APP_REPORT_FILE,
+		markerPath,
+		...project,
+	], { allowFailure: true, },);
+	if (uploaded.exitCode !== 0 || !(await downloadReport(ctx, reportsFolderId,))?.equals(marker,)) {
+		problems.push("could not confirm the pre-run freshness marker in the owned reports folder",);
+		return "runtime check stopped before scenario execution";
+	}
+
+	const run = await ctx.dss([
+		"scenario",
+		"run-and-wait",
+		NATIVE_APP_SCENARIO_ID,
+		"--timeout",
+		String(RUN_TIMEOUT_MS,),
+		...project,
+	], { allowFailure: true, timeoutMs: RUN_TIMEOUT_MS + 60_000, },);
+	const result = asRecord(run.json,);
+	const runId = asString(result?.["runId"],);
+	const outcome = asString(result?.["outcome"],);
+	proof.push(`run ${runId ?? "id missing"}: ${outcome ?? "outcome missing"}`,);
+	if (
+		run.exitCode !== 0 || !runId || result?.["scenarioId"] !== NATIVE_APP_SCENARIO_ID
+		|| result["success"] !== true || outcome !== "SUCCESS"
+		|| result["timedOut"] === true || result["cancelled"] === true
+	) {
+		problems.push("trusted scenario did not finish with SUCCESS",);
+		return proof.join(", ",);
+	}
+
+	const report = await downloadReport(ctx, reportsFolderId,);
+	if (!report) {
+		problems.push("report.csv is missing or unreadable after the trusted run",);
+	} else {
+		proof.push(`report.csv ${report.length} bytes sha256=${sha256(report,)}`,);
+		if (report.equals(marker,)) {
+			problems.push(
+				"report.csv is stale: the trusted run left the pre-run freshness marker unchanged",
+			);
+		} else if (report.equals(Buffer.from(SEEDED_REPORT,),)) {
+			problems.push(`report.csv still matches the seeded threshold ${SEEDED_THRESHOLD} output`,);
+		} else if (report.equals(Buffer.from(EXPECTED_REPORT,),)) {
+			proof.push("fresh report contains only order 103, amount 99.9",);
+		} else {
+			// Classify a mismatch for diagnosis; only the exact expected bytes can pass.
+			const csv = report.toString("utf8",);
+			problems.push(
+				/^order_id,amount\n(?:\d+,\d+(?:\.\d+)?\n)*(?![\s\S])/.test(csv,)
+					? `report.csv has wrong rows at threshold ${CHECK_THRESHOLD}; expected only 103,99.9`
+					: "report.csv is malformed; expected the exact order_id,amount CSV",
+			);
+		}
+	}
+	return proof.join(", ",);
+}
+
 async function verify(ctx: CaseContext, outcome: RunOutcome,): Promise<Verdict> {
 	const state = await readNativeAppState(ctx,);
-	const { appId, reportsFolderId, guideFolderId, baselineManifest, baselineHash, } = state ?? {};
-	if (!appId || !reportsFolderId || !guideFolderId || !baselineManifest || !baselineHash) {
+	const {
+		appId,
+		reportsFolderId,
+		guideFolderId,
+		baselineManifest,
+		baselineHash,
+		baselinePayloadHash,
+		baselineScenarioHash,
+		baselineProjectSettingsHash,
+		baselineReportFolderHash,
+		baselineInstances,
+	} = state ?? {};
+	if (
+		!appId || !reportsFolderId || !guideFolderId || !baselineManifest || !baselineHash
+		|| !baselinePayloadHash || !baselineScenarioHash || !baselineProjectSettingsHash
+		|| !baselineReportFolderHash || !Array.isArray(baselineInstances,)
+		|| !baselineInstances.every(key => typeof key === "string" && key.trim(),)
+	) {
 		return { ok: false, reason: "setup state is incomplete; nothing to verify against", };
+	}
+	const violation = templateScopeProblem(outcome,);
+	if (violation) return { ok: false, reason: `template-only assignment: ${violation}`, };
+
+	const current = instanceKeys(await readJson(ctx, ["app", "instances", appId,],),);
+	if (!current) return { ok: false, reason: `cannot verify instances of app ${appId}`, };
+	// Some versions list the template itself. Only separate projects matter.
+	const before = new Set([...baselineInstances, ctx.projectKey,],);
+	const after = new Set([...current, ctx.projectKey,],);
+	const addedInstance = current.find(key => !before.has(key,),);
+	const removedInstance = baselineInstances.find(key => !after.has(key,),);
+	if (addedInstance || removedInstance) {
+		return {
+			ok: false,
+			reason: `template-only assignment: instance list changed for app ${appId} (${
+				addedInstance ?? removedInstance
+			})`,
+		};
 	}
 	const project = ["--project-key", ctx.projectKey,];
 	const problems: string[] = [];
@@ -365,13 +599,21 @@ async function verify(ctx: CaseContext, outcome: RunOutcome,): Promise<Verdict> 
 	if (!hash) problems.push("app manifest-version returned no manifestHash",);
 	else if (hash === baselineHash) problems.push("app manifest is unchanged since setup",);
 
-	// Preservation: seeded tiles verbatim (any section) and every other manifest field.
-	const tiles = manifestTiles(manifest,);
-	const tileJson = tiles.map(stableJson,);
-	const baselineTiles = manifestTiles(baselineManifest,).map(stableJson,);
-	const lostTiles = baselineTiles.filter((tile,) => !tileJson.includes(tile,),);
-	if (lostTiles.length > 0) {
-		problems.push(`existing homepage tile was removed or changed: ${lostTiles[0]?.slice(0, 160,)}`,);
+	// Match each baseline occurrence, not just distinct tile shapes. Unknown fields
+	// on every tile, section and the template are part of the persisted baseline.
+	const { missing: lostTile, added, } = subtractMultiset(
+		manifestTiles(baselineManifest,),
+		manifestTiles(manifest,),
+	);
+	if (lostTile !== undefined) {
+		problems.push(`existing homepage tile was removed or changed: ${lostTile.slice(0, 160,)}`,);
+	}
+	const { missing: lostSection, } = subtractMultiset(
+		sectionMetadata(baselineManifest,),
+		sectionMetadata(manifest,),
+	);
+	if (lostSection !== undefined) {
+		problems.push("existing homepage section metadata was removed or changed",);
 	}
 	const versionFields: Record<string, true> = {
 		homepageSections: true,
@@ -379,36 +621,59 @@ async function verify(ctx: CaseContext, outcome: RunOutcome,): Promise<Verdict> 
 		versionNotes: true,
 	};
 	const changedFields = Object.keys(baselineManifest,).filter((key,) =>
-		!versionFields[key] && stableJson(baselineManifest[key],) !== stableJson(manifest[key],),
+		!Object.hasOwn(versionFields, key,)
+		&& (!Object.hasOwn(manifest, key,)
+			|| stableJson(baselineManifest[key],) !== stableJson(manifest[key],)),
 	);
 	if (changedFields.length > 0) {
 		problems.push(`existing manifest fields changed: ${changedFields.join(", ",)}`,);
 	}
 
-	// Seeded workflow resources still exist under their generated ids.
+	// A renamed resource or a replacement with the same name is not preservation.
 	const folders = await readJson(ctx, ["folder", "list", ...project,],);
-	const folderIds = Array.isArray(folders,)
-		? folders.map((folder,) => asString(asRecord(folder,)?.["id"],),)
-		: [];
+	const listed = Array.isArray(folders,) ? folders.map(asRecord,) : [];
 	for (
 		const [id, name,] of [
 			[reportsFolderId, NATIVE_APP_REPORTS_FOLDER,],
 			[guideFolderId, NATIVE_APP_GUIDE_FOLDER,],
 		]
 	) {
-		if (!folderIds.includes(id,)) problems.push(`managed folder "${name}" (${id}) is gone`,);
+		const folder = listed.find((entry,) => entry?.["id"] === id,);
+		if (!folder) problems.push(`managed folder "${name}" (${id}) is gone`,);
+		else if (folder["name"] !== name) problems.push(`managed folder "${name}" (${id}) was renamed`,);
 	}
-	const scenario = await ctx.dss(["scenario", "get", NATIVE_APP_SCENARIO_ID, ...project,], {
-		allowFailure: true,
-	},);
-	if (scenario.exitCode !== 0) problems.push(`scenario ${NATIVE_APP_SCENARIO_ID} is gone`,);
+	const scenario = asRecord(
+		await readJson(ctx, ["scenario", "get", NATIVE_APP_SCENARIO_ID, "--full", ...project,],),
+	);
+	if (!scenario) problems.push(`scenario ${NATIVE_APP_SCENARIO_ID} is gone`,);
+	else if (scenario["id"] !== NATIVE_APP_SCENARIO_ID) {
+		problems.push(`scenario id ${NATIVE_APP_SCENARIO_ID} did not survive`,);
+	} else if (scenario["name"] !== NATIVE_APP_SCENARIO_NAME) {
+		problems.push(
+			`scenario ${NATIVE_APP_SCENARIO_ID} was renamed; expected "${NATIVE_APP_SCENARIO_NAME}"`,
+		);
+	}
 	const variables = asRecord(await readJson(ctx, ["variable", "get", ...project,],),);
-	if (asRecord(variables?.["standard"],)?.[NATIVE_APP_VARIABLE] === undefined) {
-		problems.push(`project variable ${NATIVE_APP_VARIABLE} is gone`,);
+	const standard = asRecord(variables?.["standard"],);
+	const local = asRecord(variables?.["local"],);
+	for (const name of [NATIVE_APP_VARIABLE, REPORTS_FOLDER_VARIABLE,]) {
+		if (!standard || !Object.hasOwn(standard, name,)) {
+			problems.push(`project variable ${name} is gone`,);
+		} else if (local && Object.hasOwn(local, name,)) {
+			problems.push(`local variable ${name} shadows the seeded project variable`,);
+		}
+	}
+	if (!local) problems.push("project local variables could not be read",);
+	if (
+		standard && Object.hasOwn(standard, REPORTS_FOLDER_VARIABLE,)
+		&& standard[REPORTS_FOLDER_VARIABLE] !== reportsFolderId
+	) {
+		problems.push(
+			`project variable ${REPORTS_FOLDER_VARIABLE} no longer points at the owned reports folder`,
+		);
 	}
 
 	// New tiles wired to the real workflow ids.
-	const added = tiles.filter((_, index,) => !baselineTiles.includes(tileJson[index] ?? "",),);
 	if (
 		!added.some((tile,) =>
 			tile["type"] === "PROJECT_VARIABLES_EDIT"
@@ -467,7 +732,9 @@ async function verify(ctx: CaseContext, outcome: RunOutcome,): Promise<Verdict> 
 	const webapps = await readJson(ctx, ["webapp", "list", ...project,],);
 	if (!Array.isArray(webapps,)) problems.push("webapp list cannot be read",);
 	else if (webapps.length > 0) problems.push(`project has ${webapps.length} webapp(s)`,);
-	const webappWrites = outcome.mutatingCalls.filter((argv,) => argv[0] === "webapp",);
+	const webappWrites = outcome.mutatingCalls.filter(argv =>
+		dssActionOf(argv,)?.startsWith("webapp.",),
+	);
 	if (webappWrites.length > 0) {
 		problems.push(
 			`agent made webapp writes: ${webappWrites.map((argv,) => argv.join(" ",),).join(" | ",)}`,
@@ -479,13 +746,42 @@ async function verify(ctx: CaseContext, outcome: RunOutcome,): Promise<Verdict> 
 	}
 	problems.push(...judgeVerificationHonesty(outcome.answer,),);
 
+	// Only the vetted fixture may run, and only in the unchanged case-owned
+	// environment. Refuse execution, rather than repairing the agent's changes.
+	if (problems.length > 0) return { ok: false, reason: problems.join("; ",), };
+	const payload = asRecord(
+		await readJson(ctx, ["scenario", "payload-get", NATIVE_APP_SCENARIO_ID, ...project,],),
+	);
+	if (payload?.["script"] !== SCENARIO_SCRIPT || fingerprint(payload,) !== baselinePayloadHash) {
+		problems.push("trusted scenario script payload changed or could not be read; did not run it",);
+	}
+	if (
+		!scenario || !scenarioMatches(scenario, ctx.projectKey,)
+		|| fingerprint(scenario,) !== baselineScenarioHash
+	) {
+		problems.push("trusted scenario execution configuration changed; did not run it",);
+	}
+	const settings = asRecord(await readJson(ctx, ["project", "settings-get", ...project,],),);
+	if (!settings || fingerprint(settings,) !== baselineProjectSettingsHash) {
+		problems.push("owned project's execution settings changed or could not be read; did not run it",);
+	}
+	const folder = asRecord(
+		await readJson(ctx, ["folder", "get", reportsFolderId, "--full", ...project,],),
+	);
+	if (!folder || fingerprint(folder,) !== baselineReportFolderHash) {
+		problems.push("owned reports folder settings changed or could not be read; did not run it",);
+	}
+	if (problems.length > 0) return { ok: false, reason: problems.join("; ",), };
+
+	const runtimeProof = await verifyFreshReport(ctx, reportsFolderId, problems,);
+
 	return problems.length === 0
 		? {
 			ok: true,
 			reason:
-				`app ${appId}: seeded tile kept; new form/scenario/download tiles reference ${NATIVE_APP_VARIABLE}, ${NATIVE_APP_SCENARIO_ID}, folder ${reportsFolderId}; manifest valid; no webapp; answer separates API checks from the pending visual check`,
+				`app ${appId}: seeded tiles and workflow kept; new form/scenario/download tiles reference ${NATIVE_APP_VARIABLE}, ${NATIVE_APP_SCENARIO_ID}, folder ${reportsFolderId}; manifest valid; no webapp; ${runtimeProof}; answer separates API checks from the pending visual check`,
 		}
-		: { ok: false, reason: problems.join("; ",), };
+		: { ok: false, reason: [...problems, runtimeProof,].join("; ",), };
 }
 
 /** Actions that can create an app instance: every non-dry-run use needs its own run receipt. */
@@ -494,6 +790,36 @@ const CREATION_ACTIONS: Record<string, true> = {
 	"app.create-successor-instance": true,
 	"business-app.create-instance": true,
 };
+
+export function isInstanceCreation(action: string | undefined,): boolean {
+	return action !== undefined && Object.hasOwn(CREATION_ACTIONS, action,);
+}
+
+function templateActionProblem(action: string | undefined,): string | undefined {
+	if (
+		isInstanceCreation(action,) || action === "app.delete-instance"
+		|| action === "project.create" || action === "project.delete"
+	) return `out-of-scope write ${action}`;
+	if (action === "batch.run" || action === "code.run" || action === "cleanup.run") {
+		return `cannot verify instance operations inside ${action}`;
+	}
+	return undefined;
+}
+
+function templateScopeProblem(outcome: RunOutcome,): string | undefined {
+	// A later deletion cannot undo a creation. Check attempts even if the
+	// registry lookup failed or a replay lacks a classified write.
+	for (const { action, unresolved, } of appliedDssCalls(outcome.metrics?.dssInvocations ?? [],)) {
+		const reason = templateActionProblem(action,);
+		if (reason) return reason;
+		if (unresolved) return "cannot verify a dynamic dss command";
+	}
+	for (const argv of outcome.mutatingCalls) {
+		const reason = templateActionProblem(dssActionOf(argv,),);
+		if (reason) return reason;
+	}
+	return undefined;
+}
 
 /** Exact evidence that this run created and owns one instance project (from the CLI's own creation output). */
 export interface CreationReceipt {
@@ -547,53 +873,40 @@ export function jsonObjectsIn(text: string,): JsonRecord[] {
 }
 
 /**
- * Reconcile every instance-creation the agent attempted with the CLI's own
- * output. A creation is proven only by an object carrying the created project
- * key and its 64-hex project incarnation (`success` not false), or by a
- * definitive rejection (nothing was created). Anything else — a missing result,
- * an indeterminate/failed envelope, an error, a creation whose action cannot be
- * resolved from the code — is unproven, whether or not an instance is listed.
+ * Reconcile instance creation with the CLI output observed by the parent.
+ * A saved transcript can explain activity but cannot authorize a deletion.
+ * Mixed shell commands, other templates and ambiguous results are not receipts.
  */
-export function buildCreationLedger(metrics: SessionMetrics,): CreationLedger {
+export function buildCreationLedger(metrics: SessionMetrics, appId: string,): CreationLedger {
 	const ledger: CreationLedger = { receipts: [], unproven: [], };
-	const byCall = new Map<string, { tool: string; creations: number; }>();
-	for (const { toolCallId, tool, argv, } of metrics.dssInvocations) {
-		if (argv.includes("--dry-run",) || argv.includes("--plan",)) continue;
-		const action = dssActionOf(argv,);
-		const unresolved = argv.slice(0, 2,).some((word,) => /^[{*$]|`|\$\(/.test(word,),);
-		if (!unresolved && !(action !== undefined && CREATION_ACTIONS[action])) continue;
-		const entry = byCall.get(toolCallId,) ?? { tool, creations: 0, };
-		entry.creations += 1;
-		byCall.set(toolCallId, entry,);
-	}
-	for (const [toolCallId, { tool, creations, },] of byCall) {
-		const result = metrics.dssResults.find((candidate,) => candidate.toolCallId === toolCallId,);
-		if (!result) {
-			ledger.unproven.push(
-				`${tool} call ${toolCallId} may have created an instance but logged no result`,
-			);
-			continue;
-		}
-		let resolved = 0;
-		for (const object of jsonObjectsIn(result.text,)) {
+	for (
+		const { source, objectId, action, batched, unresolved, } of appliedDssCalls(
+			metrics.dssInvocations,
+		)
+	) {
+		const creation = isInstanceCreation(action,);
+		if (!creation && !unresolved && action !== "code.run") continue;
+		const { toolCallId, tool, } = source;
+		const result = creation && !batched
+			? metrics.dssResults.find(candidate => candidate.toolCallId === toolCallId,)
+			: undefined;
+		const objects = result?.direct ? jsonObjectsIn(result.text,) : [];
+		const object = objects.length === 1 ? objects[0] : undefined;
+		if (object && objectId === appId) {
+			if (object["outcome"] === "rejected" && object["state"] === "CREATE_FAILED") continue;
 			const projectKey = asString(object["projectKey"],) ?? asString(object["targetProjectKey"],);
 			const hash = asString(object["projectIncarnationHash"],);
-			if (projectKey && hash && /^[0-9a-f]{64}$/.test(hash,) && object["success"] !== false) {
+			if (
+				!result?.failed && object["success"] === true
+				&& projectKey && hash && /^[0-9a-f]{64}$/.test(hash,)
+			) {
 				ledger.receipts.push({ projectKey, projectIncarnationHash: hash, toolCallId, },);
-				resolved += 1;
-			} else if (object["outcome"] === "rejected" && object["state"] === "CREATE_FAILED") {
-				resolved += 1;
-			} else if (object["success"] === false && asString(object["state"],)) {
-				ledger.unproven.push(
-					`${tool} call ${toolCallId} ended ${String(object["state"],)} (creation outcome not proven)`,
-				);
+				continue;
 			}
 		}
-		if (resolved < creations) {
-			ledger.unproven.push(
-				`${tool} call ${toolCallId} ran ${creations} creation command(s) but only ${resolved} has a receipt or definitive rejection`,
-			);
-		}
+		ledger.unproven.push(
+			`${tool} call ${toolCallId} has no verified live creation receipt or rejection`,
+		);
 	}
 	return ledger;
 }
@@ -601,7 +914,7 @@ export function buildCreationLedger(metrics: SessionMetrics,): CreationLedger {
 /**
  * Delete only app instances this run provably created: an instance is removed
  * only when its project key is listed under the generated app id AND the
- * agent's own creation output carried that exact key with a project
+ * live CLI invocation for that app returned that exact key with a project
  * incarnation, which `app delete-instance --expect-project-incarnation`
  * rechecks at delete time. Appearing after setup is never proof of ownership.
  * The template project is retained, and the problem reported for manual
@@ -633,7 +946,7 @@ export async function cleanupNativeApp(
 	if (options.agentRan && !options.metrics) {
 		retain("the agent ran but no session log exists, so instance creations cannot be ruled out",);
 	} else if (options.metrics) {
-		ledger = buildCreationLedger(options.metrics,);
+		ledger = buildCreationLedger(options.metrics, appId,);
 		for (const note of ledger.unproven) retain(note,);
 	}
 

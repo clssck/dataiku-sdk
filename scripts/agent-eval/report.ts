@@ -1,6 +1,7 @@
 /** Pure report model + Markdown rendering + mutating-call classification for the agent eval. */
+import type { CliVersionPayload, } from "../../src/cli/version.js";
 import {
-	dssActionOf,
+	appliedDssCalls,
 	type DssInvocation,
 	type FailedDssCall,
 	type SessionTokens,
@@ -9,6 +10,8 @@ import {
 export interface CaseRecord {
 	id: string;
 	projectKey: string;
+	/** Original setup receipt for manual reconciliation when teardown retained the project. */
+	projectIncarnationHash?: string;
 	success: boolean;
 	reason: string;
 	/** Wall time of the agent run, in milliseconds. */
@@ -37,6 +40,7 @@ export interface CaseRecord {
 
 export interface RunReport {
 	runId: string;
+	cli: CliVersionPayload;
 	startedAt: string;
 	finishedAt: string;
 	model: string;
@@ -47,19 +51,18 @@ export interface RunReport {
 /**
  * Invocations that change DSS state. `isMutating` answers for a `resource.action`
  * (the CLI registry's `mutatesDss`); `--dry-run` and `--plan` previews never mutate.
+ * Inline batches contribute their steps; unreadable batches remain `batch.run`.
  * Unresolvable argv (dynamic resource/action in eval code) is not counted.
  */
 export function findMutatingCalls(
 	invocations: DssInvocation[],
 	isMutating: (action: string,) => boolean,
 ): string[][] {
-	return invocations
-		.filter(({ argv, },) => !argv.includes("--dry-run",) && !argv.includes("--plan",),)
-		.filter(({ argv, },) => {
-			const action = dssActionOf(argv,);
-			return action !== undefined && isMutating(action,);
-		},)
-		.map(({ argv, },) => argv,);
+	const calls: string[][] = [];
+	for (const { action, argv, } of appliedDssCalls(invocations,)) {
+		if (action && isMutating(action,)) calls.push(argv,);
+	}
+	return calls;
 }
 
 export function formatArgv(argv: string[] | null,): string {
@@ -80,6 +83,9 @@ export function renderReportMarkdown(report: RunReport,): string {
 		`# Agent eval ${report.runId}`,
 		"",
 		`Model: ${report.model || "default"} · max time: ${report.maxTime} · started ${report.startedAt}`,
+		`CLI: ${report.cli.version} (${report.cli.source}, ${
+			report.cli.buildRevision ?? report.cli.gitRevision ?? "unknown revision"
+		})`,
 		"",
 		"| Case | Result | Time | Turns | Tool calls | dss calls | Failed dss | Tokens (total / output) | Agent base context | CLI output |",
 		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
