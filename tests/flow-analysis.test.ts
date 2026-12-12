@@ -62,6 +62,38 @@ describe("flow map analysis", () => {
 		],);
 	});
 
+	it("resolves zone items by type when a recipe and an unrelated dataset have the same name", () => {
+		const graph = normalizeFlowGraph({
+			datasets: ["raw", "same", "out",],
+			recipes: ["same",],
+			nodes: {
+				raw: { type: "DATASET", successors: ["same",], },
+				same: { type: "DATASET", },
+				out: { type: "DATASET", predecessors: ["same",], },
+			},
+		}, "P",);
+		const result = analyzeFlowMap(graph, [
+			{ id: "in", name: "Input", items: [{ objectType: "DATASET", objectId: "same", },], },
+			{
+				id: "work",
+				name: "Work",
+				items: [
+					{ objectType: "RECIPE", objectId: "same", },
+					{ objectType: "DATASET", objectId: "out", },
+				],
+			},
+		],);
+		expect(result.nodes.find(n => n.kind === "recipe",),).toMatchObject({
+			zoneId: "work",
+			layer: 1,
+			objectId: "same",
+		},);
+		expect(result.nodes.find(n => n.id === "same",),).toMatchObject({ zoneId: "in", layer: 0, },);
+		expect(result.nodes.find(n => n.id === "out",),).toMatchObject({ zoneId: "work", layer: 2, },);
+		expect(result.diagnostics.map(item => item.code,),).not.toContain("duplicate_zone_assignment",);
+		expect(result.diagnostics.map(item => item.code,),).not.toContain("cycle_detected",);
+	});
+
 	it("collapses cycles before assigning topological layers", () => {
 		const normalized = normalizeFlowGraph({
 			nodes: {

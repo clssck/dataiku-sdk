@@ -799,7 +799,9 @@ export class RecipesResource extends BaseResource {
 		// A failure can be ambiguous (timeout, 5xx after DSS committed, a body
 		// without the name), so a dataset some recipe already writes is kept:
 		// deleting it would break that recipe. DSS may rename the recipe, so the
-		// check reads the flow graph rather than the requested recipe name.
+		// check reads the flow graph rather than the requested recipe name. Graph
+		// IDs can be disambiguated (a recipe named like its output), so names come
+		// from each node's DSS object ID.
 		const rollbackProvisionedDatasets = async (error: unknown,): Promise<never> => {
 			if (createdDatasets.length === 0) throw error;
 			const deleted: string[] = [];
@@ -808,11 +810,18 @@ export class RecipesResource extends BaseResource {
 			let producers: Map<string, string> | undefined;
 			try {
 				const { graph, } = await this.client.projects.flowTopology(pk,);
-				producers = new Map(
-					graph.edges.filter((edge,) => edge.relation === "writes",).map((
-						edge,
-					) => [edge.to, edge.from,],),
-				);
+				const recipeObjectIds = new Map<string, string>();
+				for (const node of graph.nodes) {
+					if (node.kind === "recipe" && node.objectId !== undefined) {
+						recipeObjectIds.set(node.id, node.objectId,);
+					}
+				}
+				producers = new Map();
+				for (const edge of graph.edges) {
+					if (edge.relation === "writes") {
+						producers.set(edge.to, recipeObjectIds.get(edge.from,) ?? edge.from,);
+					}
+				}
 			} catch (graphError) {
 				const reason = `could not read the flow graph to check for a recipe writing it (${
 					graphError instanceof Error ? graphError.message : String(graphError,)

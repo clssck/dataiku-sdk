@@ -250,7 +250,7 @@ export function addFlowZonePlanTypedItems(
 }
 
 export function flowZoneItemKey(item: FlowZoneItemInput,): string {
-	return `${item.projectKey ?? ""}\0${item.objectType}\0${item.objectId}`;
+	return `${item.projectKey ?? ""}\0${flowZoneLocalKey(item,)}`;
 }
 
 export function flowZonePlanLabel(plan: FlowZoneOrganizeZonePlan,): string {
@@ -510,48 +510,69 @@ export function flowZoneOrganizeStep(
 	};
 }
 
-function flowNodeObjectType(
+const ZONE_OBJECT_TYPE_BY_KIND = {
+	dataset: "DATASET",
+	recipe: "RECIPE",
+	folder: "MANAGED_FOLDER",
+} as const satisfies Record<Exclude<NormalizedFlowNode["kind"], "other">, FlowZoneObjectType>;
+
+/**
+ * The DSS object a graph node stands for. Graph ids only link edges: a recipe
+ * named like a dataset gets a distinct graph id and carries its DSS name in
+ * `objectId`.
+ */
+function flowNodeItem(
 	node: NormalizedFlowNode,
 	knownTypes: Map<string, FlowZoneObjectType>,
-): FlowZoneObjectType | undefined {
-	switch (node.kind) {
-		case "recipe":
-			return "RECIPE";
-		case "dataset":
-			return "DATASET";
-		case "folder":
-			return "MANAGED_FOLDER";
-		default:
-			return knownTypes.get(node.id,);
+): FlowZoneItemInput | undefined {
+	const objectId = node.objectId ?? node.id;
+	const objectType = node.kind === "other"
+		? knownTypes.get(objectId,)
+		: ZONE_OBJECT_TYPE_BY_KIND[node.kind];
+	return objectType ? { objectType, objectId, } : undefined;
+}
+
+function isLocalFlowZoneItem(item: FlowZoneItemInput, projectKey: string,): boolean {
+	return !item.projectKey || item.projectKey === projectKey;
+}
+
+/** Typed identity of a local object, ignoring how its project key was spelled. */
+function flowZoneLocalKey(item: FlowZoneItemInput,): string {
+	return `${item.objectType}\0${item.objectId}`;
+}
+
+/**
+ * Types of local objects whose graph kind is `other` (saved models, evaluation
+ * stores, ...), learned from the items that name them.
+ */
+function otherTypesById(
+	items: Iterable<FlowZoneItemInput>,
+	projectKey: string,
+): Map<string, FlowZoneObjectType> {
+	const types = new Map<string, FlowZoneObjectType>();
+	for (const item of items) {
+		if (isLocalFlowZoneItem(item, projectKey,)) types.set(item.objectId, item.objectType,);
 	}
+	return types;
 }
 
 /**
  * DSS keeps a recipe and its outputs in one zone: moving either drags the
- * others. Each unit is keyed by its recipe id and lists the recipe plus every
- * object the recipe writes.
+ * others. Each unit lists the recipe first, then every object it writes.
  */
-function flowZoneUnits(graph: NormalizedFlowMap,): Map<string, string[]> {
-	const kindById = new Map(graph.nodes.map((node,) => [node.id, node.kind,],),);
-	const units = new Map<string, string[]>();
+function flowZoneUnits(graph: NormalizedFlowMap,): Iterable<NormalizedFlowNode[]> {
+	const nodeById = new Map(graph.nodes.map((node,) => [node.id, node,],),);
+	const units = new Map<string, NormalizedFlowNode[]>();
 	for (const node of graph.nodes) {
-		if (node.kind === "recipe") units.set(node.id, [node.id,],);
+		if (node.kind === "recipe") units.set(node.id, [node,],);
 	}
 	for (const edge of graph.edges) {
-		if (kindById.get(edge.from,) !== "recipe" || kindById.get(edge.to,) === "recipe") continue;
-		units.get(edge.from,)?.push(edge.to,);
+		const unit = units.get(edge.from,);
+		if (!unit) continue;
+		const output = nodeById.get(edge.to,);
+		if (output && output.kind !== "recipe") unit.push(output,);
 	}
-	return units;
-}
-
-function explicitTypesById(zones: FlowZone[],): Map<string, FlowZoneObjectType> {
-	const types = new Map<string, FlowZoneObjectType>();
-	for (const zone of zones) {
-		for (const item of flowZoneItems(zone,)) {
-			if (!item.projectKey) types.set(item.objectId, item.objectType,);
-		}
-	}
-	return types;
+	return units.values();
 }
 
 /**
@@ -559,7 +580,8 @@ function explicitTypesById(zones: FlowZone[],): Map<string, FlowZoneObjectType> 
  * place members of one unit in different zones (they would never converge),
  * and adds the unlisted members of each planned unit to that zone as
  * `impliedItems`, so moves, `--sync` pruning, and reruns all agree with what
- * DSS actually does.
+ * DSS actually does. Members match plan items by object type and name, so a
+ * recipe and a dataset sharing a name stay distinct.
  */
 export function applyFlowZoneUnits(
 	plan: FlowZoneOrganizePlan,
@@ -567,36 +589,47 @@ export function applyFlowZoneUnits(
 	zones: FlowZone[],
 	projectKey: string | undefined,
 ): FlowZoneOrganizePlan {
-	const zoneIndexById = new Map<string, number>();
+	const localProjectKey = projectKey ?? graph.projectKey;
+	const zoneIndexByKey = new Map<string, number>();
 	plan.zones.forEach((zonePlan, index,) => {
 		for (const item of zonePlan.items) {
 			// Shared objects from other projects never move with a local recipe.
-			if (!item.projectKey || item.projectKey === projectKey) zoneIndexById.set(item.objectId, index,);
+			if (isLocalFlowZoneItem(item, localProjectKey,)) {
+				zoneIndexByKey.set(flowZoneLocalKey(item,), index,);
+			}
 		}
 	},);
-	const nodeById = new Map(graph.nodes.map((node,) => [node.id, node,],),);
-	const knownTypes = explicitTypesById(zones,);
+	const knownTypes = otherTypesById(
+		[...plan.zones.flatMap((zonePlan,) => zonePlan.items,), ...zones.flatMap(flowZoneItems,),],
+		localProjectKey,
+	);
 	const conflicts: Array<{ recipe: string; zones: Record<string, string[]>; }> = [];
-	const implied = plan.zones.map((): FlowZoneItemInput[] => [],);
-	for (const [recipe, members,] of flowZoneUnits(graph,)) {
-		const planned = members.filter((member,) => zoneIndexById.has(member,),);
+	const implied = plan.zones.map(() => new Map<string, FlowZoneItemInput>(),);
+	for (const unit of flowZoneUnits(graph,)) {
+		const recipe = unit[0];
+		const members: FlowZoneItemInput[] = [];
+		for (const node of unit) {
+			const member = flowNodeItem(node, knownTypes,);
+			if (member) members.push(member,);
+		}
+		const planned = members.filter((member,) => zoneIndexByKey.has(flowZoneLocalKey(member,),),);
 		if (planned.length === 0) continue;
-		const indexes = new Set(planned.map((member,) => zoneIndexById.get(member,)!,),);
+		const indexes = new Set(
+			planned.map((member,) => zoneIndexByKey.get(flowZoneLocalKey(member,),)!,),
+		);
 		if (indexes.size > 1) {
 			const byZone: Record<string, string[]> = {};
 			for (const member of planned) {
-				const label = flowZonePlanLabel(plan.zones[zoneIndexById.get(member,)!],);
-				(byZone[label] ??= []).push(member,);
+				const label = flowZonePlanLabel(plan.zones[zoneIndexByKey.get(flowZoneLocalKey(member,),)!],);
+				(byZone[label] ??= []).push(member.objectId,);
 			}
-			conflicts.push({ recipe, zones: byZone, },);
+			conflicts.push({ recipe: recipe.objectId ?? recipe.id, zones: byZone, },);
 			continue;
 		}
 		const [index,] = indexes;
 		for (const member of members) {
-			if (zoneIndexById.has(member,)) continue;
-			const node = nodeById.get(member,);
-			const objectType = node ? flowNodeObjectType(node, knownTypes,) : undefined;
-			if (objectType) implied[index].push({ objectType, objectId: member, },);
+			const key = flowZoneLocalKey(member,);
+			if (!zoneIndexByKey.has(key,)) implied[index].set(key, member,);
 		}
 	}
 	if (conflicts.length > 0) {
@@ -609,15 +642,11 @@ export function applyFlowZoneUnits(
 	}
 	return {
 		...plan,
-		zones: plan.zones.map((zonePlan, index,) =>
-			implied[index].length === 0
-				? zonePlan
-				: {
-					...zonePlan,
-					items: [...zonePlan.items, ...implied[index],],
-					impliedItems: implied[index],
-				},
-		),
+		zones: plan.zones.map((zonePlan, index,) => {
+			if (implied[index].size === 0) return zonePlan;
+			const impliedItems = [...implied[index].values(),];
+			return { ...zonePlan, items: [...zonePlan.items, ...impliedItems,], impliedItems, };
+		},),
 	};
 }
 
@@ -632,18 +661,22 @@ export function flowZoneUnassignedItems(
 	const assigned = new Set<string>();
 	for (const zone of zones) {
 		if (zone.id === "default") continue;
-		for (const item of flowZoneExplicitItems(zone,)) assigned.add(item.objectId,);
+		for (const item of flowZoneExplicitItems(zone,)) {
+			if (isLocalFlowZoneItem(item, graph.projectKey,)) assigned.add(flowZoneLocalKey(item,),);
+		}
 	}
+	const knownTypes = otherTypesById(zones.flatMap(flowZoneItems,), graph.projectKey,);
 	const produced = new Set<string>();
-	for (const members of flowZoneUnits(graph,).values()) {
-		for (const member of members.slice(1,)) produced.add(member,);
+	for (const unit of flowZoneUnits(graph,)) {
+		for (let i = 1; i < unit.length; i++) produced.add(unit[i].id,);
 	}
-	const knownTypes = explicitTypesById(zones,);
 	const items: FlowZoneItemInput[] = [];
 	for (const node of graph.nodes) {
-		if (assigned.has(node.id,) || produced.has(node.id,)) continue;
-		const objectType = flowNodeObjectType(node, knownTypes,);
-		if (objectType) items.push({ objectType, objectId: node.id, },);
+		if (produced.has(node.id,)) continue;
+		const item = flowNodeItem(node, knownTypes,);
+		if (!item) continue;
+		if (assigned.has(flowZoneLocalKey(item,),)) continue;
+		items.push(item,);
 	}
 	return items.sort((a, b,) => compareStrings(flowZoneItemKey(a,), flowZoneItemKey(b,),),);
 }
@@ -685,16 +718,17 @@ export async function flowZoneValidationIndex(
 		folders: new Set(),
 	};
 	for (const node of result.map.nodes) {
-		index.all.add(node.id,);
+		const objectId = node.objectId ?? node.id;
+		index.all.add(objectId,);
 		switch (node.kind) {
 			case "dataset":
-				index.datasets.add(node.id,);
+				index.datasets.add(objectId,);
 				break;
 			case "recipe":
-				index.recipes.add(node.id,);
+				index.recipes.add(objectId,);
 				break;
 			case "folder":
-				index.folders.add(node.id,);
+				index.folders.add(objectId,);
 				break;
 			case "other":
 				break;

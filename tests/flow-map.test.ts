@@ -131,6 +131,67 @@ describe("normalizeFlowGraph", () => {
 		});
 	});
 
+	it("keeps DSS recipe names separate from their outputs even when only dataset nodes survive", () => {
+		const raw = {
+			datasets: ["raw", "clean", "report",],
+			recipes: ["clean", "report",],
+			nodes: {
+				raw: { type: "COMPUTABLE_DATASET", successors: ["clean",], },
+				clean: { type: "COMPUTABLE_DATASET", predecessors: ["clean",], successors: ["report",], },
+				report: { type: "COMPUTABLE_DATASET", predecessors: ["report",], },
+			},
+		};
+		const result = normalizeFlowGraph(raw, "P",);
+		expect(result.stats,).toMatchObject({ datasets: 3, recipes: 2, nodeCount: 5, edgeCount: 4, },);
+		expect(result.roots,).toEqual(["raw",],);
+		expect(result.leaves,).toEqual(["report",],);
+		const recipeIds = new Map(
+			result.nodes.filter(n => n.kind === "recipe",).map(n => [n.objectId, n.id,],),
+		);
+		expect(result.edges,).toEqual(expect.arrayContaining([
+			{ from: "raw", to: recipeIds.get("clean",), relation: "reads", },
+			{ from: recipeIds.get("clean",), to: "clean", relation: "writes", },
+			{ from: "clean", to: recipeIds.get("report",), relation: "reads", },
+			{ from: recipeIds.get("report",), to: "report", relation: "writes", },
+		],),);
+		expect(
+			normalizeFlowGraph(raw, "P", { allDatasetNames: raw.datasets, allRecipeNames: raw.recipes, },),
+		).toEqual(result,);
+	});
+
+	it("preserves explicit node aliases, real IDs resembling graph IDs, and missing edges", () => {
+		const result = normalizeFlowGraph({
+			nodes: {
+				input: { type: "DATASET", successors: ["producer",], },
+				producer: { type: "RECIPE", ref: "same", successors: ["output",], },
+				output: { type: "DATASET", ref: "same", predecessors: ["producer",], },
+				"recipe:same": { type: "DATASET", },
+			},
+		}, "P",);
+		const recipe = result.nodes.find(node => node.kind === "recipe",)!;
+		expect(recipe.objectId,).toBe("same",);
+		expect(recipe.id,).not.toBe("recipe:same",);
+		expect(result.edges,).toEqual([
+			{ from: "input", to: recipe.id, relation: "reads", },
+			{ from: recipe.id, to: "same", relation: "writes", },
+		],);
+		expect(result.roots,).toContain("recipe:same",);
+		const isolated = normalizeFlowGraph({ datasets: ["a",], recipes: ["a",], }, "P",);
+		expect(isolated.stats,).toMatchObject({ recipes: 1, datasets: 1, edgeCount: 0, },);
+	});
+
+	it("uses dataset neighbors of a surviving recipe when the dataset node is missing", () => {
+		const result = normalizeFlowGraph({
+			datasets: ["input", "same",],
+			nodes: { same: { type: "RUNNABLE_RECIPE", predecessors: ["input",], successors: ["same",], }, },
+		}, "P",);
+		const recipe = result.nodes.find(node => node.kind === "recipe",)!;
+		expect(result.edges,).toEqual([
+			{ from: "input", to: recipe.id, relation: "reads", },
+			{ from: recipe.id, to: "same", relation: "writes", },
+		],);
+	});
+
 	describe("edge relation inference", () => {
 		it("infers 'reads' for dataset→recipe", () => {
 			const result = normalizeFlowGraph(

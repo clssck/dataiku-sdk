@@ -1168,7 +1168,12 @@ describe("JobsResource.wait zero-activity builds", () => {
 	 */
 	async function runZeroActivityBuild(
 		target: string,
-		opts: { managed: boolean | undefined; total?: number; datasetStatus?: number; },
+		opts: {
+			managed: boolean | undefined;
+			total?: number;
+			datasetStatus?: number;
+			rawGraph?: Record<string, unknown>;
+		},
 		check: (result: Record<string, unknown>, requests: string[],) => void,
 	): Promise<void> {
 		const requests: string[] = [];
@@ -1214,7 +1219,7 @@ describe("JobsResource.wait zero-activity builds", () => {
 				return;
 			}
 			if (req.method === "GET" && url.pathname === "/public/api/projects/TEST/flow/graph/") {
-				sendJson(res, FLOW_GRAPH, 200,);
+				sendJson(res, opts.rawGraph ?? FLOW_GRAPH, 200,);
 				return;
 			}
 			res.statusCode = 404;
@@ -1246,6 +1251,23 @@ describe("JobsResource.wait zero-activity builds", () => {
 
 	it("keeps an already-up-to-date build of a produced dataset successful", async () => {
 		await runZeroActivityBuild("built", { managed: true, }, (result,) => {
+			expect(result["success"],).toBe(true,);
+			expect(result["state"],).toBe("DONE",);
+			expect(result["failure"],).toBeUndefined();
+		},);
+	});
+
+	it("keeps a zero-activity build of a managed dataset with a same-named producer successful", async () => {
+		const rawGraph = {
+			datasets: ["src", "built",],
+			recipes: ["built",],
+			nodes: {
+				src: { type: "COMPUTABLE_DATASET", ref: "src", successors: ["built",], },
+				built: { type: "COMPUTABLE_DATASET", ref: "built", predecessors: ["built",], },
+			},
+		};
+		await runZeroActivityBuild("built", { managed: true, rawGraph, }, (result, requests,) => {
+			expect(requests,).toContain("GET /public/api/projects/TEST/flow/graph/",);
 			expect(result["success"],).toBe(true,);
 			expect(result["state"],).toBe("DONE",);
 			expect(result["failure"],).toBeUndefined();

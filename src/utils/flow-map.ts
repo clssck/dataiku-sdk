@@ -4,6 +4,8 @@ export type FlowEdgeRelation = "reads" | "writes" | "depends_on" | "unknown";
 
 export interface NormalizedFlowNode {
 	id: string;
+	/** DSS object identifier when the graph id had to be disambiguated. */
+	objectId?: string;
 	kind: FlowNodeKind;
 	name?: string;
 	subtype?: string;
@@ -40,12 +42,7 @@ export interface NormalizeFlowGraphOptions {
 	allFolderIds?: string[];
 }
 
-interface InternalNode {
-	id: string;
-	kind: FlowNodeKind;
-	name?: string;
-	subtype?: string;
-	connection?: string;
+interface InternalNode extends NormalizedFlowNode {
 	predecessors: string[];
 	successors: string[];
 }
@@ -120,7 +117,7 @@ function getConnection(record: Record<string, unknown>,): string | undefined {
 	return asString(params?.connection,);
 }
 
-function mergeUnique(...lists: Array<string[] | undefined>): string[] {
+function mergeUnique(...lists: Array<string[] | undefined>): Set<string> {
 	const out = new Set<string>();
 	for (const list of lists) {
 		if (!list) continue;
@@ -128,7 +125,7 @@ function mergeUnique(...lists: Array<string[] | undefined>): string[] {
 			if (item) out.add(item,);
 		}
 	}
-	return [...out,];
+	return out;
 }
 
 export function normalizeFlowGraph(
@@ -203,7 +200,55 @@ export function normalizeFlowGraph(
 		warnings.push('Skipped "nodes" because it was not an object.',);
 	}
 
-	for (const [nodeKey, nodeValue,] of Object.entries(asRecord(rawNodes,) ?? {},)) {
+	const entries = Object.entries(asRecord(rawNodes,) ?? {},);
+	const datasets = mergeUnique(
+		asStringArray(root.datasets, warnings, "datasets",),
+		options.allDatasetNames,
+	);
+	const recipes = mergeUnique(
+		asStringArray(root.recipes, warnings, "recipes",),
+		options.allRecipeNames,
+	);
+	const folders = mergeUnique(
+		asStringArray(root.folders, warnings, "folders",),
+		options.allFolderIds,
+	);
+	// DSS indexes nodes by untyped name. A recipe named after its output
+	// can disappear from nodes but still be listed in recipes and referenced
+	// by the input's successors and output's predecessors.
+	const byKind = { dataset: datasets, folder: folders, recipe: recipes, };
+	for (const [key, value,] of entries) {
+		const node = asRecord(value,);
+		if (!node) continue;
+		const kind = inferKind(asString(node.type,),);
+		if (kind !== "other") byKind[kind].add(asString(node.ref,) ?? key,);
+	}
+	const recipeIds = new Map<string, string>();
+	let reserved: Set<string> | undefined;
+	for (const name of recipes) {
+		if (!datasets.has(name,) && !folders.has(name,)) continue;
+		if (!reserved) {
+			reserved = new Set(datasets,);
+			for (const recipe of recipes) reserved.add(recipe,);
+			for (const folder of folders) reserved.add(folder,);
+			for (const [key, value,] of entries) {
+				const node = asRecord(value,);
+				reserved.add(key,);
+				if (typeof node?.ref === "string") reserved.add(node.ref,);
+				if (typeof node?.id === "string") reserved.add(node.id,);
+				for (const refs of [node?.predecessors, node?.successors,]) {
+					if (Array.isArray(refs,)) {
+						for (const ref of refs) if (typeof ref === "string") reserved.add(ref,);
+					}
+				}
+			}
+		}
+		let id = `recipe:${name}`;
+		for (let n = 2; reserved.has(id,); n++) id = `recipe#${n}:${name}`;
+		recipeIds.set(name, id,);
+	}
+
+	for (const [nodeKey, nodeValue,] of entries) {
 		const nodeObj = asRecord(nodeValue,);
 		if (!nodeObj) {
 			warnings.push(`Skipped node "${nodeKey}" because it was not an object.`,);
@@ -211,8 +256,9 @@ export function normalizeFlowGraph(
 		}
 
 		const ref = asString(nodeObj.ref,);
-		const id = ref ?? nodeKey;
+		const objectId = ref ?? nodeKey;
 		const kind = inferKind(asString(nodeObj.type,),);
+		const id = kind === "recipe" ? recipeIds.get(objectId,) ?? objectId : objectId;
 		const subtype = asString(nodeObj.subType,)
 			?? asString(nodeObj.subtype,)
 			?? inferSubtypeFromType(asString(nodeObj.type,),);
@@ -223,6 +269,7 @@ export function normalizeFlowGraph(
 
 		upsertNode({
 			id,
+			...(id !== objectId ? { objectId, } : {}),
 			kind,
 			name,
 			subtype,
@@ -242,28 +289,22 @@ export function normalizeFlowGraph(
 		node.successors = asStringArray(nodeObj.successors, warnings, `nodes.${nodeKey}.successors`,);
 	}
 
-	const datasets = mergeUnique(
-		asStringArray(root.datasets, warnings, "datasets",),
-		options.allDatasetNames,
-	);
 	for (const dataset of datasets) {
 		upsertNode({ id: dataset, kind: "dataset", name: dataset, },);
 		addAlias(dataset, dataset,);
 	}
 
-	const recipes = mergeUnique(
-		asStringArray(root.recipes, warnings, "recipes",),
-		options.allRecipeNames,
-	);
 	for (const recipe of recipes) {
-		upsertNode({ id: recipe, kind: "recipe", name: recipe, },);
-		addAlias(recipe, recipe,);
+		const id = recipeIds.get(recipe,) ?? recipe;
+		upsertNode({
+			id,
+			kind: "recipe",
+			name: recipe,
+			...(id !== recipe ? { objectId: recipe, } : {}),
+		},);
+		if (id === recipe) addAlias(recipe, id,);
 	}
 
-	const folders = mergeUnique(
-		asStringArray(root.folders, warnings, "folders",),
-		options.allFolderIds,
-	);
 	for (const folder of folders) {
 		upsertNode({
 			id: folder,
@@ -281,15 +322,17 @@ export function normalizeFlowGraph(
 		if (!node.name || node.name === id) node.name = friendlyName;
 	}
 
-	function resolveAlias(ref: string,): string {
+	// The adjacency of a computable names the recipe, and vice versa.
+	// Never guess an edge from a name collision alone.
+	function neighbor(node: InternalNode, ref: string,): string {
+		const recipeId = node.kind !== "recipe" ? recipeIds.get(ref,) : undefined;
+		if (recipeId) return recipeId;
 		return aliasMap.get(ref,) ?? ref;
 	}
 
 	const edgeMap = new Map<string, NormalizedFlowEdge>();
 
-	function addEdge(fromRef: string, toRef: string,) {
-		const from = resolveAlias(fromRef,);
-		const to = resolveAlias(toRef,);
+	function addEdge(from: string, to: string,) {
 		const fromNode = ensureNode(from,);
 		const toNode = ensureNode(to,);
 		const relation = inferRelation(fromNode.kind, toNode.kind,);
@@ -302,16 +345,17 @@ export function normalizeFlowGraph(
 
 	for (const node of nodeMap.values()) {
 		for (const predecessor of node.predecessors) {
-			addEdge(predecessor, node.id,);
+			addEdge(neighbor(node, predecessor,), node.id,);
 		}
 		for (const successor of node.successors) {
-			addEdge(node.id, successor,);
+			addEdge(node.id, neighbor(node, successor,),);
 		}
 	}
 
 	const nodes = [...nodeMap.values(),]
 		.map<NormalizedFlowNode>((node,) => ({
 			id: node.id,
+			...(node.objectId !== undefined ? { objectId: node.objectId, } : {}),
 			kind: node.kind,
 			name: node.name,
 			subtype: node.subtype,

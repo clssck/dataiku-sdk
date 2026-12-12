@@ -1,5 +1,6 @@
 import { describe, expect, it, } from "bun:test";
 import { mkdtempSync, } from "node:fs";
+import type { FlowZoneItemInput, } from "../../src/resources/flow-zones.js";
 import {
 	cliEnv,
 	dss,
@@ -326,6 +327,158 @@ function unitServer(
 		}
 	};
 }
+
+const sameNameDataset = { objectType: "DATASET", objectId: "out", } as const;
+const sameNameRecipe = { objectType: "RECIPE", objectId: "out", } as const;
+const collisionGraph = {
+	datasets: ["raw", "out", "source", "detail",],
+	recipes: ["out", "source",],
+	nodes: {
+		raw: { type: "COMPUTABLE_DATASET", ref: "raw", successors: ["out",], },
+		out: { type: "COMPUTABLE_DATASET", ref: "out", predecessors: ["out",], },
+		source: { type: "RECIPE", ref: "source", successors: ["detail",], },
+		detail: { type: "COMPUTABLE_DATASET", ref: "detail", },
+	},
+};
+
+function collisionUnitServer(moves: unknown[] = [],) {
+	const target = { id: "zone-target", name: "Target", items: [] as FlowZoneItemInput[], };
+	const raw = {
+		id: "zone-raw",
+		name: "Raw",
+		items: [{ objectType: "DATASET", objectId: "source", },],
+	};
+	return async (
+		req: Parameters<Parameters<typeof withCliServer>[0]>[0],
+		res: Parameters<Parameters<typeof withCliServer>[0]>[1],
+	) => {
+		const path = (req.url ?? "").replace(/^\/public\/api\/projects\/TEST/, "",);
+		switch (`${req.method} ${path}`) {
+			case "GET /flow/graph/":
+				return sendJson(res, collisionGraph,);
+			case "GET /flow/zones":
+				return sendJson(res, [raw, target,],);
+			case "GET /datasets/":
+				return sendJson(res, collisionGraph.datasets.map((name,) => ({ name, }),),);
+			case "GET /recipes/":
+				return sendJson(res, collisionGraph.recipes.map((name,) => ({ name, }),),);
+			case "GET /managedfolders/":
+				return sendJson(res, [],);
+			case "POST /flow/zones/zone-target/add-items": {
+				const body = JSON.parse(await readBody(req,),) as FlowZoneItemInput[];
+				moves.push(body,);
+				target.items.push(...body,);
+				return sendJson(res, target,);
+			}
+			default:
+				res.statusCode = 500;
+				res.end(`unexpected ${req.method} ${path}`,);
+		}
+	};
+}
+
+describe("CLI flow-zone organize with homonymous datasets and recipes", () => {
+	it("rejects a split between a recipe and its same-named output using DSS names", async () => {
+		const moves: unknown[] = [];
+		await withCliServer(collisionUnitServer(moves,), async (url,) => {
+			const plan = {
+				zones: [{ name: "Raw", datasets: ["out",], }, { name: "Target", recipes: ["out",], },],
+			};
+			const failure = await dssFailure(["flow-zone", "organize", "--data", JSON.stringify(plan,),], {
+				env: cliEnv(url,),
+			},);
+			expect(failure.code,).toBe(1,);
+			expect(JSON.parse(failure.stdout,),).toMatchObject({
+				code: "validation_failed",
+				details: { conflicts: [{ recipe: "out", zones: { Raw: ["out",], Target: ["out",], }, },], },
+			},);
+		},);
+		expect(moves,).toEqual([],);
+	});
+
+	it.each([
+		{ selection: "dataset only", items: [sameNameDataset,], impliedItems: [sameNameRecipe,], },
+		{ selection: "recipe only", items: [sameNameRecipe,], impliedItems: [sameNameDataset,], },
+		{
+			selection: "both explicit",
+			items: [sameNameDataset, sameNameRecipe,],
+			impliedItems: undefined,
+		},
+	],)("moves each typed member once ($selection)", async ({ items, impliedItems, },) => {
+		const moves: unknown[] = [];
+		await withCliServer(collisionUnitServer(moves,), async (url,) => {
+			const plan = { zones: [{ name: "Target", items, },], };
+			const env = cliEnv(url,);
+			const args = [
+				"flow-zone",
+				"organize",
+				"--data",
+				JSON.stringify(plan,),
+				"--validate-objects",
+				"--sync",
+			];
+			const expectedItems = [...items, ...(impliedItems ?? []),];
+			const preview = JSON.parse((await dss([...args, "--dry-run",], { env, },)).stdout,);
+			expect(preview.planned[0].impliedItems,).toEqual(impliedItems,);
+			expect(preview.planned[0].moveItems,).toEqual(expectedItems,);
+			await dss(args, { env, },);
+			await dss(args, { env, },);
+			expect(moves,).toEqual([expectedItems,],);
+		},);
+	},);
+
+	it("keeps a same-named source dataset outside the recipe's output unit", async () => {
+		await withCliServer(collisionUnitServer(), async (url,) => {
+			const env = cliEnv(url,);
+			const { unassigned, } = JSON.parse((await dss(["flow-zone", "plan",], { env, },)).stdout,);
+			expect(unassigned,).toEqual([
+				{ objectType: "DATASET", objectId: "raw", },
+				sameNameRecipe,
+				{ objectType: "RECIPE", objectId: "source", },
+			],);
+			const plan = {
+				zones: [{ name: "Raw", datasets: ["source",], }, { name: "Target", datasets: ["detail",], },],
+			};
+			const result = await dss([
+				"flow-zone",
+				"organize",
+				"--data",
+				JSON.stringify(plan,),
+				"--validate-objects",
+				"--dry-run",
+			], { env, },);
+			expect(JSON.parse(result.stdout,).planned,).toMatchObject([
+				{ moveItems: [], },
+				{
+					impliedItems: [{ objectType: "RECIPE", objectId: "source", },],
+					moveItems: [
+						{ objectType: "DATASET", objectId: "detail", },
+						{ objectType: "RECIPE", objectId: "source", },
+					],
+				},
+			],);
+		},);
+	});
+
+	it("does not satisfy recipe validation with a dataset's name", async () => {
+		await withCliServer(collisionUnitServer(), async (url,) => {
+			const plan = { zones: [{ name: "Target", recipes: ["raw",], },], };
+			const failure = await dssFailure([
+				"flow-zone",
+				"organize",
+				"--data",
+				JSON.stringify(plan,),
+				"--validate-objects",
+				"--dry-run",
+			], { env: cliEnv(url,), },);
+			expect(failure.code,).toBe(1,);
+			expect(JSON.parse(failure.stdout,),).toMatchObject({
+				code: "validation_failed",
+				error: 'Flow zone organize validation failed: RECIPE:raw in zone "Target" was not found.',
+			},);
+		},);
+	});
+});
 
 describe("CLI flow-zone organize recipe units and positions", () => {
 	it("rejects a plan that splits a recipe from its output, before any mutation", async () => {

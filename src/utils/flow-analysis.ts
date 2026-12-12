@@ -76,7 +76,15 @@ function resolveZoneItemNodeId(
 	item: FlowZoneItem,
 	projectKey: string,
 	nodeIds: Set<string>,
+	recipeIds: Map<string, string>,
 ): string | undefined {
+	if (item.objectType === "RECIPE") {
+		if (item.projectKey && item.projectKey !== projectKey) {
+			const qualified = recipeIds.get(`${item.projectKey}.${item.objectId}`,);
+			if (qualified) return qualified;
+		}
+		return recipeIds.get(item.objectId,);
+	}
 	if (item.projectKey && item.projectKey !== projectKey) {
 		const qualified = `${item.projectKey}.${item.objectId}`;
 		if (nodeIds.has(qualified,)) return qualified;
@@ -250,7 +258,11 @@ function weakComponents(
 export function flowTopologyFingerprint(map: NormalizedFlowMap,): string {
 	return stableHash({
 		nodes: [...map.nodes,]
-			.map((node,) => ({ id: node.id, kind: node.kind, }),)
+			.map((node,) => ({
+				id: node.id,
+				kind: node.kind,
+				...(node.objectId !== undefined ? { objectId: node.objectId, } : {}),
+			}),)
 			.sort((a, b,) => compareStrings(a.id, b.id,),),
 		edges: [...map.edges,]
 			.map((edge,) => ({ from: edge.from, to: edge.to, relation: edge.relation, }),)
@@ -266,7 +278,12 @@ export function analyzeFlowMap(
 	flowZones: FlowZone[],
 	options: { topologyFingerprint?: string; truncated?: boolean; } = {},
 ): AnalyzedFlowMap {
-	const nodeIds = new Set(map.nodes.map((node,) => node.id,),);
+	const nodeIds = new Set<string>();
+	const recipeIds = new Map<string, string>();
+	for (const node of map.nodes) {
+		nodeIds.add(node.id,);
+		if (node.kind === "recipe") recipeIds.set(node.objectId ?? node.id, node.id,);
+	}
 	const diagnostics: FlowMapDiagnostic[] = [];
 	const sortedZones = [...flowZones,].sort((a, b,) => {
 		if (a.id === "default") return b.id === "default" ? 0 : 1;
@@ -286,7 +303,7 @@ export function analyzeFlowMap(
 	// zone and are only displayed here, so they never claim ownership.
 	for (const zone of sortedZones) {
 		for (const item of zone.items ?? []) {
-			const nodeId = resolveZoneItemNodeId(item, map.projectKey, nodeIds,);
+			const nodeId = resolveZoneItemNodeId(item, map.projectKey, nodeIds, recipeIds,);
 			if (!nodeId) continue;
 			const previous = zoneByNode.get(nodeId,);
 			if (previous && previous.id !== zone.id) {

@@ -777,6 +777,7 @@ describe("RecipesResource", () => {
 				/** Recipe that DSS committed despite the error, writing `output_ds`. */
 				committedRecipe?: string;
 				failGraph?: boolean;
+				rawGraph?: Record<string, unknown>;
 			},
 		) {
 			return async (req: IncomingMessage, res: ServerResponse,) => {
@@ -786,6 +787,10 @@ describe("RecipesResource", () => {
 					if (state.failGraph) {
 						res.statusCode = 403;
 						res.end(JSON.stringify({ message: "graph forbidden", },),);
+						return;
+					}
+					if (state.rawGraph) {
+						sendJson(res, state.rawGraph,);
 						return;
 					}
 					const nodes: Record<string, unknown> = {
@@ -949,6 +954,41 @@ describe("RecipesResource", () => {
 			expect(caught.details?.["createdDatasetsKept"],).toEqual([
 				{ name: "output_ds", reason: "written by recipe python_renamed", },
 			],);
+		});
+
+		it("keeps a managed output when DSS reports its same-named producer in the same graph node", async () => {
+			const state = {
+				requests: [] as string[],
+				existing: ["input_ds",],
+				recipeBody: "Recipe exploded",
+				rawGraph: {
+					datasets: ["input_ds", "output_ds",],
+					recipes: ["output_ds",],
+					nodes: {
+						input_ds: { type: "COMPUTABLE_DATASET", ref: "input_ds", successors: ["output_ds",], },
+						output_ds: {
+							type: "COMPUTABLE_DATASET",
+							ref: "output_ds",
+							predecessors: ["output_ds",],
+						},
+					},
+				},
+			};
+			await withRecipeServer(rollbackHandler(state,), async (url,) => {
+				const error = await createClient(url,).recipes.create(createOpts,).catch((cause: unknown,) =>
+					cause,
+				);
+				if (!(error instanceof DataikuError)) throw error;
+				expect(error.status,).toBe(500,);
+				expect(error.message,).toContain(state.recipeBody,);
+				expect(error.details?.["createdDatasetsDeleted"],).toEqual([],);
+				expect(error.details?.["createdDatasetsNotDeleted"],).toEqual([],);
+				expect(error.details?.["createdDatasetsKept"],).toEqual([
+					{ name: "output_ds", reason: "written by recipe output_ds", },
+				],);
+			},);
+			expect(state.requests,).toContain(`POST ${datasetsPath}managed`,);
+			expect(state.requests.some((request,) => request.startsWith("DELETE ",),),).toBe(false,);
 		});
 
 		it("keeps created outputs when the flow graph cannot be read", async () => {
