@@ -1,7 +1,13 @@
 import { basename, } from "node:path";
 import type { UploadFormPart, } from "../client.js";
 import { ClientValidationError, } from "../errors.js";
-import { BaseResource, requireNonEmpty, requireNonEmptyArray, requireObject, } from "./base.js";
+import {
+	BaseResource,
+	requireNonEmpty,
+	requireNonEmptyArray,
+	requireObject,
+	requirePathSegment,
+} from "./base.js";
 import { type ScoringJarOptions, TrainedModel, } from "./trained-model.js";
 
 export interface SavedModelListItem extends Record<string, unknown> {
@@ -213,6 +219,7 @@ export class SavedModelsResource extends BaseResource {
 	): Promise<void> {
 		const id = requireNonEmpty(savedModelId ?? "", "savedModelId",);
 		const versionList = requireNonEmptyArray(versions, "versions",);
+		for (const version of versionList) requireNonEmpty(version, "versions[]",);
 		const body: SavedModelDeleteVersionsRequest = {
 			versions: versionList,
 			removeIntermediate: options?.removeIntermediate ?? true,
@@ -464,7 +471,10 @@ export class SavedModelsResource extends BaseResource {
 	}
 
 	private savedModelPath(savedModelId: string, projectKey?: string,): string {
-		const id = encodeURIComponent(requireNonEmpty(savedModelId, "savedModelId",),);
-		return `/public/api/projects/${this.enc(projectKey,)}/savedmodels/${id}`;
+		const id = encodeURIComponent(requirePathSegment(savedModelId, "savedModelId",),);
+		const project = encodeURIComponent(
+			requirePathSegment(this.resolveProjectKey(projectKey,), "projectKey",),
+		);
+		return `/public/api/projects/${project}/savedmodels/${id}`;
 	}
 }

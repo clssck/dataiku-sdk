@@ -1,4 +1,9 @@
-import type { MlTaskCreateFields, MlTaskReguessOptions, } from "../../resources/ml-tasks.js";
+import {
+	type MlTaskCreateFields,
+	type MlTaskReguessOptions,
+	mlTaskTrainBody,
+	type MlTaskTrainOptions,
+} from "../../resources/ml-tasks.js";
 import {
 	num,
 	parseBooleanOption,
@@ -7,6 +12,7 @@ import {
 	splitCsvFlag,
 } from "../coerce.js";
 import { executionMode, } from "../flags.js";
+import { requirePreviewProjectKey, } from "../helpers/preview.js";
 import { trainedModelCommands, } from "../helpers/trained-model.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
@@ -34,6 +40,27 @@ function taskType(
 		"--task-type must be PREDICTION or CLUSTERING.",
 		"invalid_enum",
 	);
+}
+
+/**
+ * Options of `train`, shared by apply, --dry-run and --plan so the training
+ * target (analysis, task), session name and wait options are read identically.
+ */
+export function mlTaskTrainOptionsFromFlags(
+	args: string[],
+	flags: Record<string, string | boolean>,
+	usage: string,
+): MlTaskTrainOptions {
+	requireArgs(args, 2, usage,);
+	return {
+		analysisId: args[0],
+		mlTaskId: args[1],
+		sessionName: optionalStringFlag(flags, "session-name",),
+		wait: flags["wait"] === true,
+		timeoutMs: num(flags["timeout"], "--timeout",),
+		pollIntervalMs: num(flags["poll-interval"], "--poll-interval",),
+		projectKey: flags["project-key"] as string | undefined,
+	};
 }
 
 /** Task definition flags shared by `create`, `create-for-dataset`, and their --plan. */
@@ -132,18 +159,11 @@ export const mlTaskCommands: Record<string, CommandMeta> = withUsage("ml-task", 
 	},
 	train: {
 		handler: async (c, a, f,) => {
-			const usage = commandUsage("ml-task", "train",);
-			requireArgs(a, 2, usage,);
-			const options = {
-				analysisId: a[0],
-				mlTaskId: a[1],
-				sessionName: optionalStringFlag(f, "session-name",),
-				wait: f["wait"] === true,
-				timeoutMs: num(f["timeout"], "--timeout",),
-				pollIntervalMs: num(f["poll-interval"], "--poll-interval",),
-				projectKey: f["project-key"] as string | undefined,
-			};
+			const options = mlTaskTrainOptionsFromFlags(a, f, commandUsage("ml-task", "train",),);
 			if (executionMode(f,).dryRun) {
+				// The preview names the request apply would send: refuse what apply refuses.
+				mlTaskTrainBody(options,);
+				requirePreviewProjectKey(c, options.projectKey,);
 				return {
 					dryRun: true,
 					action: "train",

@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { APP_MANIFEST_CONCURRENCY_CONTROL, } from "../resources/applications.js";
+import { requirePathSegment, } from "../resources/base.js";
 import {
 	assertDatasetTypeCreatable,
 	buildDatasetCreateBody,
@@ -12,7 +13,7 @@ import {
 	readImportSchemaFile,
 } from "../resources/dataset-file-import.js";
 import { schemaPropagationBody, } from "../resources/flow.js";
-import { mlTaskCreateBody, mlTaskReguessQuery, } from "../resources/ml-tasks.js";
+import { mlTaskCreateBody, mlTaskReguessQuery, mlTaskTrainBody, } from "../resources/ml-tasks.js";
 import {
 	deployRunQuery,
 	experimentsDatasetBody,
@@ -51,7 +52,11 @@ import { parseCodeRunIntegerFlag, resolveCodeInputWithSource, } from "./commands
 import { sanitizeConnectionSecrets, } from "./commands/connection.js";
 import { schemaPropagationOptionsFromFlags, } from "./commands/flow.js";
 import { messagingChannelPlanShape, } from "./commands/messaging-channel.js";
-import { mlTaskFieldsFromFlags, mlTaskReguessOptionsFromFlags, } from "./commands/ml-task.js";
+import {
+	mlTaskFieldsFromFlags,
+	mlTaskReguessOptionsFromFlags,
+	mlTaskTrainOptionsFromFlags,
+} from "./commands/ml-task.js";
 import {
 	deployRunOptionsFromFlags,
 	experimentsDatasetOptionsFromFlags,
@@ -68,6 +73,10 @@ import {
 	recipeCreateOptionsFromFlags,
 	recipePayloadEditFromFlags,
 } from "./commands/recipe.js";
+import {
+	savedModelCreateExternalBody,
+	savedModelDeleteVersionsInput,
+} from "./commands/saved-model.js";
 import {
 	scenarioReporterFromFlags,
 	scenarioRunParams,
@@ -519,19 +528,22 @@ export function commandPlanShape(
 				payload,
 			};
 		}
-		case "ml-task.train":
+		case "ml-task.train": {
+			const options = mlTaskTrainOptionsFromFlags(args, flags, entry.usage,);
+			const body = mlTaskTrainBody(options,);
+			requirePathSegment(requiredProjectKey(), "projectKey",);
 			return {
 				method: "POST",
 				endpoint: projectEndpoint(
-					`/models/lab/${encodeURIComponent(args[0],)}/${encodeURIComponent(args[1],)}/train`,
+					`/models/lab/${encodeURIComponent(options.analysisId,)}/${
+						encodeURIComponent(options.mlTaskId,)
+					}/train`,
 				),
-				identifiers: { analysisId: args[0], mlTaskId: args[1], },
-				payload: {
-					sessionName: flags["session-name"] as string | undefined,
-					runQueue: false,
-				},
-				wait: flags["wait"] === true,
+				identifiers: { analysisId: options.analysisId, mlTaskId: options.mlTaskId, },
+				payload: body,
+				wait: options.wait === true,
 			};
+		}
 		case "wiki.create": {
 			const name = requiredPlanFlag(flags, "name", entry.usage,);
 			const content = textInput(flags,);
@@ -2155,22 +2167,13 @@ export function commandPlanShape(
 				endpoint: "/public/api/admin/groups",
 				payload: requiredPlanJsonInput(flags, entry.usage,),
 			};
-		case "saved-model.create-external": {
-			const config = optionalJsonFlag(flags, "configuration",) ?? optionalJsonFlag(flags, "data",);
+		case "saved-model.create-external":
 			return {
 				method: "POST",
 				endpoint: projectEndpoint("/savedmodels/",),
 				identifiers: { name: id, },
-				payload: {
-					savedModelType: requiredPlanFlag(flags, "type", entry.usage,),
-					name: id,
-					...(typeof flags["prediction-type"] === "string"
-						? { predictionType: flags["prediction-type"], }
-						: {}),
-					...(config ? { proxyModelConfiguration: config, } : {}),
-				},
+				payload: savedModelCreateExternalBody(id, flags,),
 			};
-		}
 		case "saved-model.update-settings":
 			return {
 				method: "PUT",
@@ -2179,21 +2182,13 @@ export function commandPlanShape(
 				payload: requiredPlanJsonInput(flags, entry.usage,),
 			};
 		case "saved-model.delete-versions": {
-			const versionsRaw = args[1];
-			if (typeof versionsRaw !== "string" || versionsRaw.trim() === "") {
-				throw new UsageError(`Usage: ${entry.usage}`,);
-			}
+			requirePathSegment(id, "savedModelId",);
+			requirePathSegment(requiredProjectKey(), "projectKey",);
 			return {
 				method: "POST",
 				endpoint: projectEndpoint(`/savedmodels/${encodeURIComponent(id,)}/actions/delete-versions`,),
 				identifiers: { savedModelId: id, },
-				payload: {
-					versions: versionsRaw.split(",",).map((v,) => v.trim(),).filter((v,) => v.length > 0,),
-					removeIntermediate: parseBooleanOption(
-						flags["remove-intermediate"],
-						"--remove-intermediate",
-					) ?? true,
-				},
+				payload: savedModelDeleteVersionsInput(args, flags, entry.usage,),
 			};
 		}
 		case "saved-model.import-mlflow-version":

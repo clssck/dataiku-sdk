@@ -1,10 +1,91 @@
-import { json, jsonInput, num, parseBooleanOption, requiredJsonInput, } from "../coerce.js";
+import { requirePathSegment, } from "../../resources/base.js";
+import type { SavedModelCreateRequest, } from "../../resources/saved-models.js";
+import {
+	json,
+	jsonFlagOrInput,
+	num,
+	parseBooleanOption,
+	requiredJsonInput,
+	splitCsvFlag,
+} from "../coerce.js";
 import { executionMode, } from "../flags.js";
+import { requirePreviewProjectKey, } from "../helpers/preview.js";
 import { trainedModelCommands, } from "../helpers/trained-model.js";
 import { readIfExists, skipResult, } from "../output.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
 import { requireArgs, UsageError, } from "../usage.js";
+
+/**
+ * Body of POST /savedmodels/ for `create-external`, shared by apply, --dry-run
+ * and --plan so they validate identically. The PROXY_MODEL protocol settings
+ * come from --configuration or, alternatively, --data/--data-file/--stdin.
+ */
+export function savedModelCreateExternalBody(
+	name: string,
+	f: Record<string, string | boolean>,
+): SavedModelCreateRequest {
+	const savedModelType = (f["type"] as string | undefined)?.trim();
+	if (savedModelType !== "MLFLOW_PYFUNC" && savedModelType !== "PROXY_MODEL") {
+		throw new UsageError(
+			"--type must be MLFLOW_PYFUNC or PROXY_MODEL.",
+			"invalid_enum",
+		);
+	}
+	const predictionTypeRaw = f["prediction-type"] as string | undefined;
+	const predictionType = predictionTypeRaw === undefined || predictionTypeRaw === ""
+		? undefined
+		: predictionTypeRaw.trim();
+	if (
+		predictionType !== undefined
+		&& predictionType !== "BINARY_CLASSIFICATION"
+		&& predictionType !== "MULTICLASS"
+		&& predictionType !== "REGRESSION"
+	) {
+		throw new UsageError(
+			"--prediction-type must be BINARY_CLASSIFICATION, MULTICLASS, or REGRESSION.",
+			"invalid_enum",
+		);
+	}
+	const configuration = jsonFlagOrInput(f, "configuration",);
+	if (savedModelType === "PROXY_MODEL" && configuration === undefined) {
+		throw new UsageError(
+			'--configuration JSON is required for PROXY_MODEL (e.g. {"protocol":"sagemaker","region":"eu-west-1"}).',
+			"missing_required_flag",
+		);
+	}
+	return {
+		savedModelType,
+		name,
+		...(predictionType !== undefined ? { predictionType, } : {}),
+		...(configuration !== undefined ? { proxyModelConfiguration: configuration, } : {}),
+	};
+}
+
+/**
+ * Version ids and options of `delete-versions`, shared by apply, --dry-run and
+ * --plan so they accept exactly the same input. A comma-only or blank list names
+ * no version and is refused rather than sent as an empty delete.
+ */
+export function savedModelDeleteVersionsInput(
+	args: string[],
+	f: Record<string, string | boolean>,
+	usage: string,
+): { versions: string[]; removeIntermediate: boolean; } {
+	requireArgs(args, 2, usage,);
+	const versions = splitCsvFlag(args[1],);
+	if (versions.length === 0) {
+		throw new UsageError(
+			"<versionsCSV> must contain at least one version id.",
+			"validation_failed",
+		);
+	}
+	return {
+		versions,
+		removeIntermediate: parseBooleanOption(f["remove-intermediate"], "--remove-intermediate",)
+			?? true,
+	};
+}
 
 /**
  * Mutating actions accept --plan (buildMutationPlan in plans.ts owns the
@@ -19,42 +100,8 @@ export const savedModelCommands: Record<string, CommandMeta> = withUsage("saved-
 	},
 	"create-external": {
 		handler: async (c, a, f,) => {
-			const usage = commandUsage("saved-model", "create-external",);
-			requireArgs(a, 1, usage,);
-			const savedModelType = (f["type"] as string | undefined)?.trim();
-			if (savedModelType !== "MLFLOW_PYFUNC" && savedModelType !== "PROXY_MODEL") {
-				throw new UsageError(
-					"--type must be MLFLOW_PYFUNC or PROXY_MODEL.",
-					"invalid_enum",
-				);
-			}
-			const predictionTypeRaw = f["prediction-type"] as string | undefined;
-			const predictionType = predictionTypeRaw === undefined || predictionTypeRaw === ""
-				? undefined
-				: predictionTypeRaw.trim();
-			if (
-				predictionType !== undefined
-				&& predictionType !== "BINARY_CLASSIFICATION"
-				&& predictionType !== "MULTICLASS"
-				&& predictionType !== "REGRESSION"
-			) {
-				throw new UsageError(
-					"--prediction-type must be BINARY_CLASSIFICATION, MULTICLASS, or REGRESSION.",
-					"invalid_enum",
-				);
-			}
-			const configuration = f["configuration"] !== undefined
-				? requiredJsonInput(
-					f,
-					"--configuration must be a JSON object (--data/--data-file/--stdin).",
-				)
-				: jsonInput(f,);
-			if (savedModelType === "PROXY_MODEL" && configuration === undefined) {
-				throw new UsageError(
-					'--configuration JSON is required for PROXY_MODEL (e.g. {"protocol":"sagemaker","region":"eu-west-1"}).',
-					"missing_required_flag",
-				);
-			}
+			requireArgs(a, 1, commandUsage("saved-model", "create-external",),);
+			const payload = savedModelCreateExternalBody(a[0], f,);
 			const projectKey = f["project-key"] as string | undefined;
 			if (executionMode(f,).dryRun) {
 				return {
@@ -63,27 +110,13 @@ export const savedModelCommands: Record<string, CommandMeta> = withUsage("saved-
 					resource: "saved-model",
 					id: a[0],
 					projectKey,
-					payload: {
-						savedModelType,
-						name: a[0],
-						...(predictionType !== undefined ? { predictionType, } : {}),
-						...(configuration !== undefined
-							? { proxyModelConfiguration: configuration, }
-							: {}),
-					},
+					payload,
 				};
 			}
-			return c.savedModels.createExternal({
-				savedModelType,
-				name: a[0],
-				...(predictionType !== undefined ? { predictionType, } : {}),
-				...(configuration !== undefined
-					? { proxyModelConfiguration: configuration, }
-					: {}),
-			}, projectKey,);
+			return c.savedModels.createExternal(payload, projectKey,);
 		},
 		description:
-			"Create a saved model for MLflow or external (proxy) models. --type selects savedModelType; --prediction-type is BINARY_CLASSIFICATION, MULTICLASS, or REGRESSION; --configuration (JSON via --data/--data-file/--stdin) is the PROXY_MODEL protocol configuration forwarded as proxyModelConfiguration.",
+			"Create a saved model for MLflow or external (proxy) models. --type selects savedModelType; --prediction-type is BINARY_CLASSIFICATION, MULTICLASS, or REGRESSION; --configuration JSON (or, alternatively, --data JSON) is the PROXY_MODEL protocol configuration forwarded as proxyModelConfiguration.",
 		examples: [
 			"dss saved-model create-external 'MLflow Demo' --type MLFLOW_PYFUNC --prediction-type BINARY_CLASSIFICATION",
 			'dss saved-model create-external \'SageMaker Model\' --type PROXY_MODEL --prediction-type BINARY_CLASSIFICATION --data \'{"protocol":"sagemaker","region":"eu-west-1"}\'',
@@ -200,19 +233,16 @@ export const savedModelCommands: Record<string, CommandMeta> = withUsage("saved-
 	},
 	"delete-versions": {
 		handler: async (c, a, f,) => {
-			const usage = commandUsage("saved-model", "delete-versions",);
-			requireArgs(a, 2, usage,);
-			const versions = a[1].split(",",).map((v,) => v.trim(),).filter((v,) => v.length > 0,);
-			if (versions.length === 0) {
-				throw new UsageError(
-					"<versionsCSV> must contain at least one version id.",
-					"validation_failed",
-				);
-			}
-			const removeIntermediate = parseBooleanOption(f["remove-intermediate"], "--remove-intermediate",)
-				?? true;
+			const { versions, removeIntermediate, } = savedModelDeleteVersionsInput(
+				a,
+				f,
+				commandUsage("saved-model", "delete-versions",),
+			);
 			const projectKey = f["project-key"] as string | undefined;
 			if (executionMode(f,).dryRun) {
+				// The preview names the route apply would send: refuse what the SDK path builder refuses.
+				requirePathSegment(a[0], "savedModelId",);
+				requirePreviewProjectKey(c, projectKey,);
 				return {
 					dryRun: true,
 					action: "delete-versions",

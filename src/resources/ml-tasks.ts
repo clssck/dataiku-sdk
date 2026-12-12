@@ -5,7 +5,13 @@ import {
 	pollRequestOptions,
 	validateWaitBudgetMs,
 } from "../utils/polling.js";
-import { BaseResource, requireArrayResponse, requireNonEmpty, requireObject, } from "./base.js";
+import {
+	BaseResource,
+	requireArrayResponse,
+	requireNonEmpty,
+	requireObject,
+	requirePathSegment,
+} from "./base.js";
 import { TrainedModel, } from "./trained-model.js";
 
 const TRAIN_POLL_INTERVAL_MS = 5_000;
@@ -225,6 +231,47 @@ export function mlTaskCreateBody(opts: MlTaskCreateFields,): Record<string, unkn
 	};
 }
 
+/**
+ * Validate a training request and build the POST .../train body (pure; shared
+ * with the CLI's --dry-run and --plan). Every check runs before any request:
+ * session fields, the wait options (`pollIntervalMs`/`timeoutMs` require
+ * `wait`), and both task path segments, so invalid input never starts
+ * training work on the server.
+ */
+export function mlTaskTrainBody(opts: MlTaskTrainOptions,): Record<string, unknown> {
+	if (opts.sessionName !== undefined) requireNonEmpty(opts.sessionName, "sessionName",);
+	if (opts.sessionDescription !== undefined) {
+		requireNonEmpty(opts.sessionDescription, "sessionDescription",);
+	}
+	const explicitIntervalMs = opts.pollIntervalMs;
+	if (explicitIntervalMs !== undefined && opts.wait !== true) {
+		throw new ClientValidationError(
+			"pollIntervalMs requires wait: true.",
+			"validation_failed",
+		);
+	}
+	if (
+		explicitIntervalMs !== undefined
+		&& (!Number.isFinite(explicitIntervalMs,) || explicitIntervalMs <= 0)
+	) {
+		throw new ClientValidationError(
+			"pollIntervalMs must be a finite positive number.",
+			"validation_failed",
+		);
+	}
+	if (opts.timeoutMs !== undefined && opts.wait !== true) {
+		throw new ClientValidationError("timeoutMs requires wait: true.", "validation_failed",);
+	}
+	validateWaitBudgetMs(opts.timeoutMs,);
+	requirePathSegment(opts.analysisId, "analysisId",);
+	requirePathSegment(opts.mlTaskId, "mlTaskId",);
+	return {
+		sessionName: opts.sessionName,
+		sessionDescription: opts.sessionDescription,
+		runQueue: opts.runQueue ?? false,
+	};
+}
+
 export class MlTasksResource extends BaseResource {
 	/** Create a prediction or clustering task in an existing visual analysis. */
 	async create(opts: MlTaskCreateOptions,): Promise<MlTaskCreateResult> {
@@ -283,42 +330,12 @@ export class MlTasksResource extends BaseResource {
 	 * throwing, so a caller can distinguish "still training" from "finished".
 	 */
 	async train(opts: MlTaskTrainOptions,): Promise<MlTaskTrainResult> {
-		if (opts.sessionName !== undefined) requireNonEmpty(opts.sessionName, "sessionName",);
-		if (opts.sessionDescription !== undefined) {
-			requireNonEmpty(opts.sessionDescription, "sessionDescription",);
-		}
-		// Deadline validation happens before any network request: a malformed
-		// budget must not start training work on the server.
+		// Validation (session fields, wait options, task ids) happens before any
+		// network request: malformed input must not start training work.
+		const body = mlTaskTrainBody(opts,);
 		const explicitIntervalMs = opts.pollIntervalMs;
-		if (explicitIntervalMs !== undefined && opts.wait !== true) {
-			throw new ClientValidationError(
-				"pollIntervalMs requires wait: true.",
-				"validation_failed",
-			);
-		}
-		if (
-			explicitIntervalMs !== undefined
-			&& (!Number.isFinite(explicitIntervalMs,) || explicitIntervalMs <= 0)
-		) {
-			throw new ClientValidationError(
-				"pollIntervalMs must be a finite positive number.",
-				"validation_failed",
-			);
-		}
-		if (opts.timeoutMs !== undefined && opts.wait !== true) {
-			throw new ClientValidationError("timeoutMs requires wait: true.", "validation_failed",);
-		}
-		validateWaitBudgetMs(opts.timeoutMs,);
-
 		const taskPath = this.taskPath(opts.analysisId, opts.mlTaskId, opts.projectKey,);
-		const session = await this.client.post<MlTaskTrainingSession>(
-			`${taskPath}/train`,
-			{
-				sessionName: opts.sessionName,
-				sessionDescription: opts.sessionDescription,
-				runQueue: opts.runQueue ?? false,
-			},
-		);
+		const session = await this.client.post<MlTaskTrainingSession>(`${taskPath}/train`, body,);
 		if (opts.wait !== true) return session;
 
 		const deadlineMs = opts.timeoutMs ?? TRAIN_DEFAULT_TIMEOUT_MS;
@@ -522,8 +539,11 @@ export class MlTasksResource extends BaseResource {
 	}
 
 	private taskPath(analysisId: string, mlTaskId: string, projectKey?: string,): string {
-		const analysis = encodeURIComponent(requireNonEmpty(analysisId, "analysisId",),);
-		const task = encodeURIComponent(requireNonEmpty(mlTaskId, "mlTaskId",),);
-		return `/public/api/projects/${this.enc(projectKey,)}/models/lab/${analysis}/${task}`;
+		const analysis = encodeURIComponent(requirePathSegment(analysisId, "analysisId",),);
+		const task = encodeURIComponent(requirePathSegment(mlTaskId, "mlTaskId",),);
+		const project = encodeURIComponent(
+			requirePathSegment(this.resolveProjectKey(projectKey,), "projectKey",),
+		);
+		return `/public/api/projects/${project}/models/lab/${analysis}/${task}`;
 	}
 }

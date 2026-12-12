@@ -327,13 +327,28 @@ function parseJsonSource(text: string, source: string, kind: "object" | "any",):
 	return value;
 }
 
+/**
+ * Resolves JSON from --stdin/--data-file/--data (exactly one) and, when
+ * `inlineFlag` names a value flag, from that flag too; mixing sources conflicts.
+ */
 function resolveJsonSourceText(
 	flags: Record<string, string | boolean>,
 	kind: "object" | "any",
+	inlineFlag?: string,
 ): unknown {
-	const source = selectSingleSource(flags, JSON_SOURCE_FLAGS,);
+	const source = selectSingleSource(
+		flags,
+		inlineFlag === undefined ? JSON_SOURCE_FLAGS : [inlineFlag, ...JSON_SOURCE_FLAGS,],
+	);
 	if (source === undefined) return undefined;
 	if (source === "stdin") return parseJsonSource(readStdinText(), "stdin", kind,);
+	if (source === inlineFlag) {
+		const inlineValue = flags[source];
+		if (typeof inlineValue !== "string" || inlineValue.trim().length === 0) {
+			throw new UsageError(`--${source} requires a JSON value.`, "invalid_flag_value",);
+		}
+		return parseJsonSource(inlineValue, `--${source}`, kind,);
+	}
 	if (source === "data-file") {
 		const fileValue = flags["data-file"];
 		if (typeof fileValue === "string") {
@@ -343,6 +358,17 @@ function resolveJsonSourceText(
 	const dataValue = flags["data"];
 	if (typeof dataValue === "string") return parseJsonSource(dataValue, "--data", kind,);
 	throw new UsageError("JSON input source is present but has no value.", "invalid_flag_value",);
+}
+
+/**
+ * A JSON object from the inline `--<name>` flag or, alternatively, from
+ * --data/--data-file/--stdin; supplying more than one source is a conflict.
+ */
+export function jsonFlagOrInput(
+	flags: Record<string, string | boolean>,
+	name: string,
+): Record<string, unknown> | undefined {
+	return resolveJsonSourceText(flags, "object", name,) as Record<string, unknown> | undefined;
 }
 
 export function jsonInput(
