@@ -73,6 +73,29 @@ Live agent runs require Linux with Landlock and a `setpriv` that supports `--lan
 - Instance cleanup requires proof of ownership. The runner must observe a standalone successful creation command for this template on the live OMP stream. The generated app must list the exact key, and `app delete-instance --expect-project-incarnation` rechecks the creation receipt's `projectIncarnationHash`. A saved recording, a project that merely appeared after setup, or a mixed shell command cannot authorize deletion. Missing or ambiguous evidence, an unreadable instance list, or a failed deletion retains the template for manual reconciliation. Previews and definitive `CREATE_FAILED` rejections do not count as creations. Resolve any dependents before manually removing a retained `AGENTEVAL_NATIVE_APP_*` project. When setup confirmed its identity, `report.json` includes the retained template's original `projectIncarnationHash` for that check.
 - Test the graders and cleanup without credentials or network access: `bun --no-env-file test tests/agent-eval*.test.ts`.
 
+### Compare agent efficiency
+
+Rescore recorded attempts together, without calling DSS or modifying reports:
+
+```bash
+bun --no-env-file scripts/agent-eval/efficiency.ts --format markdown .agent-eval/RUN1 .agent-eval/RUN2
+```
+
+Default output is JSON. Compare the same cases, model and limits. Include failed attempts:
+cost and turns per completed task divide the total across attempts by the number of successes.
+Missing measurements are not zero. The `o200k_base` count covers all recorded tool-result text,
+including local files and shell processing. It is not the provider's billable input. Model wall
+time includes network and streaming; DSS wait is the remaining time until a tool running `dss`
+returns, not server execution time. Overlapping waits count once. Hidden reasoning time is unknown.
+
+Discovery counts turns using search, docs or command metadata. Recovery counts tool-using
+turns immediately following observed errors. Evidence milestones measure extra turns before the
+final answer, not whether that answer passes. Use `--connection NAME` to pin the managed
+connection for a review. For tasks without automatic evidence, pass `--annotations FILE`
+with `{"version":1,"required":{"native-app":["verified-save"]},"marks":[{"case":"native-app","run":"RUN1","milestone":"verified-save","turn":8,"quote":"…"}]}`.
+Use a non-sensitive, exact excerpt from the scoped DSS result, not a command argument. Turn
+numbers start at one. Annotations cannot override automatic milestones or authorize cleanup.
+
 ## Releases
 
 Dispatch `release.yml` from current `main` with a patch, minor, or major bump. Releases are serialized without cancelling an active release; stale dispatches fail rather than releasing a different revision.

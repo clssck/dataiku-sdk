@@ -350,6 +350,35 @@ describe("mutating calls", () => {
 		],);
 	});
 
+	it("does not mistake parsed JSON help for an applied action, even inside batches", () => {
+		const create = ["app", "create-instance", "APP",];
+		const literal = ["app", "create-instance", "--", "--help",];
+		const malformed = [...create, "--help", "--project-key",];
+		const opaque = ["batch", "--data-file", "steps.json",];
+		const batch = [
+			"batch",
+			"--data",
+			JSON.stringify([
+				[...create, "--help",],
+				[...create, "-h",],
+				literal,
+				opaque,
+			],),
+		];
+		const invocations = [[...create, "--help",], [...batch, "-h",], batch, malformed,]
+			.map(argv => ({ tool: "bash", toolCallId: "t", argv, }),);
+		const physical = JSON.stringify(invocations,);
+		expect(
+			findMutatingCalls(
+				invocations,
+				action => action === "app.create-instance" || action === "batch.run",
+			),
+		)
+			.toEqual([literal, opaque, malformed,],);
+		expect(JSON.stringify(invocations,),).toBe(physical,);
+		expect(dssActionOf(invocations[0].argv,),).toBe("app.create-instance",);
+	});
+
 	it("resolves resource.action from argv", () => {
 		expect(dssActionOf(["recipe", "cat", "x",],),).toBe("recipe.cat",);
 		expect(dssActionOf(["--help",],),).toBeUndefined();

@@ -30,6 +30,7 @@ import {
 	type RunOutcome,
 	type Verdict,
 } from "./agent-eval/cases.js";
+import { aggregateEfficiency, scoreCaseEfficiency, } from "./agent-eval/efficiency.js";
 import { type CaseRecord, renderReportMarkdown, type RunReport, } from "./agent-eval/report.js";
 import {
 	appliedDssCalls,
@@ -407,6 +408,7 @@ async function runCase(
 	environment: Environment,
 	options: AgentEvalOptions,
 	outDir: string,
+	runId: string,
 ): Promise<CaseRecord> {
 	const { credentials, } = environment;
 	const projectKey = newProjectKey(evalCase.id,);
@@ -458,6 +460,7 @@ async function runCase(
 	};
 	let agentRan = false;
 	let sessionMetrics: SessionMetrics | undefined;
+	let scoringMetrics: SessionMetrics | undefined;
 	try {
 		// Install under the exact same policy before creating anything on DSS.
 		const scope = agentWriteScope(agentRoot,);
@@ -557,6 +560,7 @@ async function runCase(
 			? parseSessionLog(agent.stdout, observed ? "process" : "recording",)
 			: undefined;
 		if (metrics) {
+			scoringMetrics = metrics;
 			if (observed) sessionMetrics = metrics;
 			record.sessionFile = `${evalCase.id}.session.jsonl`;
 			await Bun.write(path.join(outDir, record.sessionFile,), agent.stdout, { createPath: false, },);
@@ -613,6 +617,13 @@ async function runCase(
 		}
 		if (!record.cleanedUp && project.incarnation) record.projectIncarnationHash = project.incarnation;
 	}
+	record.efficiency = scoreCaseEfficiency({
+		caseId: evalCase.id,
+		runId,
+		success: record.success,
+		metrics: scoringMetrics,
+		expected: { projectKey, connection: ctx.connection, },
+	},);
 	return record;
 }
 
@@ -730,7 +741,7 @@ async function main(): Promise<void> {
 	const records: CaseRecord[] = [];
 	for (const evalCase of selected) {
 		if (interrupted) break;
-		records.push(await runCase(evalCase, environment, options, outDir,),);
+		records.push(await runCase(evalCase, environment, options, outDir, runId,),);
 	}
 
 	const report: RunReport = {
@@ -741,6 +752,9 @@ async function main(): Promise<void> {
 		model: options.model || records.find((record,) => record.model,)?.model || "",
 		maxTime: options.maxTime,
 		cases: records,
+		efficiency: aggregateEfficiency(
+			records.flatMap(record => record.efficiency ? [record.efficiency,] : [],),
+		),
 	};
 	const redact = (text: string,) => text.replaceAll(environment.credentials.apiKey, "[redacted]",);
 	const markdown = renderReportMarkdown(report,);

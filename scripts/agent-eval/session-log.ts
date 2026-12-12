@@ -52,6 +52,50 @@ export interface DssToolResult {
 	failed: boolean;
 }
 
+/** One tool call of a model turn, with its textual result when one was logged. */
+export interface SessionToolCall {
+	id: string;
+	name: string;
+	/** Literal shell command or eval code when available. */
+	input: string;
+	path?: string;
+	invocations: string[][];
+	/** Epoch ms of a recorded result, when known. */
+	resultAtMs?: number;
+}
+
+export interface SessionToolResult {
+	name: string;
+	call?: SessionToolCall;
+	/** Text blocks of the result joined by newlines; media blocks are not text. */
+	text: string;
+	failed: boolean;
+	/** Position of the latest assistant message when the result appeared in the recording. */
+	afterTurn: number;
+	/** Epoch ms the result was recorded (tool end), when the message carries it. */
+	timestampMs?: number;
+}
+
+/** One assistant message (model request) with the timing and usage the log reports. */
+export interface SessionTurn {
+	/** 1-based position among assistant messages. */
+	turn: number;
+	/** Request start, epoch ms (`message.timestamp`). */
+	startedAtMs?: number;
+	/** Local time the response finished streaming, epoch ms (`message.completedAt`). */
+	completedAtMs?: number;
+	/** Provider request duration, ms (`message.duration`). */
+	durationMs?: number;
+	/** Time to first streamed token, ms (`message.ttft`). */
+	firstTokenMs?: number;
+	/** Each missing provider field remains undefined. */
+	usage: Partial<Omit<SessionTokens, "total">>;
+	/** The message carries any non-empty text. */
+	hasText: boolean;
+	stopReason?: string;
+	calls: SessionToolCall[];
+}
+
 export interface SessionMetrics {
 	model?: string;
 	startedAt?: string;
@@ -73,12 +117,13 @@ export interface SessionMetrics {
 	turns: { count: number; firstTurnContextTokens: number; lastTurnContextTokens: number; };
 	dssOutputChars: number;
 	finalAnswer: string;
+	/** Every assistant message in order, with its tool calls and their results. */
+	steps: SessionTurn[];
+	/** Every recorded tool-result message, including non-DSS and unmatched results. */
+	toolResults: SessionToolResult[];
 }
 
-interface ToolCallRecord {
-	id: string;
-	name: string;
-	invocations: string[][];
+interface ToolCallRecord extends SessionToolCall {
 	direct: boolean;
 }
 
@@ -97,6 +142,8 @@ export function parseSessionLog(
 		turns: { count: 0, firstTurnContextTokens: 0, lastTurnContextTokens: 0, },
 		dssOutputChars: 0,
 		finalAnswer: "",
+		steps: [],
+		toolResults: [],
 	};
 	const calls = new Map<string, ToolCallRecord>();
 	// The eval kernel persists across calls, so a helper defined once stays callable.
@@ -129,6 +176,24 @@ export function parseSessionLog(
 				if (metrics.turns.count === 1) metrics.turns.firstTurnContextTokens = context;
 				metrics.turns.lastTurnContextTokens = context;
 			}
+			const turn: SessionTurn = {
+				turn: metrics.steps.length + 1,
+				startedAtMs: epochMs(message["timestamp"],),
+				completedAtMs: epochMs(message["completedAt"],),
+				durationMs: nonnegative(message["duration"],),
+				firstTokenMs: nonnegative(message["ttft"],),
+				usage: {
+					input: nonnegative(usage?.["input"],),
+					output: nonnegative(usage?.["output"],),
+					cacheRead: nonnegative(usage?.["cacheRead"],),
+					cacheWrite: nonnegative(usage?.["cacheWrite"],),
+					cost: nonnegative(asRecord(usage?.["cost"],)?.["total"],),
+				},
+				hasText: false,
+				stopReason: typeof message["stopReason"] === "string" ? message["stopReason"] : undefined,
+				calls: [],
+			};
+			metrics.steps.push(turn,);
 			const text: string[] = [];
 			for (const part of content) {
 				const block = asRecord(part,);
@@ -150,12 +215,17 @@ export function parseSessionLog(
 					: [];
 				const direct = source === "process" && name === "bash"
 					&& segments?.length === 1 && segments[0][0] === "dss";
-				calls.set(id, { id, name, invocations, direct, },);
+				const input = typeof command === "string" ? command : typeof code === "string" ? code : "";
+				const path = typeof args["path"] === "string" ? args["path"] : undefined;
+				const call = { id, name, input, path, invocations, direct, };
+				calls.set(id, call,);
+				turn.calls.push(call,);
 				for (const argv of invocations) {
 					metrics.dssInvocations.push({ tool: name, toolCallId: id, argv, },);
 				}
 			}
 			const answer = text.join("",).trim();
+			turn.hasText = answer !== "";
 			if (answer) metrics.finalAnswer = answer;
 			continue;
 		}
@@ -164,12 +234,25 @@ export function parseSessionLog(
 			const call = typeof message["toolCallId"] === "string"
 				? calls.get(message["toolCallId"],)
 				: undefined;
-			if (!call || call.invocations.length === 0) continue;
+			const raw = message["content"];
 			const text = content
-				.map((part,) => asRecord(part,),)
-				.filter((block,) => block?.["type"] === "text" && typeof block["text"] === "string",)
-				.map((block,) => String(block?.["text"],),)
+				.flatMap((part,) => {
+					const block = asRecord(part,);
+					return block?.["type"] === "text" && typeof block["text"] === "string" ? [block["text"],] : [];
+				},)
 				.join("\n",);
+			const errors = call?.invocations.length ? extractDssErrors(text,) : [];
+			const result: SessionToolResult = {
+				name: call?.name ?? (typeof message["toolName"] === "string" ? message["toolName"] : "unknown"),
+				call,
+				text: typeof raw === "string" ? raw : text,
+				failed: message["isError"] === true || errors.length > 0,
+				afterTurn: metrics.steps.length,
+				timestampMs: epochMs(message["timestamp"],),
+			};
+			metrics.toolResults.push(result,);
+			if (call) call.resultAtMs ??= result.timestampMs;
+			if (!call || call.invocations.length === 0) continue;
 			metrics.dssOutputChars += text.length;
 			metrics.dssResults.push({
 				tool: call.name,
@@ -179,7 +262,6 @@ export function parseSessionLog(
 				direct: call.direct,
 				failed: message["isError"] === true,
 			},);
-			const errors = extractDssErrors(text,);
 			errors.forEach((error, index,) => {
 				const failed: FailedDssCall = { ...error, tool: call.name, toolCallId: call.id, argv: null, };
 				if (call.invocations.length === 1) failed.argv = call.invocations[0] ?? null;
@@ -593,6 +675,14 @@ function numberOr0(value: unknown,): number {
 	return typeof value === "number" && Number.isFinite(value,) ? value : 0;
 }
 
+function nonnegative(value: unknown,): number | undefined {
+	return typeof value === "number" && Number.isFinite(value,) && value >= 0 ? value : undefined;
+}
+
+function epochMs(value: unknown,): number | undefined {
+	return nonnegative(typeof value === "string" ? Date.parse(value,) : value,);
+}
+
 // ---------------------------------------------------------------------------
 // Effective commands. Keep physical invocations intact for reporting and receipts.
 // ---------------------------------------------------------------------------
@@ -609,7 +699,7 @@ export function commandArgs(argv: string[],): ParsedArgs {
 }
 
 function preview({ positional, flags, }: ParsedArgs,): boolean {
-	return flags["dry-run"] === true || flags["plan"] === true
+	return flags["help"] === true || flags["dry-run"] === true || flags["plan"] === true
 		|| (positional[0] === "cleanup" && flags["apply"] !== true);
 }
 

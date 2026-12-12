@@ -1,6 +1,11 @@
 /** Pure report model + Markdown rendering + mutating-call classification for the agent eval. */
 import type { CliVersionPayload, } from "../../src/cli/version.js";
 import {
+	type CaseEfficiency,
+	type EfficiencyAggregate,
+	renderEfficiencyMarkdown,
+} from "./efficiency.js";
+import {
 	appliedDssCalls,
 	type DssInvocation,
 	type FailedDssCall,
@@ -31,6 +36,7 @@ export interface CaseRecord {
 	turns: { count: number; firstTurnContextTokens: number; lastTurnContextTokens: number; };
 	/** Characters of tool output from calls that ran `dss` (what the CLI added to the context). */
 	dssOutputChars: number;
+	efficiency?: CaseEfficiency;
 	finalAnswer: string;
 	sessionFile?: string;
 	/** Setup/run error that kept the case from reaching verification. */
@@ -46,6 +52,7 @@ export interface RunReport {
 	model: string;
 	maxTime: string;
 	cases: CaseRecord[];
+	efficiency?: EfficiencyAggregate;
 }
 
 /**
@@ -87,12 +94,12 @@ export function renderReportMarkdown(report: RunReport,): string {
 			report.cli.buildRevision ?? report.cli.gitRevision ?? "unknown revision"
 		})`,
 		"",
-		"| Case | Result | Time | Turns | Tool calls | dss calls | Failed dss | Tokens (total / output) | Agent base context | CLI output |",
+		`| Case | Result | Time | Turns with usage | Tool calls | dss calls | Failed dss | Tokens (total / output) | Agent base context | ${
+			report.efficiency ? "DSS-call output chars" : "Legacy CLI output (~chars / 4)"
+		} |`,
 		"| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
 	];
 	for (const record of report.cases) {
-		// ~4 chars per token: the CLI's share of what every later turn re-reads.
-		const cliTokens = Math.round(record.dssOutputChars / 4,);
 		lines.push(
 			`| ${record.id} | ${record.success ? "PASS" : "FAIL"} | ${
 				Math.round(record.durationMs / 1000,)
@@ -102,13 +109,26 @@ export function renderReportMarkdown(report: RunReport,): string {
 					(record.tokens.output / 1000).toFixed(1,)
 				}k `
 				+ `| ${(record.turns.firstTurnContextTokens / 1000).toFixed(1,)}k `
-				+ `| ~${(cliTokens / 1000).toFixed(1,)}k |`,
+				+ `| ${
+					report.efficiency
+						? record.dssOutputChars
+						: `~${(Math.round(record.dssOutputChars / 4,) / 1000).toFixed(1,)}k`
+				} |`,
 		);
 	}
 	lines.push(
 		"",
-		"Total tokens ≈ turns × context: each turn re-reads the agent's base context (system prompt, tools, skill) plus everything so far. CLI output is the part the CLI controls; fewer turns cut the total most.",
+		"Provider token totals include the context processed on each turn. The DSS-call output column reflects transcript volume, not provider usage.",
 	);
+	if (report.efficiency) {
+		lines.push(
+			"",
+			renderEfficiencyMarkdown(
+				report.cases.flatMap(record => record.efficiency ? [record.efficiency,] : [],),
+				report.efficiency,
+			).trimEnd(),
+		);
+	}
 	lines.push("", "## Verdicts", "",);
 	for (const record of report.cases) {
 		const tools = Object.entries(record.toolCallsByTool,).map(([name, count,],) =>
