@@ -6,12 +6,14 @@
       "name": "dataiku-sdk",
       "dependencies": {
         "@sinclair/typebox": "^0.34.52",
+        "hyparquet": "1.35.1",
         "node-stream-zip": "^1.17.0",
       },
       "devDependencies": {
         "@oxlint/plugins": "1.97.0",
         "@types/bun": "^1.4.5",
         "dprint": "^0.66.3",
+        "hyparquet-writer": "^0.18.9",
         "js-tiktoken": "1.0.21",
         "oxlint": "1.97.0",
         "oxlint-tsgolint": "7.0.2009",
@@ -170,6 +172,10 @@
     "bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
     "dprint": ["dprint@0.66.3", "", { "optionalDependencies": { "@dprint/android-arm64": "0.66.3", "@dprint/android-x64": "0.66.3", "@dprint/darwin-arm64": "0.66.3", "@dprint/darwin-x64": "0.66.3", "@dprint/freebsd-arm64": "0.66.3", "@dprint/freebsd-x64": "0.66.3", "@dprint/linux-arm64-glibc": "0.66.3", "@dprint/linux-arm64-musl": "0.66.3", "@dprint/linux-loong64-glibc": "0.66.3", "@dprint/linux-loong64-musl": "0.66.3", "@dprint/linux-ppc64-glibc": "0.66.3", "@dprint/linux-ppc64-musl": "0.66.3", "@dprint/linux-riscv64-glibc": "0.66.3", "@dprint/linux-riscv64-musl": "0.66.3", "@dprint/linux-s390x-glibc": "0.66.3", "@dprint/linux-x64-glibc": "0.66.3", "@dprint/linux-x64-musl": "0.66.3", "@dprint/win32-arm64": "0.66.3", "@dprint/win32-x64": "0.66.3" }, "hasInstallScript": true, "bin": { "dprint": "bin.cjs" } }, "sha512-IQ676qiw+XSzz3RN0SHTNGXz7cLk5FK7/1fTgpbfCjn8R/9xJ5PkdmAtlco7vVwKpTMoXRH2qeKTpsXFJHSQhA=="],
+
+    "hyparquet": ["hyparquet@1.35.1", "", {}, "sha512-dFXyV240qENWh0KIcfBoZLvVJlV5cHIn7s+YugA4s/qceJdS/MzOQenNrM74gaM+8MCCJZm2ZasbJpHDGT8/0A=="],
+
+    "hyparquet-writer": ["hyparquet-writer@0.18.9", "", { "dependencies": { "hyparquet": "1.35.1" } }, "sha512-h7iqkKjilAWEyTROtfJgIW6iyy7iGzNQZgyf4hisNsEua6ZFfPTlIi2EP2/l0++v128V2UzzMC5aHm66InFb5g=="],
 
     "js-tiktoken": ["js-tiktoken@1.0.21", "", { "dependencies": { "base64-js": "^1.5.1" } }, "sha512-biOj/6M5qdgx5TKjDnFT1ymSpM5tbd3ylwDtrQvFQSu0Z7bBYko2dF+W/aUkXUPuk6IVpRxk/3Q2sHOzGlS36g=="],
 

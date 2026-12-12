@@ -79,6 +79,9 @@ function exampleArgv(example: string,): string[] | undefined {
 }
 
 function fixtureContent(file: string,): string {
+	// `dataset import-file` examples: one-column inputs and the schema that matches them.
+	if (file.endsWith(".schema.json",)) return '{"columns":[{"name":"sweep","type":"string"}]}';
+	if (file.endsWith(".jsonl",)) return '{"sweep":"x"}\n';
 	switch (extname(file,)) {
 		case ".json":
 			return "{}";
@@ -93,13 +96,17 @@ function fixtureContent(file: string,): string {
 
 /** Create, under `home`, every relative input file the example names, so it is not inconclusive for want of a file. */
 function provideInputFiles(argv: string[], home: string,): void {
-	argv.forEach((token, index,) => {
-		if (!INPUT_FILE_FLAG.test(token,)) return;
-		const value = token.includes("=",) ? token.slice(token.indexOf("=",) + 1,) : argv[index + 1];
+	const provide = (value: string | undefined,): void => {
 		if (value === undefined || isAbsolute(value,) || value.split("/",).includes("..",)) return;
 		const target = join(home, value,);
 		mkdirSync(dirname(target,), { recursive: true, },);
 		writeFileSync(target, fixtureContent(value,),);
+	};
+	argv.forEach((token, index,) => {
+		// `dataset import-file NAME ./file` names its input file positionally.
+		if (argv[1] === "import-file" && index === 3) provide(token,);
+		if (!INPUT_FILE_FLAG.test(token,)) return;
+		provide(token.includes("=",) ? token.slice(token.indexOf("=",) + 1,) : argv[index + 1],);
 	},);
 }
 
@@ -164,18 +171,15 @@ async function probe(argv: string[], home: string,): Promise<Outcome> {
 	}
 }
 
-/**
- * Measured on the documented examples: jobs 317, compared 223 (with payload
- * 134), skipped 94 (plan-nonzero 1, plan-inexact 54, plan-no-request 0,
- * no-matching-request 39). Floors sit just under the measured counts and
- * ceilings just over, so an example moving from compared to skipped fails.
- */
+// Bound each skip reason independently so loss of coverage cannot hide behind
+// a growing command catalog. Each of the three import-file examples has an inexact
+// plan: applying it resolves upload settings and verifies the stored dataset.
 const MIN_JOBS = 310;
 const MIN_COMPARED = 218;
 const MIN_COMPARED_WITH_PAYLOAD = 130;
 const MAX_SKIPPED: Record<SkipReason, number> = {
 	"plan-nonzero": 2,
-	"plan-inexact": 56,
+	"plan-inexact": 59,
 	"plan-no-request": 1,
 	"no-matching-request": 41,
 };

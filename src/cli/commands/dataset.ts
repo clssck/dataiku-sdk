@@ -2,6 +2,14 @@ import {
 	assertDatasetTypeCreatable,
 	buildDatasetCreateBody,
 } from "../../resources/dataset-create.js";
+import {
+	assertImportDatasetName,
+	importCollisionError,
+	importStageError,
+	importStagesFor,
+	loadImportInput,
+	readImportSchemaFile,
+} from "../../resources/dataset-file-import.js";
 import type { DatasetDataSelection, } from "../../resources/datasets.js";
 import { deepMerge, } from "../../utils/deep-merge.js";
 import { isRecord, } from "../../utils/records.js";
@@ -596,6 +604,68 @@ export const datasetCommands: Record<string, CommandMeta> = withUsage("dataset",
 			"dss dataset create-managed --name orders_copy --connection filesystem_managed",
 			"dss dataset create-managed --name events_parquet --connection s3_conn --format-option-id PARQUET_HIVE --dry-run",
 			"dss dataset create-managed --name partitioned --connection s3_conn --copy-partitioning-from raw_events",
+		],
+	},
+	"import-file": {
+		handler: async (c, a, f,) => {
+			requireArgs(a, 2, commandUsage("dataset", "import-file",),);
+			const [name, localPath,] = a;
+			const pk = f["project-key"] as string | undefined;
+			const schemaFile = f["schema-file"] as string | undefined;
+			const requestedFormat = f["format"] as string | undefined;
+			assertImportDatasetName(name,);
+			const columns = schemaFile === undefined ? undefined : readImportSchemaFile(schemaFile, name,);
+			if (executionMode(f,).dryRun) {
+				// Same local validation and name check as the real run; nothing is written.
+				const input = await loadImportInput(localPath, name, requestedFormat, columns,);
+				const projectKey = c.resolveProjectKey(pk,);
+				try {
+					const existing = (await c.datasets.list(projectKey,)).find((d,) => d.name === name,);
+					if (existing) throw importCollisionError(name, projectKey,);
+				} catch (error) {
+					throw importStageError(
+						error,
+						"check",
+						["validate",],
+						false,
+						name,
+						projectKey,
+						importStagesFor(input.format,),
+					);
+				}
+				return {
+					dryRun: true,
+					action: "import-file",
+					resource: "dataset",
+					name,
+					projectKey,
+					fileName: input.fileName,
+					format: input.format,
+					formatInferred: input.inferred,
+					normalized: input.normalized,
+					sourceBytes: input.sourceBytes,
+					bytes: input.payload!.byteLength,
+					rows: input.rows,
+					columns: input.columns?.map(({ name: column, type, },) => ({ name: column, type, }),) ?? null,
+					schemaSource: input.schemaSource,
+					bomRemoved: input.bomRemoved,
+					plannedStages: importStagesFor(input.format,),
+				};
+			}
+			const result = await c.datasets.importFile(name, localPath, {
+				projectKey: pk,
+				format: requestedFormat,
+				columns,
+			},);
+			const { datasetName, ...rest } = result;
+			return { imported: datasetName, resource: "dataset", ...rest, };
+		},
+		description:
+			"Create a new UploadedFiles dataset from a local file: csv, tsv, csv-semicolon, json (array of objects), jsonl, xlsx, parquet (--format, else the extension). Validates locally, refuses an existing name; --schema-file types columns (not xlsx). A mutation is never replayed; errors name lastConfirmedStage and failedStage. README has limits.",
+		examples: [
+			"dss dataset import-file customers ./customers.csv",
+			"dss dataset import-file events ./events.jsonl --schema-file ./events.schema.json --project-key MYPROJ",
+			"dss dataset import-file orders ./export.txt --format csv-semicolon",
 		],
 	},
 	info: {

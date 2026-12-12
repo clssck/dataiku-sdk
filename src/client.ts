@@ -1324,6 +1324,19 @@ export class DataikuClient {
 		await this.uploadResponse(path, filePath, fileName,);
 	}
 
+	/** Upload exactly these bytes as one multipart file (no path is reopened). */
+	async uploadBytes(path: string, bytes: Uint8Array, fileName: string,): Promise<void> {
+		const formData = new FormData();
+		// Blob typings reject ArrayBufferLike views; buffers read from files are never SharedArrayBuffer-backed.
+		const part = bytes as Uint8Array<ArrayBuffer>;
+		formData.append("file", new Blob([part,],), fileName,);
+		await this.fetchWithRetry(`${this.baseUrl}${path}`, {
+			method: "POST",
+			headers: { Authorization: `Bearer ${this.apiKey}`, },
+			body: formData,
+		},);
+	}
+
 	async uploadJson<T,>(path: string, filePath: string, fileName?: string,): Promise<T> {
 		const response = await this.uploadResponse(path, filePath, fileName,);
 		return this.parseJsonResponse<T>(response,);

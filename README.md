@@ -337,6 +337,9 @@ dss project import ./project.zip --target-project-key IMPORTED_PROJECT --record-
 dss dataset list --project-key MYPROJ
 dss dataset files uploaded_input --project-key MYPROJ
 dss dataset upload-file uploaded_input ./new.csv --file-name new.csv --project-key MYPROJ
+dss dataset import-file customers ./customers.csv --project-key MYPROJ
+dss dataset import-file events ./events.jsonl --schema-file events.schema.json --project-key MYPROJ
+dss dataset import-file orders ./export.txt --format csv-semicolon --project-key MYPROJ
 dss dataset assert-count jmp_doe_ready --expected 12 --project-key MYPROJ
 dss dataset assert-schema jmp_doe_ready --data-file expected-schema.json --project-key MYPROJ
 dss data-quality assert-results jmp_doe_ready --project-key MYPROJ
@@ -372,6 +375,51 @@ It exits nonzero when DSS returns `success:false` even if both HTTP requests suc
 length afterward. DSS 14.7 exposes no public UploadedFiles delete or replacement endpoint;
 the command refuses an existing filename before POST instead of triggering DSS's opaque 500.
 For replacement, import a successor project archive containing the desired upload.
+
+`dataset import-file NAME FILE [--format FORMAT] [--schema-file PATH]` creates a new `UploadedFiles`
+dataset from one local file. `--format` is one of `csv`, `tsv`, `csv-semicolon`, `json`, `jsonl`
+(`ndjson` is accepted), `xlsx`, `parquet`; without it the format comes from the extension (`.csv`,
+`.tsv`, `.tab`, `.json`, `.jsonl`, `.ndjson`, `.xlsx`, `.parquet`). Any other extension, and a `.csv`
+whose header only splits on `;` or a tab, is refused until `--format` is given. Nothing else is
+supported: XLS, Avro, ORC, XML, fixed width, and compressed files are refused rather than guessed.
+The file is read once and validated locally before any DSS request; errors name lines, records, and
+columns, never cell values.
+
+| Format | Input limit | What DSS stores |
+| --- | --- | --- |
+| `csv`, `tsv`, `csv-semicolon` | 64 MiB | the file's bytes (BOM removed) as `NAME.csv`/`NAME.tsv`, format pinned with that separator; UTF-8, header row of unique names, one field count per record, `""` quoting |
+| `json` (array of objects), `jsonl` | 32 MiB, 500,000 records, 4096 columns | a canonical CSV: comma, LF, header, quoted when a field holds a comma, quote, or newline; nested values are JSON text in `object`/`array` columns read with `arrayMapFormat: json` |
+| `parquet` | 32 MiB, 256 MiB of column data, 500,000 rows | the same canonical CSV, decoded locally (snappy, gzip, brotli, and zstd files; LZ4/LZO are refused) |
+| `xlsx` | 32 MiB, one sheet | the original workbook; DSS detects the format and schema, so cells come back as DSS types them (often all `string`) and `--schema-file` is refused |
+
+JSON and Parquet normalization: columns are the union of the records' keys in first-seen order; a
+missing key and an explicit `null` are both an empty cell, and an empty string is `""`. Strings keep
+their exact text, numbers keep their JSON source text (`1.0`, 20-digit integers), nested objects and
+arrays become compact JSON text. Types are inferred: all-integer columns `bigint`, other numeric
+columns `double` (wide integers stay `string`), booleans `boolean`, objects `object`, arrays
+`array`, any mix `string`. JSON has no date type, so date-looking strings stay `string`. Parquet
+types come from its schema: integers by width, `FLOAT`/`DOUBLE`, `BOOLEAN`, strings, `DECIMAL` up to 15
+digits, `DATE` as `dateonly`, UTC timestamps as `date` (ISO with `Z`), zone-less timestamps as
+`datetimenotz` (`YYYY-MM-DD HH:MM:SS.fff`, the only form DSS reads back), `LIST` as `array`, `MAP` as
+`map`, `STRUCT` as `object`; sub-millisecond timestamps keep their digits and make the column
+`string`. Parquet TIME, INTERVAL, geospatial, VARIANT, BSON, fixed-length binary, non-UTF-8
+binary, over-precise `DECIMAL`, and `NaN`/infinity in a typed double column are refused before any
+request (declare the column `string` in `--schema-file` to keep NaN text). A nested double
+that is whole (`160.0`) is rendered `160` inside JSON text. `--schema-file`
+(`{"columns":[{"name","type"}]}`) sets types: header order for delimited text, every column once in
+the order to store for JSON and Parquet. Explicit `date`, `datetimenotz`, and `dateonly` cells must
+use the text forms DSS reads back (an ISO `T` in a `datetimenotz` cell silently reads as empty in
+DSS, so it is refused).
+
+The command refuses an existing dataset name (the project's dataset list is read for that check; an
+existing dataset is never modified), creates the dataset, uploads, stores the schema, pins the
+format, and verifies the result. A mutation is never replayed after an ambiguous response (the
+read-only checks before it may retry), and nothing is rolled back: a failure reports
+`details.lastConfirmedStage`, `failedStage`, and `remainingStages`, and once the dataset may exist it
+is `ambiguous_outcome` (exit 2) with `datasetCreated` and a `hint` for that stage that never tells you
+to repeat a write that was confirmed. `--plan` validates the local file offline and lists the requests
+(for Parquet it stops at the file's metadata; JSON, CSV, and XLSX are checked in full); `--dry-run`
+decodes everything and also checks the name against the project.
 
 `dataset preview` returns `truncated` and `limit`; it probes one row past the requested cap instead
 of presenting a capped sample as an exact count. `dataset assert-count`, `dataset assert-schema`,

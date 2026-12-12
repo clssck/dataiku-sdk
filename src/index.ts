@@ -63,6 +63,8 @@ export {
 	type DatasetManagedCreateResult,
 	type DatasetSchemaColumnInput,
 	DatasetsResource,
+	type ImportDatasetFileOptions,
+	type ImportDatasetFileResult,
 	type UploadDatasetFileOptions,
 	type UploadDatasetFileResult,
 	type UploadedFileMetadata,

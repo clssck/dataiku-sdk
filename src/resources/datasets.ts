@@ -13,6 +13,18 @@ import { sanitizeFileName, } from "../utils/sanitize.js";
 import { BaseResource, } from "./base.js";
 import { resolveAdminManagedStorageConnection, } from "./connections.js";
 import { buildDatasetCreateBody, } from "./dataset-create.js";
+import {
+	assertImportDatasetName,
+	importCollisionError,
+	type ImportColumn,
+	type ImportFormat,
+	type ImportStage,
+	importStageError,
+	importStagesFor,
+	importStoredFormat,
+	loadImportInput,
+} from "./dataset-file-import.js";
+import { dssTask, } from "./futures.js";
 
 import type {
 	DatasetCreateOptions,
@@ -124,6 +136,44 @@ export interface UploadDatasetFileResult {
 	fileName: string;
 	bytes: number;
 	after: UploadedFileMetadata;
+}
+
+export interface ImportDatasetFileOptions {
+	projectKey?: string;
+	/**
+	 * Source format: `csv`, `tsv`, `csv-semicolon`, `json`, `jsonl` (`ndjson`),
+	 * `xlsx`, or `parquet`. Absent: inferred from the file extension when it
+	 * names exactly one of them.
+	 */
+	format?: string;
+	/**
+	 * Explicit column types. Delimited text: header order. JSON, JSON Lines, and
+	 * Parquet: every column once, in the order to store. Not accepted for `xlsx`.
+	 */
+	columns?: ImportColumn[];
+}
+
+export interface ImportDatasetFileResult {
+	datasetName: string;
+	projectKey: string;
+	/** Name of the uploaded file inside the new UploadedFiles dataset. */
+	fileName: string;
+	/** Source format that was read. */
+	format: ImportFormat;
+	/** Whether `format` came from the file extension. */
+	formatInferred: boolean;
+	/** Whether the uploaded bytes are a canonical CSV rebuilt from the source (JSON, JSON Lines, Parquet). */
+	normalized: boolean;
+	/** Size of the local file. */
+	sourceBytes: number;
+	/** Bytes uploaded (a leading UTF-8 BOM removed; a rebuilt CSV for normalized formats). */
+	bytes: number;
+	/** Data rows counted locally; `null` for `xlsx`, whose cells DSS parses. */
+	rows: number | null;
+	columns: Array<{ name: string; type: string; }>;
+	schemaSource: "header" | "explicit" | "inferred" | "detected";
+	bomRemoved: boolean;
+	stages: ImportStage[];
 }
 // ---------------------------------------------------------------------------
 // Helpers: TSV → CSV streaming conversion
@@ -1599,6 +1649,185 @@ export class DatasetsResource extends BaseResource {
 			fileName,
 			bytes: localFile.size,
 			after,
+		};
+	}
+
+	/**
+	 * Create a new UploadedFiles dataset from one local file: validate it
+	 * locally, check the name is free, create the dataset, upload, store the
+	 * schema, pin the format, and verify the result. CSV, TSV, and
+	 * semicolon-delimited files upload as they are; JSON, JSON Lines, and Parquet
+	 * are decoded locally and uploaded as a canonical CSV (see the format
+	 * modules for the exact representation); an XLSX workbook uploads as is and
+	 * DSS detects its format and schema. An existing dataset is never touched. No
+	 * mutation is replayed or rolled back after an ambiguous response; a failure
+	 * reports the last confirmed and the failed stage in `details`.
+	 */
+	async importFile(
+		datasetName: string,
+		localPath: string,
+		opts: ImportDatasetFileOptions = {},
+	): Promise<ImportDatasetFileResult> {
+		const projectKey = this.resolveProjectKey(opts.projectKey,);
+		assertImportDatasetName(datasetName,);
+		const input = await loadImportInput(localPath, datasetName, opts.format, opts.columns,);
+		const payload = input.payload!;
+		const stages = importStagesFor(input.format,);
+		const completed: ImportStage[] = ["validate",];
+		let stage: ImportStage = "check";
+		let created = false;
+		const fileName = input.fileName;
+		const dsEnc = encodeURIComponent(datasetName,);
+		const base = `/public/api/projects/${encodeURIComponent(projectKey,)}/datasets/${dsEnc}`;
+		let columns = input.columns?.map(({ name, type, },) => ({ name, type, }),) ?? [];
+		let format = importStoredFormat(input.format,);
+		try {
+			const existing = (await this.list(projectKey,)).find((dataset,) =>
+				dataset.name === datasetName,
+			);
+			if (existing) throw importCollisionError(datasetName, projectKey,);
+			completed.push("check",);
+			stage = "create";
+			await this.create({ datasetName, dsType: "UploadedFiles", projectKey, },);
+			created = true;
+			completed.push("create",);
+			stage = "upload";
+			await this.client.uploadBytes(`${base}/uploaded/files`, payload, fileName,);
+			const stored = await this.listUploadedFiles(datasetName, projectKey,);
+			if (
+				stored.length !== 1 || stored[0].filename !== fileName
+				|| stored[0].length !== payload.byteLength
+			) {
+				throw new ClientValidationError(
+					`DSS did not verify upload of ${fileName} to dataset ${datasetName}.`,
+					"validation_failed",
+					undefined,
+					{ expectedBytes: payload.byteLength, storedFiles: stored.length, },
+				);
+			}
+			completed.push("upload",);
+			let schemaColumns: DatasetSchemaColumnInput[] = input.columns ?? [];
+			if (input.format === "xlsx") {
+				stage = "detect";
+				const detected = await this.detectUploadedFormat(datasetName, projectKey,);
+				format = { formatType: detected.formatType, formatParams: detected.formatParams, };
+				schemaColumns = detected.columns;
+				columns = detected.columns.map(({ name, type, },) => ({ name, type, }),);
+				completed.push("detect",);
+			}
+			stage = "schema";
+			await this.updateSchema(datasetName, schemaColumns, projectKey,);
+			completed.push("schema",);
+			stage = "format";
+			await this.update(datasetName, format!, projectKey,);
+			completed.push("format",);
+			stage = "verify";
+			const details = await this.get(datasetName, projectKey,);
+			const storedColumns = details.schema?.columns ?? [];
+			const storedParams = details.formatParams ?? {};
+			if (
+				details.type?.toLowerCase() !== "uploadedfiles"
+				|| details.formatType !== format!.formatType
+				|| (input.format !== "xlsx"
+					&& Object.entries(format!.formatParams,).some(([key, value,],) =>
+						key !== "escapeChar" && key !== "style" && key !== "charset"
+						&& Reflect.get(storedParams, key,) !== value,
+					))
+				|| storedColumns.length !== columns.length
+				|| storedColumns.some((column, index,) =>
+					column.name !== columns[index].name || column.type !== columns[index].type,
+				)
+			) {
+				throw new ClientValidationError(
+					`DSS did not store the expected schema or format for dataset ${datasetName}.`,
+					"validation_failed",
+				);
+			}
+			completed.push("verify",);
+		} catch (error) {
+			throw importStageError(
+				error,
+				stage,
+				completed,
+				created,
+				datasetName,
+				projectKey,
+				stages,
+				format ? { ...format, } : undefined,
+			);
+		}
+		return {
+			datasetName,
+			projectKey,
+			fileName,
+			format: input.format,
+			formatInferred: input.inferred,
+			normalized: input.normalized,
+			sourceBytes: input.sourceBytes,
+			bytes: payload.byteLength,
+			rows: input.rows,
+			columns,
+			schemaSource: input.schemaSource,
+			bomRemoved: input.bomRemoved,
+			stages: [...stages,],
+		};
+	}
+
+	/**
+	 * Ask DSS to detect the format and schema of an UploadedFiles dataset's file
+	 * (`POST /actions/testAndDetectSettings/fsLike`, what dataikuapi's
+	 * `autodetect_settings` calls), wait for the future, and return what it
+	 * found. Anything but a usable Excel detection is refused.
+	 */
+	private async detectUploadedFormat(
+		datasetName: string,
+		projectKey: string,
+	): Promise<{
+		formatType: string;
+		formatParams: Record<string, unknown>;
+		columns: DatasetSchemaColumnInput[];
+	}> {
+		const endpoint = `/public/api/projects/${encodeURIComponent(projectKey,)}/datasets/${
+			encodeURIComponent(datasetName,)
+		}/actions/testAndDetectSettings/fsLike`;
+		const task = dssTask(
+			await this.client.post(endpoint, { detectPossibleFormats: true, inferStorageTypes: true, },),
+			"Format detection",
+		);
+		const settled = await this.client.futures.waitTask(task, { timeoutMs: 120_000, },);
+		if ("success" in settled && settled.success === false) {
+			throw new ClientValidationError(
+				`DSS format detection did not finish (state ${String(settled.state,)}).`,
+				"validation_failed",
+			);
+		}
+		const result = settled.result;
+		const format = isRecord(result,) ? result["format"] : undefined;
+		const detection = isRecord(format,) ? format["schemaDetection"] : undefined;
+		const newSchema = isRecord(detection,) ? detection["newSchema"] : undefined;
+		const rawColumns = isRecord(newSchema,) ? newSchema["columns"] : undefined;
+		if (
+			!isRecord(format,) || format["ok"] !== true || typeof format["type"] !== "string"
+			|| !isRecord(format["params"],) || !Array.isArray(rawColumns,) || rawColumns.length === 0
+			|| !rawColumns.every((column,) =>
+				isRecord(column,) && typeof column["name"] === "string" && typeof column["type"] === "string",
+			)
+		) {
+			throw new ClientValidationError(
+				"DSS could not detect a format and schema for the uploaded workbook.",
+				"validation_failed",
+			);
+		}
+		if (format["type"] !== "excel") {
+			throw new ClientValidationError(
+				`DSS detected the uploaded workbook as format "${format["type"]}", not excel.`,
+				"validation_failed",
+			);
+		}
+		return {
+			formatType: format["type"],
+			formatParams: format["params"],
+			columns: rawColumns as DatasetSchemaColumnInput[],
 		};
 	}
 

@@ -615,6 +615,7 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"download",
 			"files",
 			"get",
+			"import-file",
 			"info",
 			"list",
 			"list-partitions",

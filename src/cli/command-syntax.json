@@ -4587,6 +4587,64 @@
 				]
 			}
 		],
+		"dataset.import-file": [
+			"dss",
+			"dataset",
+			"import-file",
+			{
+				"arg": "name"
+			},
+			{
+				"arg": "localPath"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "format",
+							"values": [
+								"csv",
+								"tsv",
+								"csv-semicolon",
+								"json",
+								"jsonl",
+								"xlsx",
+								"parquet"
+							]
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "schema-file",
+							"value": "PATH"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "dry-run"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "project-key",
+							"value": "KEY"
+						}
+					]
+				]
+			}
+		],
 		"dataset.info": [
 			"dss",
 			"dataset",

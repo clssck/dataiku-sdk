@@ -363,6 +363,229 @@
 				}
 			}
 		},
+		"dataset.import-file": {
+			"anyOf": [
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": [
+						"imported",
+						"resource",
+						"projectKey",
+						"fileName",
+						"format",
+						"formatInferred",
+						"normalized",
+						"sourceBytes",
+						"bytes",
+						"rows",
+						"columns",
+						"schemaSource",
+						"bomRemoved",
+						"stages"
+					],
+					"properties": {
+						"imported": {
+							"type": "string"
+						},
+						"resource": {
+							"const": "dataset"
+						},
+						"projectKey": {
+							"type": "string"
+						},
+						"fileName": {
+							"type": "string"
+						},
+						"format": {
+							"enum": [
+								"csv",
+								"tsv",
+								"csv-semicolon",
+								"json",
+								"jsonl",
+								"xlsx",
+								"parquet"
+							]
+						},
+						"formatInferred": {
+							"type": "boolean"
+						},
+						"normalized": {
+							"type": "boolean"
+						},
+						"sourceBytes": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"bytes": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"rows": {
+							"type": [
+								"integer",
+								"null"
+							],
+							"minimum": 0
+						},
+						"columns": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"additionalProperties": false,
+								"required": [
+									"name",
+									"type"
+								],
+								"properties": {
+									"name": {
+										"type": "string"
+									},
+									"type": {
+										"type": "string"
+									}
+								}
+							}
+						},
+						"schemaSource": {
+							"enum": [
+								"header",
+								"explicit",
+								"inferred",
+								"detected"
+							]
+						},
+						"bomRemoved": {
+							"type": "boolean"
+						},
+						"stages": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					}
+				},
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": [
+						"dryRun",
+						"action",
+						"resource",
+						"name",
+						"projectKey",
+						"fileName",
+						"format",
+						"formatInferred",
+						"normalized",
+						"sourceBytes",
+						"bytes",
+						"rows",
+						"columns",
+						"schemaSource",
+						"bomRemoved",
+						"plannedStages"
+					],
+					"properties": {
+						"dryRun": {
+							"const": true
+						},
+						"action": {
+							"const": "import-file"
+						},
+						"resource": {
+							"const": "dataset"
+						},
+						"name": {
+							"type": "string"
+						},
+						"projectKey": {
+							"type": "string"
+						},
+						"fileName": {
+							"type": "string"
+						},
+						"format": {
+							"enum": [
+								"csv",
+								"tsv",
+								"csv-semicolon",
+								"json",
+								"jsonl",
+								"xlsx",
+								"parquet"
+							]
+						},
+						"formatInferred": {
+							"type": "boolean"
+						},
+						"normalized": {
+							"type": "boolean"
+						},
+						"sourceBytes": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"bytes": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"rows": {
+							"type": [
+								"integer",
+								"null"
+							],
+							"minimum": 0
+						},
+						"columns": {
+							"anyOf": [
+								{
+									"type": "array",
+									"items": {
+										"type": "object",
+										"additionalProperties": false,
+										"required": [
+											"name",
+											"type"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"type": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"schemaSource": {
+							"enum": [
+								"header",
+								"explicit",
+								"inferred",
+								"detected"
+							]
+						},
+						"bomRemoved": {
+							"type": "boolean"
+						},
+						"plannedStages": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					}
+				}
+			]
+		},
 		"dataset.info": {
 			"type": "object",
 			"additionalProperties": false,

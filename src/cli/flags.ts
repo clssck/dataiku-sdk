@@ -281,6 +281,7 @@ export const VALUE_FLAGS = new Set([
 	"slide-index",
 	"sql",
 	"schema",
+	"schema-file",
 	"sql-file",
 	"start-commit",
 	"start-retries",

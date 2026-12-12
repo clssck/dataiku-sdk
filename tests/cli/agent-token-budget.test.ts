@@ -41,7 +41,8 @@ const TOKEN_BUDGETS = {
 	commandsRunDefault: { baseline: 1_886, maxTokens: 1_990, },
 	registryExportStdout: { baseline: 17, maxTokens: 40, },
 	// A bare resource lists usage/description/sideEffect per action (was 15_718 as full entries).
-	datasetResource: { baseline: 1_614, maxTokens: 1_700, },
+	// +145 tokens: `dataset import-file` (usage, description, three examples).
+	datasetResource: { baseline: 1_759, maxTokens: 1_850, },
 	// RESOURCE.ACTION is compact (usage, description, examples, informative side-effect facts,
 	// payload contract); --full is the complete registry entry that used to be the default
 	// (1_077 before sync-hive-metastore, update-from-hive, --columns/--partitions, SQL datasets).
@@ -99,6 +100,7 @@ describe("agent-facing token budgets", () => {
 		// mutations: the facts an entry lists are the non-default ones.
 		// coding, troubleshooting, mutations: the one-call recipe edit (`set-payload --old/--new`),
 		// `recipe create --build`, and the code and input columns a failed `scenario get-run` carries.
+		// troubleshooting: the `dataset import-file` line (command, formats, schema file, stage errors).
 		const baselines = {
 			authentication: 504,
 			discovery: 802,
@@ -106,7 +108,7 @@ describe("agent-facing token budgets", () => {
 			"app-releases": 872,
 			"flow-maps": 159,
 			coding: 418,
-			troubleshooting: 1_178,
+			troubleshooting: 1_328,
 		};
 		for (const [name, baseline,] of Object.entries(baselines,)) {
 			const text = readFileSync(

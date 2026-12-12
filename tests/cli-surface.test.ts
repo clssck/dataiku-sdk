@@ -177,6 +177,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"source",
 		"files",
 		"upload-file",
+		"import-file",
 		"validate-build",
 		"refresh-schema",
 		"preview",

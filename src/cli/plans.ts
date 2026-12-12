@@ -5,6 +5,12 @@ import {
 	assertDatasetTypeCreatable,
 	buildDatasetCreateBody,
 } from "../resources/dataset-create.js";
+import {
+	assertImportDatasetName,
+	importStoredFormat,
+	inspectImportInput,
+	readImportSchemaFile,
+} from "../resources/dataset-file-import.js";
 import { schemaPropagationBody, } from "../resources/flow.js";
 import { mlTaskCreateBody, mlTaskReguessQuery, } from "../resources/ml-tasks.js";
 import {
@@ -1036,6 +1042,110 @@ export function commandPlanShape(
 						},
 					},
 				],
+			};
+		}
+		case "dataset.import-file": {
+			const name = args[0];
+			assertImportDatasetName(name,);
+			const schemaFile = flags["schema-file"];
+			const requestedFormat = flags["format"];
+			const input = inspectImportInput(
+				args[1],
+				name,
+				typeof requestedFormat === "string" ? requestedFormat : undefined,
+				typeof schemaFile === "string" ? readImportSchemaFile(schemaFile, name,) : undefined,
+			);
+			const datasetsEndpoint = projectEndpoint("/datasets/",);
+			const datasetEndpoint = projectEndpoint(`/datasets/${encodeURIComponent(name,)}`,);
+			const filesEndpoint = `${datasetEndpoint}/uploaded/files`;
+			const fileName = input.fileName;
+			const uploadBytes = input.payload?.byteLength ?? "the canonical CSV decoded from the file";
+			const stored = importStoredFormat(input.format,);
+			const create = {
+				method: "POST",
+				endpoint: datasetsEndpoint,
+				payload: buildDatasetCreateBody({
+					projectKey: projectKey!,
+					datasetName: name,
+					dsType: "UploadedFiles",
+				},),
+			};
+			const detect = input.format === "xlsx";
+			const requests: Array<Record<string, unknown>> = [
+				{ method: "GET", endpoint: datasetsEndpoint, assert: { absent: name, }, },
+				create,
+				{
+					method: "POST",
+					endpoint: filesEndpoint,
+					payload: {
+						...(input.normalized
+							? {
+								contentType: "multipart/form-data",
+								fileField: "file",
+								source: `canonical CSV built from ${args[1]}`,
+							}
+							: uploadPayload(args[1],)),
+						fileName,
+						bytes: uploadBytes,
+					},
+				},
+				{
+					method: "GET",
+					endpoint: filesEndpoint,
+					assert: { filename: fileName, length: uploadBytes, },
+				},
+				...(detect
+					? [
+						{
+							method: "POST",
+							endpoint: `${datasetEndpoint}/actions/testAndDetectSettings/fsLike`,
+							payload: { detectPossibleFormats: true, inferStorageTypes: true, },
+							note: "returns a DSS future; the detected format and schema come from its result",
+						},
+					]
+					: []),
+				{
+					method: "PUT",
+					endpoint: `${datasetEndpoint}/schema`,
+					payload: input.columns ? { columns: input.columns, } : "the schema DSS detected",
+				},
+				{ method: "GET", endpoint: datasetEndpoint, },
+				{
+					method: "PUT",
+					endpoint: datasetEndpoint,
+					payload: stored
+						? "the settings from the preceding GET merged with the format"
+						: "the settings from the preceding GET merged with the detected format",
+					...(stored ? { format: stored, } : {}),
+				},
+				{
+					method: "GET",
+					endpoint: datasetEndpoint,
+					assert: {
+						type: "UploadedFiles",
+						formatType: stored?.formatType ?? "excel",
+						schema: input.columns ? "the planned columns" : "the detected columns",
+					},
+				},
+			];
+			return {
+				exact: false,
+				reason:
+					`The create retries with a discovered upload connection when DSS requires one, and the format PUT merges into the settings DSS returns.${
+						detect ? " The schema and format come from DSS's own detection of the workbook." : ""
+					}${
+						input.format !== "parquet"
+							? ""
+							: " For Parquet the plan checks the file's metadata (footer, caps, codecs, column types), not its data pages; apply and --dry-run decode every value."
+					}`,
+				...create,
+				identifiers: {
+					datasetName: name,
+					localPath: args[1],
+					fileName,
+					format: input.format,
+				},
+				requests: requests.map((request, index,) => ({ sequence: index + 1, ...request, }),),
 			};
 		}
 		case "dataset.delete":

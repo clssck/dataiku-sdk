@@ -34,6 +34,20 @@ const PROJECT_LIBRARY_ITEM_OUTPUT_SCHEMA: Record<string, unknown> = {
 	},
 };
 
+/** Source formats of `dataset import-file`; a test keeps this equal to `IMPORT_FORMATS` in the resource. */
+const IMPORT_FILE_FORMATS = ["csv", "tsv", "csv-semicolon", "json", "jsonl", "xlsx", "parquet",];
+
+/** `dataset import-file`: the stored columns, name and DSS type only. */
+const IMPORT_FILE_COLUMNS_OUTPUT_SCHEMA: Record<string, unknown> = {
+	type: "array",
+	items: {
+		type: "object",
+		additionalProperties: false,
+		required: ["name", "type",],
+		properties: { name: { type: "string", }, type: { type: "string", }, },
+	},
+};
+
 /**
  * `recipe get-payload` and `recipe cat` print the payload text as a string (code recipes, empty
  * payloads, `--output` path), or the parsed JSON when a visual recipe's payload is an object or array.
@@ -274,6 +288,88 @@ export function typeBoxCommandOutputSchemas(): Record<string, Record<string, unk
 		"project.metadata": ProjectMetadataSchema,
 		"dataset.get": settingsOutputSchema(DatasetDetailsSchema, DATASET_GET_DROPPED_KEYS,),
 		"dataset.schema": DatasetSchemaSchema,
+		"dataset.import-file": {
+			anyOf: [
+				{
+					type: "object",
+					additionalProperties: false,
+					required: [
+						"imported",
+						"resource",
+						"projectKey",
+						"fileName",
+						"format",
+						"formatInferred",
+						"normalized",
+						"sourceBytes",
+						"bytes",
+						"rows",
+						"columns",
+						"schemaSource",
+						"bomRemoved",
+						"stages",
+					],
+					properties: {
+						imported: { type: "string", },
+						resource: { const: "dataset", },
+						projectKey: { type: "string", },
+						fileName: { type: "string", },
+						format: { enum: IMPORT_FILE_FORMATS, },
+						formatInferred: { type: "boolean", },
+						normalized: { type: "boolean", },
+						sourceBytes: { type: "integer", minimum: 0, },
+						bytes: { type: "integer", minimum: 0, },
+						rows: { type: ["integer", "null",], minimum: 0, },
+						columns: IMPORT_FILE_COLUMNS_OUTPUT_SCHEMA,
+						schemaSource: { enum: ["header", "explicit", "inferred", "detected",], },
+						bomRemoved: { type: "boolean", },
+						stages: { type: "array", items: { type: "string", }, },
+					},
+				},
+				{
+					type: "object",
+					additionalProperties: false,
+					required: [
+						"dryRun",
+						"action",
+						"resource",
+						"name",
+						"projectKey",
+						"fileName",
+						"format",
+						"formatInferred",
+						"normalized",
+						"sourceBytes",
+						"bytes",
+						"rows",
+						"columns",
+						"schemaSource",
+						"bomRemoved",
+						"plannedStages",
+					],
+					properties: {
+						dryRun: { const: true, },
+						action: { const: "import-file", },
+						resource: { const: "dataset", },
+						name: { type: "string", },
+						projectKey: { type: "string", },
+						fileName: { type: "string", },
+						format: { enum: IMPORT_FILE_FORMATS, },
+						formatInferred: { type: "boolean", },
+						normalized: { type: "boolean", },
+						sourceBytes: { type: "integer", minimum: 0, },
+						bytes: { type: "integer", minimum: 0, },
+						rows: { type: ["integer", "null",], minimum: 0, },
+						columns: {
+							anyOf: [IMPORT_FILE_COLUMNS_OUTPUT_SCHEMA, { type: "null", },],
+						},
+						schemaSource: { enum: ["header", "explicit", "inferred", "detected",], },
+						bomRemoved: { type: "boolean", },
+						plannedStages: { type: "array", items: { type: "string", }, },
+					},
+				},
+			],
+		},
 		"job.wait": JobWaitResultSchema,
 		"job.monitor": { anyOf: [JobWaitResultSchema, JobMonitorAggregateSchema,], },
 		"scenario.get": ScenarioDetailsSchema,

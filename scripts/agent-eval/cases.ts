@@ -54,18 +54,6 @@ export interface EvalCase {
 	verify(ctx: CaseContext, outcome: RunOutcome,): Promise<Verdict>;
 }
 
-const CSV_FORMAT = JSON.stringify({
-	formatType: "csv",
-	formatParams: {
-		style: "excel",
-		charset: "utf8",
-		separator: ",",
-		quoteChar: '"',
-		escapeChar: "\\",
-		parseHeaderRow: true,
-	},
-},);
-
 interface Column {
 	name: string;
 	type: "bigint" | "double" | "string";
@@ -99,23 +87,20 @@ async function createCsvDataset(
 	csv: string,
 	columns: Column[],
 ): Promise<void> {
-	const project = ["--project-key", ctx.projectKey,];
 	const csvPath = path.join(ctx.workDir, `${name}.csv`,);
 	const schemaPath = path.join(ctx.workDir, `${name}.schema.json`,);
 	await Bun.write(csvPath, csv, { createPath: false, },);
 	await Bun.write(schemaPath, JSON.stringify({ columns, },), { createPath: false, },);
-	await ctx.dss(["dataset", "create", "--name", name, "--type", "UploadedFiles", ...project,],);
 	await ctx.dss([
 		"dataset",
-		"upload-file",
+		"import-file",
 		name,
 		csvPath,
-		"--file-name",
-		`${name}.csv`,
-		...project,
+		"--schema-file",
+		schemaPath,
+		"--project-key",
+		ctx.projectKey,
 	],);
-	await ctx.dss(["dataset", "refresh-schema", name, "--data-file", schemaPath, ...project,],);
-	await ctx.dss(["dataset", "update", name, "--data", CSV_FORMAT, ...project,],);
 }
 
 async function previewRows(

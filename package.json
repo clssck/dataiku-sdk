@@ -46,12 +46,14 @@
 	},
 	"dependencies": {
 		"@sinclair/typebox": "^0.34.52",
+		"hyparquet": "1.35.1",
 		"node-stream-zip": "^1.17.0"
 	},
 	"devDependencies": {
 		"@oxlint/plugins": "1.97.0",
 		"@types/bun": "^1.4.5",
 		"dprint": "^0.66.3",
+		"hyparquet-writer": "^0.18.9",
 		"js-tiktoken": "1.0.21",
 		"oxlint": "1.97.0",
 		"oxlint-tsgolint": "7.0.2009",
