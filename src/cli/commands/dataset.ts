@@ -535,7 +535,7 @@ export const datasetCommands: Record<string, CommandMeta> = withUsage("dataset",
 				...moved,
 			};
 		},
-		description: "Create a dataset. SQL types: --table or --query, schema auto-detected.",
+		description: "For managed outputs use create-managed. SQL: --table or --query infers schema.",
 		examples: [
 			"dss dataset create --name uploads --type UploadedFiles",
 			"dss dataset create --name sales --type Snowflake --connection sf --table SALES --schema PUBLIC",

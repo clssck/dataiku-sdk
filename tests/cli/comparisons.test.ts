@@ -113,6 +113,38 @@ describe.each(RESOURCES,)("$resource CLI", ({ resource, segment, typeFlag, typeF
 		}
 	});
 
+	it("accepts only plain-text update receipts for the requested comparison", async () => {
+		const message = "Updated model comparison P.c1";
+		const replies = [message, `${message}2`, "<html>Sign in</html>",];
+		const requests: string[] = [];
+		await withCliServer(async (req, res,) => {
+			await readBody(req,);
+			requests.push(`${req.method} ${req.url}`,);
+			res.end(replies.shift(),);
+		}, async (url,) => {
+			const env = cliEnv(url,);
+			const update = [
+				resource,
+				"update",
+				"c1",
+				"--project-key",
+				"P",
+				"--data",
+				'{"displayName":"new"}',
+			];
+			expect(JSON.parse((await dss(update, { env, },)).stdout,),).toEqual({
+				updated: "c1",
+				resource,
+				msg: message,
+			},);
+			for (let i = 0; i < 2; i++) {
+				const failure = await dssFailure(update, { env, },);
+				expect(JSON.parse(failure.stdout,).code,).toBe("unexpected_response",);
+			}
+			expect(requests,).toEqual(Array(3,).fill(`PUT /public/api/projects/P/${segment}/c1`,),);
+		},);
+	});
+
 	it("executes create/get/update/delete against the item routes and reports ids", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "cmp-cli-",),);
 		try {

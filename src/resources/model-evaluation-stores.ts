@@ -28,6 +28,12 @@ export interface ModelEvaluationStoreCreateResult extends Record<string, unknown
 export interface ModelEvaluationListItem extends Record<string, unknown> {
 	id?: string;
 	evaluationId?: string;
+	ref?: {
+		projectKey?: string;
+		id?: string;
+		evaluationId?: string;
+		fullId?: string;
+	};
 	createdOn?: number;
 	label?: string;
 }

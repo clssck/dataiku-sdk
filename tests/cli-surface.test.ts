@@ -106,6 +106,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"tags-set",
 		"flow",
 		"map",
+		"doctor",
 		"create",
 		"delete",
 		"duplicate",
@@ -364,6 +365,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 	],
 	auth: ["login",],
 	doctor: ["run",],
+	environment: ["report",],
 	commands: ["run",],
 	agent: ["contract",],
 	version: ["run",],
@@ -381,6 +383,10 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"create-successor-instance",
 		"instance-manifest",
 		"save-instance-manifest",
+		"tile-add",
+		"tile-update",
+		"tile-move",
+		"tile-remove",
 		"set-manifest-version",
 		"validate-manifest",
 		"verify-instance",
@@ -967,6 +973,33 @@ describe("CLI command surface", () => {
 		expect(registry.variable.set.optionalFlags,).not.toContain("local",);
 		expect(registry.project.list.sideEffect,).toBe("read",);
 		expect(registry.project.list.requiresProject,).toBe(false,);
+		expect(registry.project.doctor,).toMatchObject({
+			requiresProject: true,
+			requiresAuth: true,
+			sideEffect: "read",
+			mutatesDss: false,
+		},);
+		expect(registry.environment.report,).toMatchObject({
+			requiresProject: false,
+			requiresAuth: true,
+			sideEffect: "read",
+			mutatesDss: false,
+		},);
+		for (const action of ["tile-add", "tile-update", "tile-move", "tile-remove",]) {
+			const entry = registry.app[action];
+			expect(entry,).toMatchObject({
+				requiresProject: true,
+				sideEffect: "write",
+				mutatesDss: true,
+				idempotency: "none",
+				destructive: action === "tile-remove" ? "destructive" : "reversible",
+				dryRun: true,
+				requiredFlags: ["expect-hash",],
+				requiredOneOf: [{ oneOf: [["data",], ["data-file",], ["stdin",],], },],
+			},);
+			expect(entry.optionalFlags,).toContain("plan",);
+			expect(entry.cleanupCommand,).toBeUndefined();
+		}
 		expect(registry.wiki.settings.sideEffect,).toBe("read",);
 		expect(registry.wiki.settings.requiresProject,).toBe(true,);
 		expect(registry.wiki.create.flags,).toContainEqual(

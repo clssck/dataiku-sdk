@@ -331,6 +331,8 @@ The command saves credentials and returns `{ "saved": true, "path": "..." }`.
 ```bash
 dss version
 dss doctor --fast
+dss environment report
+dss project doctor --project-key MYPROJ
 dss project list
 dss project inspect-archive ./project.zip
 dss project import ./project.zip --target-project-key IMPORTED_PROJECT --record-cleanup cleanup.jsonl
@@ -431,9 +433,38 @@ aggregate child failures and also exit `4` when any watched job fails.
 `Date` header from the public project-list call. Feature support remains behavioral: the CLI does
 not call an undocumented feature endpoint or infer licensed capabilities from a version string.
 
+`dss environment report` (SDK `environment.report`) checks the connected instance. Supply
+`--project-key KEY` or configure a default project to include its access and execution defaults.
+Inspect each section's `status` and `sources` before relying on version, permission, connection,
+compute, code environment or license data. A denied probe is not evidence that a feature is
+missing. `license.data.features` describes instance entitlements; `license.data.profile`
+shows licensed capabilities for the authenticated profile when available. Neither implies
+permission to perform a given action. The report neither runs jobs nor changes settings.
+
+`dss project doctor --project-key KEY` (SDK `projects.doctor`) reviews recipe dependencies,
+missing datasets, failed scenarios, native app references, saved models and visual recipe
+schemas. A `model_stale` warning means a newer version exists, not that the active model
+has drifted or should be replaced. Inspect `checks[].issues[].next` for runnable investigations.
+An exit of 0 means a report was produced, not that every check passed: examine `status`,
+`complete` and `unverified` on each check. Neither report repairs anything.
+
 ### Native application development
 
 The [native app authoring guide](skills/dataiku-dss/references/app-development.md) covers converting a project to a template and adding parameter, scenario, and download tiles without creating a webapp. Work from the initialized manifest: `app save-instance-manifest` replaces the whole document. Preview the diff with `--dry-run`, pin the version you edited with `--expect-hash`, and keep existing sections and tiles intact. A matching readback verifies storage, not that the app works for a user: open an instance, change the parameter, run the scenario, and inspect its downloaded output.
+
+For a single change use `dss app tile-add`, `tile-update`, `tile-move` or `tile-remove`.
+All four take a JSON edit and **require** `--expect-hash` from `app manifest-version`.
+Sections and tile indices are zero-based. Inspect the indexed tile before applying; after
+each edit read the new manifest and hash together. A hash checks for stale input, not a lock.
+
+```sh
+dss app tile-update --project-key MYAPP_TEMPLATE --expect-hash "$HASH" \
+  --data '{"section":0,"index":1,"patch":{"buttonText":"Refresh sales"}}' --dry-run
+```
+
+`--plan` checks the edit offline. `--dry-run` reads the current template and previews the
+diff. Only an authorized apply writes; an ambiguous result must be reconciled, not replayed.
+The SDK methods are `applications.addAppTile`, `updateAppTile`, `moveAppTile` and `removeAppTile`.
 
 ### Application release safety
 
@@ -574,6 +605,8 @@ a stable `topologyFingerprint`. Output is deduplicated: node `name` appears only
 `id`; each node carries `zoneId`/`componentId` (zone names live in `zones[]`, membership is derived
 from those ids, so `zones[]`/`components[]` omit `nodeIds`); `warnings` appears only when non-empty and
 `truncation` only when the map was cut. `zones` preserves zone color, position, and item count.
+When a recipe and a dataset share a name, their graph `id`s are distinct. Use `id` for edges
+and `objectId` (or `id` when absent) for DSS commands and zone assignments.
 
 ```bash
 dss project map --project-key MYPROJ

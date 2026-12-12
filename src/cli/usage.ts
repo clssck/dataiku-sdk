@@ -64,6 +64,7 @@ export const RESOURCE_NAMES = [
 	"workspace",
 	"metrics",
 	"doctor",
+	"environment",
 	"wiki",
 	"dashboard",
 	"insight",
@@ -134,8 +135,8 @@ export function inferRequiresProject(resource: string, action: string,): boolean
 	) return false;
 	if (resource === "sql" && action === "query") return false;
 	if (PROJECT_SCOPED_RESOURCES.has(resource,)) return true;
-	// Plugin project scope is optional, not a requirement.
-	if (resource === "plugin") return false;
+	// A project narrows these instance-level reads but isn't required.
+	if (resource === "plugin" || resource === "environment") return false;
 	if (resource === "project-git") return !action.startsWith("future-",);
 	const syntax = commandSyntaxTree(resource, action,);
 	return syntax !== undefined && syntaxHasFlag(syntax, "project-key",);

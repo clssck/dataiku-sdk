@@ -1,5 +1,10 @@
 import type { DataikuClient, } from "../../client.js";
 import { ClientValidationError, DataikuError, } from "../../errors.js";
+import {
+	type AppTileOperation,
+	parseAppTileEdit,
+	parseAppTileExpectHash,
+} from "../../resources/app-tiles.js";
 import type { FutureWaitResult, } from "../../schemas.js";
 import { projectIncarnationHash, } from "../../utils/project-incarnation.js";
 import { asRecord, } from "../../utils/records.js";
@@ -35,7 +40,7 @@ import {
 import { CommandResultFailure, } from "../output.js";
 import { isCommandSafeId, } from "../result-shapes.js";
 import { commandUsage, withUsage, } from "../syntax.js";
-import type { CommandMeta, } from "../types.js";
+import type { CommandDefinition, CommandMeta, } from "../types.js";
 import { requireArgs, requireNoArgs, UsageError, } from "../usage.js";
 
 const CREATE_INSTANCE_USAGE = commandUsage("app", "create-instance",);
@@ -135,6 +140,96 @@ function optionalSuccessorTarget(
 		);
 	}
 	return value.trim();
+}
+
+export function appTileInputFromFlags(
+	operation: AppTileOperation,
+	flags: Record<string, string | boolean>,
+) {
+	const usage = commandUsage("app", `tile-${operation}`,);
+	const expectHash = parseAppTileExpectHash(requiredStringFlag(flags, "expect-hash", usage,),);
+	const edit = parseAppTileEdit(
+		operation,
+		requiredJsonInput(
+			flags,
+			`--data, --data-file, or --stdin is required (tile edit JSON). Usage: ${usage}`,
+		),
+	);
+	return { expectHash, edit, };
+}
+
+const TILE_INDEX = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, };
+const TILE_TYPE = { type: "string", pattern: "^\\S(?:[\\s\\S]*\\S)?$", };
+const NONBLANK = { type: "string", pattern: "\\S", };
+const WORKFLOW_TILE_FIELDS = {
+	SCENARIO_RUN: { scenarioId: NONBLANK, },
+	DOWNLOAD_MANAGED_FOLDER_FILE: { folderId: NONBLANK, itemPath: NONBLANK, },
+	PROJECT_VARIABLES_EDIT: {
+		params: {
+			type: "array",
+			minItems: 1,
+			items: { type: "object", required: ["name",], properties: { name: NONBLANK, }, },
+		},
+	},
+};
+
+function workflowTileConditions(partial: boolean,) {
+	return Object.entries(WORKFLOW_TILE_FIELDS,).map(([type, properties,],) => ({
+		anyOf: [
+			{ not: { required: ["type",], properties: { type: { const: type, }, }, }, },
+			{ properties, ...(partial ? {} : { required: Object.keys(properties,), }), },
+		],
+	}),);
+}
+
+function tileCommand(
+	operation: AppTileOperation,
+	description: string,
+	exampleInput: Record<string, unknown>,
+	properties: Record<string, unknown> = {},
+): CommandDefinition {
+	const hash = "480039fce035bfcd98740cb4fd9e67763b8ba68cac43d16a6e25bd9abb7548e8";
+	return {
+		handler: async (c, a, f,) => {
+			requireNoArgs(a, commandUsage("app", `tile-${operation}`,),);
+			const { expectHash, edit, } = appTileInputFromFlags(operation, f,);
+			const options = { expectHash, dryRun: executionMode(f,).dryRun, };
+			const projectKey = f["project-key"] as string | undefined;
+			const apps = c.applications;
+			const result = await (edit.operation === "add"
+				? apps.addAppTile(edit.input, options, projectKey,)
+				: edit.operation === "update"
+				? apps.updateAppTile(edit.input, options, projectKey,)
+				: edit.operation === "move"
+				? apps.moveAppTile(edit.input, options, projectKey,)
+				: apps.removeAppTile(edit.input, options, projectKey,));
+			if (result.outcome === "indeterminate") {
+				throw new CommandResultFailure(result, 2, "ambiguous_outcome",);
+			}
+			return result;
+		},
+		description:
+			`${description} Zero-based indices. Use manifestHash from app manifest-version for this snapshot (non-atomic guard). --dry-run shows the live diff without writing.`,
+		examples: [
+			`dss app tile-${operation} --data '${
+				JSON.stringify(exampleInput,)
+			}' --expect-hash ${hash} --project-key MYAPP_TEMPLATE`,
+		],
+		payloadSchema: {
+			stdin: true,
+			dataFlag: true,
+			dataFileFlag: true,
+			jsonShape: "object",
+			jsonSchema: {
+				type: "object",
+				additionalProperties: false,
+				required: operation === "add"
+					? ["section", "tile",]
+					: ["section", "index", ...Object.keys(properties,),],
+				properties: { section: TILE_INDEX, index: TILE_INDEX, ...properties, },
+			},
+		},
+	};
 }
 
 export const appCommands: Record<string, CommandMeta> = withUsage("app", {
@@ -570,6 +665,47 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			"dss app save-instance-manifest --data-file manifest.json --project-key MYAPP_TEMPLATE --expect-hash 480039fce035bfcd98740cb4fd9e67763b8ba68cac43d16a6e25bd9abb7548e8",
 		],
 	},
+	"tile-add": tileCommand(
+		"add",
+		"Insert a native app homepage tile. Omit index to append; section equal to the section count creates a final section. See the input schema for workflow tile references.",
+		{
+			section: 0,
+			tile: { type: "SCENARIO_RUN", scenarioId: "BUILD_REPORT", buttonText: "Build report", },
+		},
+		{
+			tile: {
+				type: "object",
+				required: ["type",],
+				properties: { type: TILE_TYPE, },
+				allOf: workflowTileConditions(false,),
+			},
+		},
+	),
+	"tile-update": tileCommand(
+		"update",
+		"Patch one app homepage tile. Supplied fields replace whole values; the tile type, omitted fields, and other tiles stay intact.",
+		{ section: 0, index: 0, patch: { buttonText: "Build report", }, },
+		{
+			patch: {
+				type: "object",
+				minProperties: 1,
+				properties: { type: TILE_TYPE, },
+				propertyNames: { not: { const: "__proto__", }, },
+				allOf: workflowTileConditions(true,),
+			},
+		},
+	),
+	"tile-move": tileCommand(
+		"move",
+		"Move an app homepage tile within or across existing sections. toSection and toIndex specify its final position.",
+		{ section: 0, index: 0, toSection: 1, toIndex: 0, },
+		{ toSection: TILE_INDEX, toIndex: TILE_INDEX, },
+	),
+	"tile-remove": tileCommand(
+		"remove",
+		"Remove one app homepage tile without removing its section or changing other tiles.",
+		{ section: 0, index: 0, },
+	),
 	"set-manifest-version": {
 		handler: async (c, a, f,) => {
 			requireNoArgs(a, SET_MANIFEST_VERSION_USAGE,);

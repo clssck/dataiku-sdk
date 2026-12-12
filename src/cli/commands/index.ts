@@ -1,4 +1,5 @@
 import type { CommandMeta, } from "../types.js";
+import type * as EnvironmentCommands from "./environment.js";
 
 // Bun caches these synchronous module loads. Enumerating resource names stays
 // cheap; looking up one resource loads only its command definitions.
@@ -95,6 +96,9 @@ export const commands: Record<string, Record<string, CommandMeta>> = {
 	},
 	get "doctor"() {
 		return (require("./doctor.js",) as typeof import("./doctor.js")).doctorCommands;
+	},
+	get "environment"() {
+		return (require("./environment.js",) as typeof EnvironmentCommands).environmentCommands;
 	},
 	get "wiki"() {
 		return (require("./wiki.js",) as typeof import("./wiki.js")).wikiCommands;

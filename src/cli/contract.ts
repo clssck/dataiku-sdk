@@ -922,6 +922,8 @@ export function inferSideEffect(resource: string, action: string,): CommandSideE
 		return "read";
 	}
 	if (resource === "install-skill") return "write";
+	if (resource === "project" && action === "doctor") return "read";
+	if (resource === "environment" && action === "report") return "read";
 	// `send` matches no mutating verb, yet delivers real mail through the channel.
 	if (resource === "messaging-channel" && action === "send") return "write";
 	if (resource === "sql" && action === "query") return "write";
@@ -978,7 +980,7 @@ export function inferSideEffect(resource: string, action: string,): CommandSideE
 			.test(action,)
 		// Compound actions whose mutating verb is a suffix (e.g. permissions-set,
 		// dataset-compute, saved-model external-metadata-put).
-		|| /-(set|compute|restore|put|add|remove)$/.test(action,)
+		|| /-(set|compute|restore|put|add|remove|update|move)$/.test(action,)
 	) {
 		return "write";
 	}
@@ -1173,6 +1175,7 @@ export function supportsCleanupLedger(resource: string, action: string,): boolea
  * no cleanup-ledger entry can recover the previous file set.
  */
 const EXPLICIT_DESTRUCTIVE_KEYS: Record<string, true> = {
+	"app.tile-remove": true,
 	"dataset.upload-file": true,
 	"sql.query": true,
 	// Detaching drops the attachment from the article; no public route restores it.

@@ -26,7 +26,8 @@ import type {
 import { normalizeFlowGraph, } from "../utils/flow-map.js";
 import { assertImportableProjectArchive, } from "../utils/project-archive.js";
 import { projectIncarnationHash, } from "../utils/project-incarnation.js";
-import { BaseResource, } from "./base.js";
+import { BaseResource, requirePathSegment, } from "./base.js";
+import { type ProjectDoctorResult, runProjectDoctor, } from "./project-doctor.js";
 
 // ---------------------------------------------------------------------------
 // Timeout helper for optional metadata fetches
@@ -628,6 +629,14 @@ export class ProjectsResource extends BaseResource {
 		const enc = this.enc(projectKey,);
 		const raw = await this.client.get(`/public/api/projects/${enc}/`,);
 		return this.client.safeParse(ProjectDetailsSchema, raw, "projects.get",);
+	}
+
+	/** Diagnose project health using bounded, read-only DSS checks. */
+	async doctor(projectKey?: string,): Promise<ProjectDoctorResult> {
+		return runProjectDoctor(
+			this.client,
+			requirePathSegment(this.resolveProjectKey(projectKey,), "projectKey",),
+		);
 	}
 
 	/** Get metadata (tags, custom fields, checklists) for a project. */

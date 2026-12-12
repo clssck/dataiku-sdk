@@ -6,6 +6,18 @@ import {
 	stableHash,
 	stableJson,
 } from "../utils/stable-hash.js";
+import {
+	applyAppTileEdit,
+	type AppTileAddInput,
+	type AppTileEditSummary,
+	type AppTileMoveInput,
+	type AppTileOperation,
+	type AppTileRemoveInput,
+	type AppTileUpdateInput,
+	type AppTileWriteOptions,
+	parseAppTileEdit,
+	parseAppTileExpectHash,
+} from "./app-tiles.js";
 import { BaseResource, } from "./base.js";
 
 export interface AppListItem extends Record<string, unknown> {
@@ -338,6 +350,9 @@ export interface AppManifestSaveResult {
 	error?: AppManifestVersionWriteFailure;
 }
 
+/** Result of a positional homepage tile edit through the guarded manifest save. */
+export type AppTileWriteResult = AppManifestSaveResult & AppTileEditSummary;
+
 const APP_MANIFEST_SAVE_INDETERMINATE_REMEDIATION =
 	"Whether DSS persisted the manifest could not be verified. Re-read the manifest with `dss app manifest-version` and compare its hash to desiredHash before retrying; the save is never replayed automatically.";
 
@@ -418,7 +433,7 @@ function collectReferenceValue(
 
 function omitRootFields(value: unknown, omitted: readonly string[],): unknown {
 	if (!isPlainRecord(value,)) return value;
-	const result: Record<string, unknown> = {};
+	const result = Object.create(null,) as Record<string, unknown>;
 	for (const key of Object.keys(value,)) {
 		if (omitted.includes(key,)) continue;
 		result[key] = value[key];
@@ -621,7 +636,7 @@ export class ApplicationsResource extends BaseResource {
 		manifest: Record<string, unknown>,
 		projectKey?: string,
 	): Promise<void> {
-		const { result, cause, } = await this.saveManifestGuarded(manifest, {}, projectKey,);
+		const { result, cause, } = await this.saveManifestGuarded({ manifest, }, {}, projectKey,);
 		if (result.outcome === "indeterminate") throw cause;
 	}
 
@@ -642,16 +657,78 @@ export class ApplicationsResource extends BaseResource {
 		options: AppManifestSaveOptions = {},
 		projectKey?: string,
 	): Promise<AppManifestSaveResult> {
-		return (await this.saveManifestGuarded(manifest, options, projectKey,)).result;
+		return (await this.saveManifestGuarded({ manifest, }, options, projectKey,)).result;
+	}
+
+	/** Insert a tile into an app template's homepage, optionally appending a section. */
+	async addAppTile(
+		input: AppTileAddInput,
+		options: AppTileWriteOptions,
+		projectKey?: string,
+	): Promise<AppTileWriteResult> {
+		return this.editAppTile("add", input, options, projectKey,);
+	}
+
+	/** Replace the supplied top-level fields on one tile without replacing the tile. */
+	async updateAppTile(
+		input: AppTileUpdateInput,
+		options: AppTileWriteOptions,
+		projectKey?: string,
+	): Promise<AppTileWriteResult> {
+		return this.editAppTile("update", input, options, projectKey,);
+	}
+
+	/** Move one tile to its final position within or across existing sections. */
+	async moveAppTile(
+		input: AppTileMoveInput,
+		options: AppTileWriteOptions,
+		projectKey?: string,
+	): Promise<AppTileWriteResult> {
+		return this.editAppTile("move", input, options, projectKey,);
+	}
+
+	/** Remove one homepage tile, keeping its section. */
+	async removeAppTile(
+		input: AppTileRemoveInput,
+		options: AppTileWriteOptions,
+		projectKey?: string,
+	): Promise<AppTileWriteResult> {
+		return this.editAppTile("remove", input, options, projectKey,);
+	}
+
+	private async editAppTile(
+		operation: AppTileOperation,
+		input: unknown,
+		options: AppTileWriteOptions,
+		projectKey?: string,
+	): Promise<AppTileWriteResult> {
+		const edit = parseAppTileEdit(operation, input,);
+		const expectHash = parseAppTileExpectHash(options?.expectHash,);
+		let summary!: AppTileEditSummary;
+		const { result, } = await this.saveManifestGuarded(
+			{
+				derive: live => {
+					// Derive the edit from the very same read whose hash was checked.
+					const applied = applyAppTileEdit(live, edit,);
+					summary = applied.summary;
+					return applied.manifest;
+				},
+			},
+			{ expectHash, dryRun: options.dryRun, },
+			projectKey,
+		);
+		return { ...result, ...summary, };
 	}
 
 	private async saveManifestGuarded(
-		manifest: Record<string, unknown>,
+		source:
+			| { manifest: Record<string, unknown>; }
+			| { derive: (live: Record<string, unknown>,) => Record<string, unknown>; },
 		options: AppManifestSaveOptions,
 		projectKey?: string,
 	): Promise<AppManifestSaveOutcome> {
 		const pk = this.resolveProjectKey(projectKey,);
-		if (!isPlainRecord(manifest,)) {
+		if ("manifest" in source && !isPlainRecord(source.manifest,)) {
 			throw new ClientValidationError(
 				"App manifest must be a JSON object.",
 				"validation_failed",
@@ -695,6 +772,7 @@ export class ApplicationsResource extends BaseResource {
 				},
 			);
 		}
+		const manifest = "manifest" in source ? source.manifest : source.derive(live,);
 		const validation = await this.validateAppManifest(manifest, pk,);
 		if (!validation.valid) {
 			throw new ClientValidationError(

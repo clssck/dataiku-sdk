@@ -702,7 +702,7 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 			},);
 		},
 		description:
-			"List a scenario's most recent runs, newest first (compact: run id, outcome, timing, trigger, failure; --full for DSS objects). --only-finished skips in-progress (and, observed live, aborted) runs: `--only-finished --limit 1` is the last finished run; read its outcome.",
+			"List recent runs newest first (id, outcome, timing, trigger, failure; --full for DSS objects). --only-finished uses the DSS filter, which can hide FAILED and ABORTED runs. Omit it when diagnosing failures.",
 		examples: [
 			"dss scenario last-runs my_scenario --limit 10",
 			"dss scenario last-runs my_scenario --only-finished --limit 1",

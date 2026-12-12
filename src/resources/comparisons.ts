@@ -1,4 +1,5 @@
-import { ClientValidationError, } from "../errors.js";
+import { ClientValidationError, unexpectedResponseError, } from "../errors.js";
+import { isRecord, } from "../utils/records.js";
 import {
 	BaseResource,
 	requireArrayResponse,
@@ -160,10 +161,24 @@ abstract class ComparisonsResourceBase<T extends ComparisonDefinition,> extends 
 		projectKey?: string,
 	): Promise<ComparisonMessage> {
 		const pk = this.resolveProjectKey(projectKey,);
-		return this.client.put<ComparisonMessage>(
+		const text = await this.client.putText(
 			this.itemPath(comparisonId, pk,),
 			comparisonUpdateBody(comparisonId, pk, definition,),
 		);
+		// DSS 15.3 calls both model and evaluation updates "model comparison".
+		// Only the exact receipt for this project and item counts as success.
+		const expected = `Updated model comparison ${pk}.${comparisonId}`;
+		if (text.trim() === expected) return { msg: expected, };
+		let receipt: unknown;
+		try {
+			receipt = JSON.parse(text,);
+		} catch {
+			throw unexpectedResponseError("Unexpected comparison update acknowledgement.",);
+		}
+		if (!isRecord(receipt,) || (receipt.msg !== undefined && typeof receipt.msg !== "string")) {
+			throw unexpectedResponseError("Invalid comparison update receipt.",);
+		}
+		return receipt;
 	}
 
 	/** Delete a comparison. Compared models and evaluations are not deleted. */

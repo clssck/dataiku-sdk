@@ -1513,6 +1513,66 @@
 				]
 			}
 		],
+		"app.tile-add": [
+			"dss",
+			"app",
+			"tile-add",
+			{
+				"oneOf": [
+					[{ "flag": "data", "value": "JSON" }],
+					[{ "flag": "data-file", "value": "PATH" }],
+					[{ "flag": "stdin" }]
+				]
+			},
+			{ "flag": "expect-hash", "value": "SHA256" },
+			{ "optional": [[{ "flag": "dry-run" }]] },
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
+		],
+		"app.tile-move": [
+			"dss",
+			"app",
+			"tile-move",
+			{
+				"oneOf": [
+					[{ "flag": "data", "value": "JSON" }],
+					[{ "flag": "data-file", "value": "PATH" }],
+					[{ "flag": "stdin" }]
+				]
+			},
+			{ "flag": "expect-hash", "value": "SHA256" },
+			{ "optional": [[{ "flag": "dry-run" }]] },
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
+		],
+		"app.tile-remove": [
+			"dss",
+			"app",
+			"tile-remove",
+			{
+				"oneOf": [
+					[{ "flag": "data", "value": "JSON" }],
+					[{ "flag": "data-file", "value": "PATH" }],
+					[{ "flag": "stdin" }]
+				]
+			},
+			{ "flag": "expect-hash", "value": "SHA256" },
+			{ "optional": [[{ "flag": "dry-run" }]] },
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
+		],
+		"app.tile-update": [
+			"dss",
+			"app",
+			"tile-update",
+			{
+				"oneOf": [
+					[{ "flag": "data", "value": "JSON" }],
+					[{ "flag": "data-file", "value": "PATH" }],
+					[{ "flag": "stdin" }]
+				]
+			},
+			{ "flag": "expect-hash", "value": "SHA256" },
+			{ "optional": [[{ "flag": "dry-run" }]] },
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
+		],
 		"app.validate-manifest": [
 			"dss",
 			"app",
@@ -5619,6 +5679,12 @@
 					]
 				]
 			}
+		],
+		"environment.report": [
+			"dss",
+			"environment",
+			"report",
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
 		],
 		"evaluation-comparison.create": [
 			"dss",
@@ -14500,6 +14566,12 @@
 					]
 				]
 			}
+		],
+		"project.doctor": [
+			"dss",
+			"project",
+			"doctor",
+			{ "optional": [[{ "flag": "project-key", "value": "KEY" }]] }
 		],
 		"project.duplicate": [
 			"dss",

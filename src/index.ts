@@ -44,7 +44,17 @@ export {
 export * from "./resources/analyses.js";
 export { ApiDeployerResource, } from "./resources/api-deployer.js";
 export { ApiServicesResource, } from "./resources/api-services.js";
-export { ApplicationsResource, } from "./resources/applications.js";
+export type {
+	AppTileAddInput,
+	AppTileEditSummary,
+	AppTileLocation,
+	AppTileMoveInput,
+	AppTileOperation,
+	AppTileRemoveInput,
+	AppTileUpdateInput,
+	AppTileWriteOptions,
+} from "./resources/app-tiles.js";
+export { ApplicationsResource, type AppTileWriteResult, } from "./resources/applications.js";
 export { BundlesResource, ProjectDeployerResource, } from "./resources/bundles.js";
 export { CodeEnvsResource, } from "./resources/code-envs.js";
 export * from "./resources/comparisons.js";
@@ -82,6 +92,7 @@ export {
 } from "./resources/datasets.js";
 export { DiscussionsResource, } from "./resources/discussions.js";
 export { type DocumentationTemplate, } from "./resources/documentation.js";
+export * from "./resources/environment.js";
 export { FeatureStoreResource, } from "./resources/feature-store.js";
 export { type FlowZoneItemInput, FlowZonesResource, } from "./resources/flow-zones.js";
 export { FlowResource, type SchemaPropagationOptions, } from "./resources/flow.js";
@@ -156,6 +167,20 @@ export {
 	type PluginUsage,
 	type PluginUsageReport,
 } from "./resources/plugins.js";
+export type {
+	ProjectDoctorCheck,
+	ProjectDoctorCheckId,
+	ProjectDoctorCheckStatus,
+	ProjectDoctorIssue,
+	ProjectDoctorIssueCode,
+	ProjectDoctorObjectRef,
+	ProjectDoctorObjectType,
+	ProjectDoctorResult,
+	ProjectDoctorStatus,
+	ProjectDoctorSummary,
+	ProjectDoctorUnverified,
+	ProjectDoctorUnverifiedReason,
+} from "./resources/project-doctor.js";
 export {
 	type ProjectFolder,
 	type ProjectFolderPermission,

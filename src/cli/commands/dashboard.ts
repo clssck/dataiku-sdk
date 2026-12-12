@@ -151,7 +151,7 @@ export const dashboardCommands: Record<string, CommandMeta> = withUsage("dashboa
 			"Create a dashboard from raw settings or minimal name/listed fields. Defaults to an empty pages array.",
 		examples: [
 			"dss dashboard create --name 'Agent dashboard' --listed true --dry-run",
-			'dss dashboard create --data \'{"name":"Agent dashboard","pages":[]}\'',
+			'dss dashboard create --data \'{"name":"Sales","pages":[{"id":"page1","grid":{"tiles":[{"tileType":"INSIGHT","insightId":"ID","insightType":"dataset_table","box":{"left":0,"top":0,"width":6,"height":6}}]}}]}\'',
 		],
 	},
 	update: {

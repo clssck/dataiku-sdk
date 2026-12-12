@@ -1,5 +1,6 @@
 # Coding, Git, libraries
 
+- Managed outputs: `dataset create-managed`, not `UploadedFiles`. Verify with `dataset info`.
 - Git: UAT=`create-branch --duplicate-project`; pull=rebase; checkout=switch. Remotes use DSS Git rules and SSH/server credentials. `--password-env`; `future-wait`.
 - Internal `lib/`: `project-library`. External Git: `project-git list-libraries`. Safe edit: `get-bytes` → `diff` → `put --expect-sha256 HASH`; create with `--if-not-exists`. Paths reject traversal.
 - Python: `code run --file`. Inspect/diff/backup recipes before `recipe run --dry-run`. Small fix in one call: `recipe set-payload NAME --old TEXT --new TEXT` (TEXT unique, or `--all`).

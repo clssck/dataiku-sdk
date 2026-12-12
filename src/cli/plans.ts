@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import type { AppTileOperation, } from "../resources/app-tiles.js";
 import { APP_MANIFEST_CONCURRENCY_CONTROL, } from "../resources/applications.js";
 import { requirePathSegment, } from "../resources/base.js";
 import {
@@ -49,6 +50,7 @@ import {
 	unknownJsonInput,
 } from "./coerce.js";
 import { adminPlanShape, } from "./commands/admin.js";
+import { appTileInputFromFlags, } from "./commands/app.js";
 import { parseCodeRunIntegerFlag, resolveCodeInputWithSource, } from "./commands/code.js";
 import { sanitizeConnectionSecrets, } from "./commands/connection.js";
 import { schemaPropagationOptionsFromFlags, } from "./commands/flow.js";
@@ -110,7 +112,7 @@ import { encodedProjectEndpointForPlan, planResult, } from "./output.js";
 import { requireEntryFlags, } from "./required-inputs.js";
 import { commandUsage, } from "./syntax.js";
 import type { CommandMeta, } from "./types.js";
-import { requireArgs, UsageError, } from "./usage.js";
+import { requireArgs, requireNoArgs, UsageError, } from "./usage.js";
 
 function codeEnvWait(flags: Record<string, string | boolean>,): boolean {
 	return flags["no-wait"] !== true;
@@ -2694,6 +2696,67 @@ export function commandPlanShape(
 				identifiers: { filePath: id, },
 				payload: uploadPayload(id,),
 			};
+		case "app.tile-add":
+		case "app.tile-update":
+		case "app.tile-move":
+		case "app.tile-remove": {
+			requireNoArgs(args, entry.usage,);
+			const targetProjectKey = requiredPlanProjectKey(flags, entry.usage,);
+			const { edit, expectHash, } = appTileInputFromFlags(
+				action.slice("tile-".length,) as AppTileOperation,
+				flags,
+			);
+			const project = `/public/api/projects/${encodeURIComponent(targetProjectKey,)}`;
+			const endpoint = `${project}/app-manifest`;
+			return {
+				exact: false,
+				reason:
+					"Offline plan: payload describes the edit, not the full PUT body. App type, expected-hash match, index bounds, reference existence, and the diff require a live manifest. Use --dry-run to check them without writing.",
+				method: "PUT",
+				endpoint,
+				identifiers: {
+					projectKey: targetProjectKey,
+					operation: edit.operation,
+					expectHash,
+					concurrencyControl: APP_MANIFEST_CONCURRENCY_CONTROL,
+					putAttempts: "at-most-1-never-replayed",
+					unresolved: [
+						"app-template",
+						"expected-hash-match",
+						"index-bounds",
+						"references",
+						"full-manifest-diff",
+					],
+				},
+				payload: edit.input,
+				requests: [
+					{
+						method: "GET",
+						endpoint,
+						intent: "Read the manifest to check the hash and derive the edit from that snapshot.",
+					},
+					{ method: "GET", endpoint: `${project}/`, when: "manifest does not include projectAppType", },
+					{
+						method: "GET",
+						endpoint: `${project}/scenarios/`,
+						when: "edited manifest references scenarios",
+					},
+					{
+						method: "GET",
+						endpoint: `${project}/managedfolders/`,
+						when: "edited manifest references managed folders",
+					},
+					{
+						method: "GET",
+						endpoint: `${project}/variables/`,
+						when: "edited manifest references project variables",
+					},
+					{ method: "PUT", endpoint, when: "all checks pass, manifest changed, and not dry-run", },
+					{ method: "GET", endpoint, when: "PUT succeeded; verify persisted manifest", },
+					{ method: "GET", endpoint: `${project}/`, when: "readback does not include projectAppType", },
+				],
+			};
+		}
 		case "app.save-instance-manifest": {
 			const targetProjectKey = requiredPlanProjectKey(flags, entry.usage,);
 			const expectHash = flags["expect-hash"] as string | undefined;

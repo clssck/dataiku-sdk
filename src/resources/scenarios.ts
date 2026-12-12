@@ -944,7 +944,8 @@ export class ScenariosResource extends BaseResource {
 
 	/**
 	 * Get the raw last-runs list (GET /scenarios/{id}/get-last-runs/?limit=N).
-	 * `onlyFinished` drops runs still in progress (DSS `onlyFinishedRuns`).
+	 * `onlyFinished` uses DSS `onlyFinishedRuns`, which can also omit failed
+	 * and aborted runs. Leave it off when diagnosing failures.
 	 */
 	async getLastRuns(
 		scenarioId: string,

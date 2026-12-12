@@ -34,6 +34,7 @@ import type { DataCollectionsResource, } from "./resources/data-collections.js";
 import type { DataQualityResource, } from "./resources/data-quality.js";
 import type { DatasetsResource, } from "./resources/datasets.js";
 import type { DiscussionsResource, } from "./resources/discussions.js";
+import type { EnvironmentResource, } from "./resources/environment.js";
 import type { FeatureStoreResource, } from "./resources/feature-store.js";
 import type { FlowZonesResource, } from "./resources/flow-zones.js";
 import type { FlowResource, } from "./resources/flow.js";
@@ -507,6 +508,7 @@ export class DataikuClient {
 	private usersResource?: UsersResource;
 	private groupsResource?: GroupsResource;
 	private adminResource?: AdminResource;
+	private environmentResource?: EnvironmentResource;
 
 	// Resource modules load on first access (like commands/index.ts): a command
 	// that touches one resource does not parse the other forty-odd.
@@ -978,6 +980,15 @@ export class DataikuClient {
 		}
 		return this.adminResource;
 	}
+	get environment(): EnvironmentResource {
+		if (!this.environmentResource) {
+			const { EnvironmentResource: Resource, } = require(
+				"./resources/environment.js",
+			) as typeof import("./resources/environment.js");
+			this.environmentResource = new Resource(this, this.apiKey,);
+		}
+		return this.environmentResource;
+	}
 
 	constructor(config?: DataikuClientConfig,) {
 		/* oxlint-disable dss/no-direct-process-env -- SDK constructor defaults (DATAIKU_URL/DATAIKU_API_KEY) for library callers */
@@ -1070,12 +1081,16 @@ export class DataikuClient {
 	 */
 	async getWithMetadata<T = unknown,>(
 		path: string,
+		options?: DataikuGetOptions,
 	): Promise<{ data: T; meta: DataikuClientResponseMeta; }> {
-		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
-			method: "GET",
-			headers: this.getHeaders(false,),
-		},);
-		const data = await this.parseJsonResponse<T>(res,);
+		const deadlineAt = resolveGetDeadlineAt(options,);
+		const res = await this.fetchWithRetry(
+			`${this.baseUrl}${path}`,
+			{ method: "GET", headers: { ...this.getHeaders(false,), ...options?.headers, }, },
+			options?.noRetry === true ? 1 : undefined,
+			deadlineAt,
+		);
+		const data = await this.parseJsonResponse<T>(res, deadlineAt,);
 		return { data, meta: this.responseMeta(res.headers,), };
 	}
 
@@ -1264,8 +1279,17 @@ export class DataikuClient {
 	 * {@link getText} (byte cap `maxResponseBodyBytes`, request deadline).
 	 */
 	async postText(path: string, body?: unknown,): Promise<string> {
+		return this.writeText("POST", path, body,);
+	}
+
+	/** PUT a JSON document and read a bounded, possibly plain-text acknowledgement. */
+	async putText(path: string, body: unknown,): Promise<string> {
+		return this.writeText("PUT", path, body,);
+	}
+
+	private async writeText(method: "POST" | "PUT", path: string, body: unknown,): Promise<string> {
 		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
-			method: "POST",
+			method,
 			headers: this.getHeaders(body !== undefined,),
 			body: body !== undefined ? JSON.stringify(body,) : undefined,
 		},);

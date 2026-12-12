@@ -12,6 +12,7 @@
  *
  * Imported by the generator and the discovery parity test only.
  */
+import type { AppManifestConcurrencyControl, } from "../resources/applications.js";
 import { compactListOutputSchemas, } from "./list-shapes.js";
 import {
 	compactReadOutputSchemas,
@@ -47,6 +48,63 @@ const IMPORT_FILE_COLUMNS_OUTPUT_SCHEMA: Record<string, unknown> = {
 		properties: { name: { type: "string", }, type: { type: "string", }, },
 	},
 };
+
+/** Guarded edits publish the resolved position and the manifest write receipt. */
+const TILE_OUTPUT_SCHEMA = {
+	type: "object",
+	required: [
+		"projectKey",
+		"projectAppType",
+		"operation",
+		"location",
+		"tileType",
+		"outcome",
+		"changed",
+		"dryRun",
+		"persisted",
+		"beforeHash",
+		"desiredHash",
+		"afterHash",
+		"omittedFields",
+		"normalizedFields",
+		"concurrencyControl",
+		"differences",
+		"putAttempts",
+	],
+	properties: {
+		projectKey: { type: "string", },
+		projectAppType: { type: ["string", "null",], },
+		operation: { enum: ["add", "update", "move", "remove",], },
+		location: { type: "object", required: ["section", "index",], },
+		tileType: { type: ["string", "null",], },
+		sectionCreated: { type: "boolean", },
+		outcome: { enum: ["dry-run", "unchanged", "persisted", "indeterminate",], },
+		changed: { type: "boolean", },
+		dryRun: { type: "boolean", },
+		persisted: { type: ["boolean", "null",], },
+		beforeHash: { type: "string", },
+		desiredHash: { type: "string", },
+		afterHash: { type: ["string", "null",], },
+		omittedFields: { type: "array", items: { type: "string", }, },
+		normalizedFields: { type: "array", items: { type: "string", }, },
+		concurrencyControl: {
+			const: "client-side-non-atomic-stale-read-check" satisfies AppManifestConcurrencyControl,
+		},
+		differences: { type: "array", items: { type: "object", required: ["path", "kind",], }, },
+		putAttempts: { enum: [0, 1,], },
+	},
+};
+
+const ENVIRONMENT_SECTIONS = [
+	"version",
+	"identity",
+	"permissions",
+	"connections",
+	"codeEnvs",
+	"compute",
+	"license",
+	"project",
+];
 
 /**
  * `recipe get-payload` and `recipe cat` print the payload text as a string (code recipes, empty
@@ -277,6 +335,88 @@ export function typeBoxCommandOutputSchemas(): Record<string, Record<string, unk
 				localSha256: { type: "string", pattern: "^[a-f0-9]{64}$", },
 				localBytes: { type: "integer", minimum: 0, },
 				maxLines: { type: "integer", minimum: 0, },
+			},
+		},
+		"app.tile-add": TILE_OUTPUT_SCHEMA,
+		"app.tile-update": TILE_OUTPUT_SCHEMA,
+		"app.tile-move": TILE_OUTPUT_SCHEMA,
+		"app.tile-remove": TILE_OUTPUT_SCHEMA,
+		"environment.report": {
+			type: "object",
+			required: [
+				"readOnly",
+				"generatedAt",
+				"projectKey",
+				"projectKeySource",
+				"summary",
+				...ENVIRONMENT_SECTIONS,
+				"nextActions",
+			],
+			properties: {
+				readOnly: { const: true, },
+				generatedAt: { type: "string", },
+				projectKey: { type: ["string", "null",], },
+				projectKeySource: { enum: ["argument", "client_default", null,], },
+				summary: { type: "object", },
+				...Object.fromEntries(ENVIRONMENT_SECTIONS.map(name => [name, {
+					type: "object",
+					required: ["status", "sources", "nextActions",],
+					properties: {
+						status: {
+							enum: [
+								"available",
+								"partial",
+								"permission_denied",
+								"not_available",
+								"not_found",
+								"unknown",
+								"error",
+								"skipped",
+							],
+						},
+						sources: {
+							type: "array",
+							items: { type: "object", required: ["method", "path", "outcome",], },
+						},
+						data: { type: name === "codeEnvs" ? "array" : "object", },
+						truncated: { type: "boolean", },
+						nextActions: { type: "array", items: { type: "string", }, },
+					},
+				},],),),
+				nextActions: { type: "array", items: { type: "string", }, },
+			},
+		},
+		"project.doctor": {
+			type: "object",
+			required: ["projectKey", "status", "summary", "checks", "limits",],
+			properties: {
+				projectKey: { type: "string", },
+				status: { enum: ["ok", "issues", "partial", "unavailable",], },
+				summary: { type: "object", required: ["issueCount", "errorCount", "warningCount",], },
+				checks: {
+					type: "array",
+					items: {
+						type: "object",
+						required: ["id", "status", "complete", "total", "checked", "issues", "unverified",],
+						properties: {
+							id: { enum: ["recipes", "datasets", "scenarios", "apps", "models", "schemas",], },
+							status: { enum: ["ok", "issues", "partial", "unavailable", "not_applicable",], },
+							complete: { type: "boolean", },
+							issues: {
+								type: "array",
+								items: {
+									type: "object",
+									required: ["code", "severity", "object", "message", "evidence", "next",],
+									properties: {
+										next: { type: "array", items: { type: "array", items: { type: "string", }, }, },
+									},
+								},
+							},
+							unverified: { type: "array", items: { type: "object", required: ["reason",], }, },
+						},
+					},
+				},
+				limits: { type: "object", },
 			},
 		},
 		"project.get": settingsOutputSchema(ProjectDetailsSchema, PROJECT_GET_DROPPED_KEYS, {

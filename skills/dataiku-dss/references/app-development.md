@@ -1,12 +1,12 @@
 # Application development
 
-Author a classic Dataiku Application (a project turned into an app template) and prove it in a disposable instance. The manifest is the app surface; edit it only through the public app-manifest endpoints: read, edit the full document, guarded apply, read back.
+Author a classic Dataiku Application (a project turned into an app template). Use guarded tile edits for individual changes or one full-manifest replacement for a group of related edits. Verify persistence, then test the workflow separately.
 
 | Allowed | Forbidden → substitute |
 | --- | --- |
-| `project settings-set` on a project you own; `app instance-manifest` / `save-instance-manifest` on the template | Converting shared or production projects → a disposable copy |
+| `project settings-set` on a project you own; `app tile-*` or `save-instance-manifest` on the template | Converting shared or production projects → a disposable copy |
 | Native tiles `PROJECT_VARIABLES_EDIT`, `SCENARIO_RUN`, `DOWNLOAD_MANAGED_FOLDER_FILE` | Webapps, plugin webapps, custom HTML → manifest tiles |
-| `app create-instance --record-cleanup` and `dss cleanup` for test instances | Private publish/recreate/rename/UI-click endpoints → see [app-releases.md](app-releases.md) |
+| `app create-instance --record-cleanup` and `dss cleanup` only for separately authorized test projects | Private publish/recreate/rename/UI-click endpoints → see [app-releases.md](app-releases.md) |
 | Driving a disposable instance with `variable set`, `scenario run`, `folder download` | Writing an instance manifest (read-only) → edit the template, create a new instance |
 
 **Business Apps are different** from classic apps: they live in the `business-app` namespace (`dss business-app get|instances|create-instance`, plus `app business-app-instance-permissions`) and the DSS UI. Nothing here applies to them; NEVER convert one request into the other.
@@ -24,6 +24,28 @@ Author a classic Dataiku Application (a project turned into an app template) and
 | `DOWNLOAD_MANAGED_FOLDER_FILE` | `folderId`, `itemPath` | `folderId` is a managed-folder id (not its name) |
 
 `validate-manifest` and `save-instance-manifest` check those references against the template project and reject unknown ones. `config` and `params` on other tile types are opaque. Other tile types (`TEXT_DISPLAY`, `DATASET_LINK`, `DOWNLOAD_DATASET`, …): copy a tile DSS produced; NEVER guess names.
+
+## Editing one tile
+
+Read `app instance-manifest` and capture its hash as in step 3 below. Inspect `homepageSections[section].tiles[index]` **before** editing; positions start at zero. Select one operation:
+
+| Action | JSON body |
+| --- | --- |
+| `tile-add` | `{"section":0,"tile":{"type":"SCENARIO_RUN","scenarioId":"DESIGNER_RUN","buttonText":"Run"}}` |
+| `tile-update` | `{"section":0,"index":1,"patch":{"buttonText":"Run again"}}` |
+| `tile-move` | `{"section":0,"index":1,"toSection":0,"toIndex":0}` |
+| `tile-remove` | `{"section":0,"index":1}` |
+
+Add appends unless `index` is given; `section` equal to the section count creates a final section. Move uses the **final** position. Patch only the named fields; removal affects just the selected tile. These are independent examples, not a sequence.
+
+```sh
+dss commands run --fields app.tile-update
+EDIT='{"section":0,"index":1,"patch":{"buttonText":"Run again"}}'
+dss app tile-update --project-key "$P" --expect-hash "$H" --data "$EDIT" --plan
+dss app tile-update --project-key "$P" --expect-hash "$H" --data "$EDIT" --dry-run
+```
+
+The offline plan cannot know the current tiles. If the live diff matches your intent, apply the same command without `--dry-run`. Follow step 6 for outcomes. Read back the manifest and confirm that only the requested change landed. Repeat step 3 before **each** new edit; never apply an old index with a refreshed hash.
 
 ## Authoring loop
 
@@ -69,7 +91,7 @@ Author a classic Dataiku Application (a project turned into an app template) and
    ```bash
    jq --arg sc DESIGNER_RUN --arg f "$FOLDER_ID" '
      if any(.homepageSections[]?.tiles[]?; .scenarioId == $sc) then . else
-     .homepageSections = ((.homepageSections // []) + [{title:"Designer workflow", tiles:[
+     .homepageSections = ((.homepageSections // []) + [{tiles:[
        {type:"PROJECT_VARIABLES_EDIT", behavior:"MODAL", params:[{name:"designer_name", label:"Name", type:"STRING"}]},
        {type:"SCENARIO_RUN", scenarioId:$sc, buttonText:"Generate result"},
        {type:"DOWNLOAD_MANAGED_FOLDER_FILE", folderId:$f, itemPath:"result.json"}]}]) end' \
@@ -91,7 +113,7 @@ Author a classic Dataiku Application (a project turned into an app template) and
    Result fields: `outcome`, `persisted`, `changed`, `beforeHash`, `desiredHash`, `afterHash`, `differences[]`, `putAttempts`. Act on `outcome`:
    - `persisted` (`persisted:true`, `afterHash` set) → continue.
    - `unchanged` or `dry-run` → nothing was written (`putAttempts:0`).
-   - `indeterminate` (`persisted:null`, `error` present) → **STOP.** The one PUT may or may not have landed and is never replayed. Run `dss app manifest-version`; if its `manifestHash` equals `desiredHash` the write landed, if it equals `beforeHash` it did not; anything else → another writer, re-read and start at step 3. Never re-issue the save blindly.
+   - `indeterminate` (`persisted:null`, `error` present) → **STOP.** The one PUT may still land. Re-read the full manifest and `app manifest-version`; `desiredHash` confirms persistence. Even `beforeHash` cannot exclude an in-flight write. Do not retry until the previous request is known terminal and ineffective.
    - Error `validation_failed` with `expectedHash`/`actualHash` (stale hash), or "did not persist" → someone changed the manifest, or DSS rewrote it. Start over at step 3 so the hash and the document are re-read together and step 4 is redone on the new document; never force it. `--expect-hash` is a stale-read check, not a lock.
 7. **Read back.** Check the three tiles landed and everything you did not touch survived:
 
@@ -102,8 +124,8 @@ Author a classic Dataiku Application (a project turned into an app template) and
    jq -e --slurpfile o manifest.json 'del(.homepageSections) == ($o[0] | del(.homepageSections))' manifest.readback.json
    ```
 
-   Exit: the three types are listed with the ids from step 2, and both `jq -e` checks print `true`. Check `normalizedFields`: DSS may drop section titles and add `envSelection.envMode: INHERIT` to the form and `allowDuplicates: true` to its string parameter. Use the actual readback and its hash for the next edit.
-8. **Exercise a disposable instance.** Let DSS generate the project key. Continue only after a successful creation with a nonempty `projectKey`:
+   Exit: the three types are listed with the ids from step 2, and both `jq -e` checks print `true`. Add only `tiles` to new sections: DSS 15.3 drops `title` and `description`, and a lost description fails the save check. Inspect `normalizedFields` for defaults such as `envSelection.envMode: INHERIT` and `allowDuplicates: true` on string parameters. Use the actual readback and its hash for the next edit.
+8. **Optional instance test.** An app instance is a separate DSS project. Permission to edit a template does **not** authorize creating one. For a template-only assignment, stop after readback and report the instance test as not run. Otherwise, with explicit permission to create a disposable project, let DSS generate its key. Continue only after a successful creation with a nonempty `projectKey`:
 
    ```bash
    dss app create-instance "$APP_ID" --data '{}' --wait --record-cleanup cleanup.jsonl --plan
@@ -129,5 +151,5 @@ Author a classic Dataiku Application (a project turned into an app template) and
 - `validate-manifest`: `valid:true`, scenario/folder/variable checks `ok`.
 - Apply was dry-run first with `--expect-hash`; `outcome` was `persisted`; `indeterminate` was stopped on, not retried.
 - Read-back has the three tile types with the right ids; prior tiles and non-homepage keys unchanged.
-- A disposable instance produced the expected downloaded output after a variable change and scenario run.
+- Instance test: either not authorized and skipped, or an authorized disposable instance produced the expected download after a variable change and scenario run.
 - UI status is reported as pending/separate; no webapp, publish, or Business App call was made.

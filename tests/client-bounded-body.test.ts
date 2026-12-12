@@ -200,6 +200,15 @@ describe("DataikuClient bounded response bodies", () => {
 		}, { maxResponseBodyBytes: 512, },);
 	});
 
+	it("bounds plain-text comparison acknowledgements before parsing", async () => {
+		await withDataikuServer(async (_req, res,) => {
+			res.end("x".repeat(513,),);
+		}, async (client,) => {
+			await expect(client.modelComparisons.update("c", {}, "P",),)
+				.rejects.toThrow("exceeded the 512-byte limit",);
+		}, { maxResponseBodyBytes: 512, },);
+	});
+
 	it("JSON consumers reject oversized bodies as DataikuError, not a JSON parse error", async () => {
 		const oversizedJson = JSON.stringify({ items: Array.from({ length: 500, }, (_v, i,) => i,), },);
 		await withDataikuServer(async (_req, res,) => {

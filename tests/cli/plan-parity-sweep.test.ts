@@ -174,12 +174,14 @@ async function probe(argv: string[], home: string,): Promise<Outcome> {
 // Bound each skip reason independently so loss of coverage cannot hide behind
 // a growing command catalog. Each of the three import-file examples has an inexact
 // plan: applying it resolves upload settings and verifies the stored dataset.
-const MIN_JOBS = 310;
+// The four guarded tile edits also depend on a live manifest. Their plans
+// describe the edit, not a fictional replacement document.
+const MIN_JOBS = 314;
 const MIN_COMPARED = 218;
 const MIN_COMPARED_WITH_PAYLOAD = 130;
 const MAX_SKIPPED: Record<SkipReason, number> = {
 	"plan-nonzero": 2,
-	"plan-inexact": 59,
+	"plan-inexact": 63,
 	"plan-no-request": 1,
 	"no-matching-request": 41,
 };

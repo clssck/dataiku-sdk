@@ -10,7 +10,7 @@ import { CommandResultFailure, enqueueCliWarning, } from "../output.js";
 import { compactProjectMapOutput, } from "../project-map-output.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
-import { requireArgs, UsageError, } from "../usage.js";
+import { requireArgs, requireNoArgs, UsageError, } from "../usage.js";
 
 const INSPECT_ARCHIVE_USAGE = commandUsage("project", "inspect-archive",);
 /** Maximum credential inventory entries echoed in the export warning. */
@@ -39,6 +39,15 @@ export const projectCommands: Record<string, CommandMeta> = withUsage("project",
 		description:
 			"Get project settings and metadata (compact by default: empty values, metrics/version/image metadata dropped, permission flags collapsed to deniedPermissions; --full returns the raw DSS object).",
 		examples: ["dss project get", "dss project get --project-key MYPROJ",],
+	},
+	doctor: {
+		handler: (c, a, f,) => {
+			requireNoArgs(a, commandUsage("project", "doctor",),);
+			return c.projects.doctor(f["project-key"] as string | undefined,);
+		},
+		description:
+			"Read-only project health report: recipe dependencies, missing datasets, failed scenarios, app references, saved model version lag, and visual recipe output schemas. Unverified checks are distinguished from confirmed issues.",
+		examples: ["dss project doctor", "dss project doctor --project-key MYPROJ",],
 	},
 	metadata: {
 		handler: (c, _a, f,) => c.projects.metadata(f["project-key"] as string | undefined,),
