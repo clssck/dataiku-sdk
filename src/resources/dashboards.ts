@@ -302,7 +302,7 @@ export class DashboardsResource extends BaseResource {
 		return this.client.postStream(
 			`/public/api/projects/${encodeURIComponent(pk,)}/dashboards/${
 				encodeURIComponent(dashboardId,)
-			}/action/export`,
+			}/actions/export`,
 			{ paperSize, orientation, fileType, slideIndex, },
 		);
 	}

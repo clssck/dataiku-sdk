@@ -31,6 +31,7 @@ import { modelDiagnosticsBody, } from "../resources/trained-model.js";
 import { encodeGitReferencePath, validateGitReferencePath, } from "../utils/git-reference.js";
 import { sanitizeMessagingChannelSecrets, } from "../utils/messaging-channel-secrets.js";
 import {
+	base64PayloadInput,
 	jobBuildTargetTypeFromFlags,
 	json,
 	jsonInput,
@@ -674,7 +675,7 @@ export function commandPlanShape(
 				payload: {
 					insightPrototype: prototype,
 					contentType: flags["content-type"] as string | undefined,
-					payload: textInput(flags,),
+					payload: base64PayloadInput(flags,),
 				},
 			};
 		}
@@ -691,7 +692,7 @@ export function commandPlanShape(
 						params: optionalJsonFlag(flags, "params",),
 					},
 					contentType: flags["content-type"] as string | undefined,
-					payload: textInput(flags,),
+					payload: base64PayloadInput(flags,),
 				},
 			};
 		case "insight.delete":

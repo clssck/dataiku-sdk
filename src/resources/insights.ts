@@ -11,6 +11,7 @@ export interface InsightCreateOptions {
 	params?: Record<string, unknown>;
 	data?: Record<string, unknown>;
 	contentType?: string;
+	/** Base64-encoded file bytes: DSS base64-decodes this field before storing a static-file insight. */
 	payload?: string;
 	projectKey?: string;
 }
@@ -21,6 +22,7 @@ export interface InsightUpdateOptions {
 	params?: Record<string, unknown>;
 	data?: Record<string, unknown>;
 	contentType?: string;
+	/** Base64-encoded file bytes: DSS base64-decodes this field before storing a static-file insight. */
 	payload?: string;
 	projectKey?: string;
 }

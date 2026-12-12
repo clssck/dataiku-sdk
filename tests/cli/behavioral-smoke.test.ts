@@ -994,7 +994,7 @@ describe("CLI command behavioral smoke coverage", () => {
 			}
 			if (
 				req.method === "POST"
-				&& url.pathname === "/public/api/projects/TEST/dashboards/dash-1/action/export"
+				&& url.pathname === "/public/api/projects/TEST/dashboards/dash-1/actions/export"
 			) {
 				dashboardExportBody = JSON.parse(await readBody(req,),) as Record<string, unknown>;
 				res.statusCode = 200;

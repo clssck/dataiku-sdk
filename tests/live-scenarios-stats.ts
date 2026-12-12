@@ -179,7 +179,7 @@ interface DashboardExportErrorEnvelope {
  * page such as "Dataiku instance not found").
  *
  * Before declaring the endpoint unavailable, the same documented URL
- * (POST /dashboards/{id}/action/export) is re-verified READ-ONLY through the
+ * (POST /dashboards/{id}/actions/export) is re-verified READ-ONLY through the
  * SDK against a dashboard that is known to exist (we just GET-verified it): a
  * not_found with the same gateway signature on a verified-existing dashboard
  * proves the route is not served on this instance. Any other failure shape

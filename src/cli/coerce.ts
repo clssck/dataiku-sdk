@@ -285,8 +285,12 @@ function selectSingleSource(
 }
 
 export function readInputText(path: string, flag: string,): string {
+	return readInputBytes(path, flag,).toString("utf-8",);
+}
+
+function readInputBytes(path: string, flag: string,): Buffer {
 	try {
-		return readFileSync(path, "utf-8",);
+		return readFileSync(path,);
 	} catch (error) {
 		const cause = (error as NodeJS.ErrnoException).code;
 		throw new UsageError(
@@ -399,6 +403,26 @@ export function textInput(flags: Record<string, string | boolean>,): string | un
 	}
 	const contentValue = flags["content"];
 	if (typeof contentValue === "string") return contentValue;
+	throw new UsageError("Text input source is present but has no value.", "invalid_flag_value",);
+}
+
+/**
+ * Static-file payload from `--content` (UTF-8 text) or `--file` (raw bytes),
+ * base64-encoded exactly once: DSS base64-decodes the insight `payload` field.
+ */
+export function base64PayloadInput(flags: Record<string, string | boolean>,): string | undefined {
+	const source = selectSingleSource(flags, TEXT_SOURCE_FLAGS,);
+	if (source === undefined) return undefined;
+	if (source === "file") {
+		const fileValue = flags["file"];
+		if (typeof fileValue === "string") {
+			return readInputBytes(fileValue, "--file",).toString("base64",);
+		}
+	}
+	const contentValue = flags["content"];
+	if (typeof contentValue === "string") {
+		return Buffer.from(contentValue, "utf-8",).toString("base64",);
+	}
 	throw new UsageError("Text input source is present but has no value.", "invalid_flag_value",);
 }
 

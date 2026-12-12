@@ -1,10 +1,10 @@
 import { deepMerge, } from "../../utils/deep-merge.js";
 import {
+	base64PayloadInput,
 	json,
 	jsonInput,
 	parseBooleanOption,
 	rejectEmptyFlagValues,
-	textInput,
 } from "../coerce.js";
 import { executionMode, } from "../flags.js";
 import { readIfExists, skipResult, } from "../output.js";
@@ -34,7 +34,7 @@ export const insightCommands: Record<string, CommandMeta> = withUsage("insight",
 			const params = json(f["params"],);
 			const listed = parseBooleanOption(f["listed"], "--listed",);
 			const contentType = f["content-type"] as string | undefined;
-			const payload = textInput(f,);
+			const payload = base64PayloadInput(f,);
 			if (!data && (!name || !type)) {
 				throw new UsageError(
 					`--data or both --name and --type are required. Usage: ${commandUsage("insight", "create",)}`,
@@ -81,7 +81,8 @@ export const insightCommands: Record<string, CommandMeta> = withUsage("insight",
 			},);
 			return { created: created.id, resource: "insight", ...created, };
 		},
-		description: "Create an insight from a raw prototype or minimal name/type fields.",
+		description:
+			"Create an insight from a raw prototype or minimal name/type fields. Static-file bytes come from --content (UTF-8 text) or --file (raw bytes) with --content-type; the CLI base64-encodes them once, as DSS requires.",
 		examples: [
 			"dss insight create --name 'Agent chart' --type chart --params '{\"dataset\":\"orders\"}' --dry-run",
 			"dss insight create --data-file insight-prototype.json --dry-run",
@@ -100,7 +101,7 @@ export const insightCommands: Record<string, CommandMeta> = withUsage("insight",
 			const params = json(f["params"],);
 			const listed = parseBooleanOption(f["listed"], "--listed",);
 			const contentType = f["content-type"] as string | undefined;
-			const payload = textInput(f,);
+			const payload = base64PayloadInput(f,);
 			if (
 				!data && name === undefined && params === undefined && listed === undefined
 				&& contentType === undefined && payload === undefined
@@ -142,7 +143,8 @@ export const insightCommands: Record<string, CommandMeta> = withUsage("insight",
 				projectKey: f["project-key"] as string | undefined,
 			},);
 		},
-		description: "Update an insight using GET-before-POST merge semantics.",
+		description:
+			"Update an insight using GET-before-POST merge semantics. Static-file bytes come from --content (UTF-8 text) or --file (raw bytes) with --content-type; the CLI base64-encodes them once, as DSS requires.",
 		examples: ["dss insight update INSIGHT_ID --name 'Updated' --dry-run",],
 	},
 	delete: {
