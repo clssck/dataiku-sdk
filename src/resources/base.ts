@@ -17,6 +17,23 @@ export function requireNonEmpty(value: unknown, name: string,): string {
 	return value;
 }
 
+/**
+ * A user-controlled identifier that becomes one URL path segment. Exactly `.`
+ * and `..` are refused: URL normalization would resolve them to a different
+ * resource (the parent route) instead of the named one. Dots inside a longer
+ * name stay valid. The value is returned as given, for `encodeURIComponent`.
+ */
+export function requirePathSegment(value: unknown, name: string,): string {
+	const segment = requireNonEmpty(value, name,);
+	if (segment === "." || segment === "..") {
+		throw new ClientValidationError(
+			`${name} must not be "." or "..": URL normalization would target a different resource.`,
+			"validation_failed",
+		);
+	}
+	return segment;
+}
+
 export function requireObject(value: unknown, name: string,): Record<string, unknown> {
 	if (!value || typeof value !== "object" || Array.isArray(value,)) {
 		throw new ClientValidationError(`${name} must be a JSON object.`, "validation_failed",);

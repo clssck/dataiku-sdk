@@ -193,7 +193,21 @@ export const projectCommands: Record<string, CommandMeta> = withUsage("project",
 			);
 			const out = f["output"] as string | undefined;
 			if (!out) throw new UsageError("--output PATH is required.", "missing_required_flag",);
-			await c.projects.exportArchive(a[0], out, jsonInput(f,),);
+			const rawMethod = f["method"];
+			const methodText = typeof rawMethod === "string" ? rawMethod.trim().toUpperCase() : undefined;
+			const method = methodText === "GET" ? "GET" : methodText === "POST" ? "POST" : undefined;
+			if (rawMethod !== undefined && method === undefined) {
+				throw new UsageError(
+					`--method must be GET or POST (got ${JSON.stringify(rawMethod,)}).`,
+					"invalid_enum",
+				);
+			}
+			await c.projects.exportArchive(
+				a[0],
+				out,
+				jsonInput(f,),
+				method === undefined ? {} : { method, },
+			);
 			const inspection = await inspectProjectArchive(out,);
 			const findings = inspection.credentialFindings;
 			if (findings.length > 0) {
@@ -214,8 +228,11 @@ export const projectCommands: Record<string, CommandMeta> = withUsage("project",
 			return { path: out, credentialFindings: findings.length, };
 		},
 		description:
-			"Export a project to a local archive (.zip). The written archive is inspected locally; credential-bearing structures (apikeys.json, secret-named variables, apiKey/token/password fields) raise an export_contains_credentials warning listing member paths and key names only, and the result reports credentialFindings. The archive is not redacted.",
-		examples: ["dss project export MY_PROJ --output ./my_proj.zip",],
+			"Export a local ZIP. POST (default) supports all options; GET accepts exportUploads, exportManaged, exportAnalysisModels and exportSavedModels. The archive is not redacted: credentialFindings counts findings, and export_contains_credentials warns with member paths and key names only.",
+		examples: [
+			"dss project export MY_PROJ --output ./my_proj.zip",
+			"dss project export MY_PROJ --output ./my_proj.zip --method GET --data '{\"exportUploads\":true}'",
+		],
 	},
 	"test-report": {
 		handler: async (c, _a, f,) => {

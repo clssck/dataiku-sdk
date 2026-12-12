@@ -8862,6 +8862,12 @@
 							"flag": "project-key",
 							"value": "KEY"
 						}
+					],
+					[
+						{
+							"flag": "partition",
+							"value": "ID"
+						}
 					]
 				]
 			}
@@ -8882,6 +8888,12 @@
 						{
 							"flag": "project-key",
 							"value": "KEY"
+						}
+					],
+					[
+						{
+							"flag": "partition",
+							"value": "ID"
 						}
 					]
 				]
@@ -13519,6 +13531,12 @@
 					[
 						{
 							"flag": "stdin"
+						}
+					],
+					[
+						{
+							"flag": "method",
+							"value": "GET|POST"
 						}
 					]
 				]
@@ -18227,6 +18245,12 @@
 						{
 							"flag": "dry-run"
 						}
+					],
+					[
+						{
+							"flag": "user-source-type",
+							"value": "TYPE"
+						}
 					]
 				]
 			}
@@ -18240,6 +18264,30 @@
 					[
 						{
 							"flag": "dry-run"
+						}
+					],
+					[
+						{
+							"flag": "user-source-type",
+							"value": "TYPE"
+						}
+					],
+					[
+						{
+							"flag": "login",
+							"value": "LOGIN"
+						}
+					],
+					[
+						{
+							"flag": "email",
+							"value": "EMAIL"
+						}
+					],
+					[
+						{
+							"flag": "group-name",
+							"value": "NAME"
 						}
 					]
 				]

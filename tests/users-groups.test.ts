@@ -154,9 +154,9 @@ describe("UsersResource", () => {
 		},);
 	});
 
-	it("external users/groups reads surface the future result payloads", async () => {
+	it("external users/groups reads use the documented /admin/external-* routes with Python-client filters", async () => {
 		await withTestServer((req, res,) => {
-			if (req.url === "/public/api/admin/users/actions/external-users") {
+			if (req.url?.startsWith("/public/api/admin/external-users",)) {
 				json(res, {
 					hasResult: true,
 					alive: false,
@@ -164,17 +164,103 @@ describe("UsersResource", () => {
 				},);
 				return;
 			}
-			expect(req.url,).toBe("/public/api/admin/users/actions/external-groups",);
+			expect(req.url,).toBe("/public/api/admin/external-groups?userSourceType=LDAP",);
 			json(res, { hasResult: true, alive: false, result: ["externalGroupA",], },);
-		}, async (url,) => {
+		}, async (url, requests,) => {
 			await expect(client(url,).users.externalUsers(),).resolves.toHaveProperty(
 				"result",
 				[{ status: "SYNCED", profile: "READER", },],
 			);
+			await expect(
+				client(url,).users.externalUsers({
+					userSourceType: "AZURE_AD",
+					login: "a b",
+					groupName: "g/1",
+				},),
+			).resolves.toHaveProperty("hasResult", true,);
+			await expect(
+				client(url,).users.externalGroups({ userSourceType: "LDAP", },),
+			).resolves.toHaveProperty("result", ["externalGroupA",],);
+			expect(requests,).toEqual([
+				"GET /public/api/admin/external-users",
+				"GET /public/api/admin/external-users?userSourceType=AZURE_AD&login=a+b&groupName=g%2F1",
+				"GET /public/api/admin/external-groups?userSourceType=LDAP",
+			],);
+		},);
+	});
+
+	it("external reads repeat once on the pre-15 route after a 404, with the same filters", async () => {
+		await withTestServer((req, res,) => {
+			if (req.url?.startsWith("/public/api/admin/users/actions/external-users",)) {
+				json(res, { hasResult: true, alive: false, result: [{ status: "SYNCED", },], },);
+				return;
+			}
+			if (req.url === "/public/api/admin/users/actions/external-groups") {
+				json(res, { hasResult: true, alive: false, result: ["legacyGroup",], },);
+				return;
+			}
+			res.statusCode = 404;
+			res.end("not found",);
+		}, async (url, requests,) => {
+			await expect(
+				client(url,).users.externalUsers({ userSourceType: "LDAP", },),
+			).resolves.toHaveProperty("result", [{ status: "SYNCED", },],);
 			await expect(client(url,).users.externalGroups(),).resolves.toHaveProperty(
 				"result",
-				["externalGroupA",],
+				["legacyGroup",],
 			);
+			expect(requests,).toEqual([
+				"GET /public/api/admin/external-users?userSourceType=LDAP",
+				"GET /public/api/admin/users/actions/external-users?userSourceType=LDAP",
+				"GET /public/api/admin/external-groups",
+				"GET /public/api/admin/users/actions/external-groups",
+			],);
+		},);
+	});
+
+	it("external reads never fall back on non-404 errors (retries off) and surface a second 404", async () => {
+		let status = 403;
+		await withTestServer((_req, res,) => {
+			res.statusCode = status;
+			res.end("{}",);
+		}, async (url, requests,) => {
+			// retryMaxAttempts: 1 disables transport retries, so any second request
+			// would have to be the legacy-route fallback.
+			const single = new DataikuClient({
+				url,
+				apiKey: "test-key",
+				projectKey: "TEST",
+				retryMaxAttempts: 1,
+			},);
+			for (const code of [400, 401, 403, 500, 502, 503,]) {
+				status = code;
+				await expect(single.users.externalUsers(),).rejects.toMatchObject({ status: code, },);
+				await expect(single.users.externalGroups(),).rejects.toMatchObject({ status: code, },);
+			}
+			expect(requests.filter((r,) => r.includes("/actions/",),),).toEqual([],);
+			expect(requests.length,).toBe(12,);
+			requests.length = 0;
+			status = 404;
+			await expect(single.users.externalGroups(),).rejects.toMatchObject({ status: 404, },);
+			expect(requests,).toEqual([
+				"GET /public/api/admin/external-groups",
+				"GET /public/api/admin/users/actions/external-groups",
+			],);
+		},);
+	});
+
+	it("external reads reject blank filters before any request", async () => {
+		await withTestServer((_req, res,) => {
+			res.statusCode = 500;
+			res.end("must not be reached",);
+		}, async (url, requests,) => {
+			await expect(client(url,).users.externalUsers({ login: "  ", },),).rejects.toBeInstanceOf(
+				ClientValidationError,
+			);
+			await expect(
+				client(url,).users.externalGroups({ userSourceType: "", },),
+			).rejects.toBeInstanceOf(ClientValidationError,);
+			expect(requests,).toEqual([],);
 		},);
 	});
 

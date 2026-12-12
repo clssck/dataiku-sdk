@@ -198,6 +198,71 @@ describe("ProjectsResource lifecycle", () => {
 		expect(observedBody,).toEqual({ exportUploads: true, },);
 	});
 
+	it("exports through the documented GET route with its four boolean query options", async () => {
+		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "dataiku-project-export-get-",),);
+		const archivePath = path.join(tempDir, "project.zip",);
+		const requests: string[] = [];
+
+		try {
+			await withServer((req, res,) => {
+				requests.push(`${req.method ?? ""} ${req.url ?? ""}`,);
+				res.statusCode = 200;
+				res.setHeader("Content-Type", "application/zip",);
+				res.end("get zip bytes",);
+			}, async (url,) => {
+				const resource = new ProjectsResource(createClient(url,),);
+				await resource.exportArchive(
+					"SRC/PROJECT",
+					archivePath,
+					{ exportUploads: false, exportManagedFS: true, exportSavedModels: true, },
+					{ method: "GET", },
+				);
+				await resource.exportArchive("SRC/PROJECT", archivePath, undefined, { method: "GET", },);
+			},);
+
+			await expect(fs.readFile(archivePath, "utf8",),).resolves.toBe("get zip bytes",);
+		} finally {
+			await fs.rm(tempDir, { recursive: true, force: true, },);
+		}
+
+		expect(requests,).toEqual([
+			"GET /public/api/projects/SRC%2FPROJECT/export?exportUploads=false&exportManaged=true&exportSavedModels=true",
+			"GET /public/api/projects/SRC%2FPROJECT/export",
+		],);
+	});
+
+	it("rejects GET export options the documented route lacks, without calling DSS", async () => {
+		const requests: string[] = [];
+
+		await withServer((req, res,) => {
+			requests.push(`${req.method ?? ""} ${req.url ?? ""}`,);
+			res.end("must not be reached",);
+		}, async (url,) => {
+			const resource = new ProjectsResource(createClient(url,),);
+			const out = path.join(os.tmpdir(), "dataiku-never-written.zip",);
+			await expect(
+				resource.exportArchive("P", out, { exportGitRepository: true, }, { method: "GET", },),
+			).rejects.toBeInstanceOf(ClientValidationError,);
+			await expect(
+				resource.exportArchive("P", out, { exportUploads: "yes", } as never, { method: "GET", },),
+			).rejects.toBeInstanceOf(ClientValidationError,);
+			await expect(
+				resource.exportArchive(
+					"P",
+					out,
+					{ exportManaged: true, exportManagedFS: false, },
+					{ method: "GET", },
+				),
+			).rejects.toBeInstanceOf(ClientValidationError,);
+			await expect(
+				resource.exportArchive("P", out, {}, { method: "PUT" as "GET", },),
+			).rejects.toBeInstanceOf(ClientValidationError,);
+		},);
+
+		expect(requests,).toEqual([],);
+		await expect(fs.stat(path.join(os.tmpdir(), "dataiku-never-written.zip",),),).rejects.toThrow();
+	});
+
 	it("uploads and processes project import archives", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "dataiku-project-import-",),);
 		const archivePath = path.join(tempDir, "source-name.zip",);

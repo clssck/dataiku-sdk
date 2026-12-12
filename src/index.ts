@@ -181,7 +181,9 @@ export { StreamingEndpointsResource, } from "./resources/streaming-endpoints.js"
 export * from "./resources/trained-model.js";
 export {
 	type DssUser,
+	type ExternalGroupsOptions,
 	type ExternalUserEntry,
+	type ExternalUsersOptions,
 	type ProvisionRequest,
 	type UserActivity,
 	type UserCreateRequest,

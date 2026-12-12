@@ -187,6 +187,41 @@ export interface ProjectDuplicateOptions {
 	targetProjectFolderId?: string;
 }
 
+const GET_EXPORT_OPTIONS = [
+	"exportUploads",
+	"exportManaged",
+	"exportAnalysisModels",
+	"exportSavedModels",
+] as const;
+
+/** Query string of the documented `GET …/export`; unsupported or non-boolean options are errors. */
+export function projectExportQuery(options: ProjectExportOptions | undefined,): string {
+	const query = new URLSearchParams();
+	for (const [key, value,] of Object.entries(options ?? {},)) {
+		if (value === undefined) continue;
+		const name = key === "exportManagedFS" ? "exportManaged" : key;
+		if (!(GET_EXPORT_OPTIONS as readonly string[]).includes(name,)) {
+			throw new ClientValidationError(
+				`Project export option ${JSON.stringify(key,)} is not available on GET /export; `
+					+ `GET supports ${
+						GET_EXPORT_OPTIONS.join(", ",)
+					}. Use the default POST transport for other options.`,
+			);
+		}
+		if (typeof value !== "boolean") {
+			throw new ClientValidationError(`Project export option ${key} must be true or false.`,);
+		}
+		if (query.has(name,) && query.get(name,) !== String(value,)) {
+			throw new ClientValidationError(
+				`Project export options ${key} and ${name} conflict; pass only one.`,
+			);
+		}
+		query.set(name, String(value,),);
+	}
+	const text = query.toString();
+	return text === "" ? "" : `?${text}`;
+}
+
 export interface ProjectExportOptions {
 	exportUploads?: boolean;
 	exportManagedFS?: boolean;
@@ -330,16 +365,34 @@ export class ProjectsResource extends BaseResource {
 		);
 	}
 
-	/** Export a project archive to a local file. */
+	/**
+	 * Export a project archive to a local file.
+	 *
+	 * Default (`method: "POST"`): `POST /projects/{projectKey}/export` with the
+	 * options as a JSON body — the route the official Python client uses, and the
+	 * only one that accepts every option below.
+	 *
+	 * `method: "GET"`: the route the REST reference documents,
+	 * `GET /projects/{projectKey}/export?exportUploads&exportManaged&exportAnalysisModels&exportSavedModels`.
+	 * Only those four booleans exist there (`exportManagedFS` is accepted as an
+	 * alias of `exportManaged`); any other option is rejected rather than silently dropped.
+	 */
 	async exportArchive(
 		projectKey: string,
 		filePath: string,
 		options?: ProjectExportOptions,
+		transport: { method?: "POST" | "GET"; } = {},
 	): Promise<void> {
-		const res = await this.client.postStream(
-			`/public/api/projects/${encodeURIComponent(projectKey,)}/export`,
-			options ?? {},
-		);
+		const method = transport.method ?? "POST";
+		if (method !== "POST" && method !== "GET") {
+			throw new ClientValidationError(
+				`projects.exportArchive: method must be POST or GET (got ${JSON.stringify(method,)}).`,
+			);
+		}
+		const endpoint = `/public/api/projects/${encodeURIComponent(projectKey,)}/export`;
+		const res = method === "GET"
+			? await this.client.stream(`${endpoint}${projectExportQuery(options,)}`,)
+			: await this.client.postStream(endpoint, options ?? {},);
 		if (!res.body) {
 			throw unexpectedResponseError("projects.exportArchive response did not include a body",);
 		}

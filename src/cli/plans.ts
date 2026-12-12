@@ -74,7 +74,14 @@ import {
 	scenarioTriggerFromFlags,
 } from "./commands/scenario.js";
 import { resolveSqlQueryInvocation, } from "./commands/sql.js";
-import { sanitizeUserSecrets, } from "./commands/user.js";
+import {
+	EXTERNAL_GROUPS_ENDPOINT,
+	EXTERNAL_USERS_ENDPOINT,
+	externalGroupsOptionsFromFlags,
+	externalQueryString,
+	externalUsersOptionsFromFlags,
+	sanitizeUserSecrets,
+} from "./commands/user.js";
 import { buildRegistryEntry, type CommandRegistryEntry, splitPackageSpec, } from "./contract.js";
 import { ambientProjectKey, } from "./env.js";
 import { executionMode, } from "./flags.js";
@@ -2392,12 +2399,16 @@ export function commandPlanShape(
 		case "user.external-users":
 			return {
 				method: "GET",
-				endpoint: "/public/api/admin/users/actions/external-users",
+				endpoint: `${EXTERNAL_USERS_ENDPOINT}${
+					externalQueryString(externalUsersOptionsFromFlags(flags,),)
+				}`,
 			};
 		case "user.external-groups":
 			return {
 				method: "GET",
-				endpoint: "/public/api/admin/users/actions/external-groups",
+				endpoint: `${EXTERNAL_GROUPS_ENDPOINT}${
+					externalQueryString(externalGroupsOptionsFromFlags(flags,),)
+				}`,
 			};
 		case "connection.test":
 			return {

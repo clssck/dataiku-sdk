@@ -6,6 +6,64 @@ import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
 import { requireArgs, UsageError, } from "../usage.js";
 
+export const EXTERNAL_USERS_ENDPOINT = "/public/api/admin/external-users";
+export const EXTERNAL_GROUPS_ENDPOINT = "/public/api/admin/external-groups";
+export const EXTERNAL_FALLBACK_NOTE =
+	"Read-only; if DSS answers 404 (instance older than the documented route) the same read is repeated once on /public/api/admin/users/actions/external-*; any other error is surfaced unchanged.";
+
+function externalFlag(f: Record<string, string | boolean>, name: string,): string | undefined {
+	const value = f[name];
+	if (value === undefined) return undefined;
+	if (typeof value !== "string" || value.trim() === "") {
+		throw new UsageError(`--${name} requires a non-empty value.`, "validation_failed",);
+	}
+	return value;
+}
+
+function sourceTypeFlag(f: Record<string, string | boolean>,): string | undefined {
+	const value = externalFlag(f, "user-source-type",);
+	if (value === undefined) return undefined;
+	const upper = value.trim().toUpperCase();
+	if (upper !== "LDAP" && upper !== "AZURE_AD" && upper !== "CUSTOM") {
+		throw new UsageError(
+			`--user-source-type must be LDAP, AZURE_AD or CUSTOM (got ${JSON.stringify(value,)}).`,
+			"invalid_enum",
+		);
+	}
+	return upper;
+}
+
+export function externalUsersOptionsFromFlags(
+	f: Record<string, string | boolean>,
+): { userSourceType?: string; login?: string; email?: string; groupName?: string; } {
+	const out: { userSourceType?: string; login?: string; email?: string; groupName?: string; } = {};
+	const userSourceType = sourceTypeFlag(f,);
+	const login = externalFlag(f, "login",);
+	const email = externalFlag(f, "email",);
+	const groupName = externalFlag(f, "group-name",);
+	if (userSourceType !== undefined) out.userSourceType = userSourceType;
+	if (login !== undefined) out.login = login;
+	if (email !== undefined) out.email = email;
+	if (groupName !== undefined) out.groupName = groupName;
+	return out;
+}
+
+export function externalGroupsOptionsFromFlags(
+	f: Record<string, string | boolean>,
+): { userSourceType?: string; } {
+	const userSourceType = sourceTypeFlag(f,);
+	return userSourceType === undefined ? {} : { userSourceType, };
+}
+
+export function externalQueryString(opts: Record<string, string | undefined>,): string {
+	const query = new URLSearchParams();
+	for (const [name, value,] of Object.entries(opts,)) {
+		if (value !== undefined) query.set(name, value,);
+	}
+	const text = query.toString();
+	return text === "" ? "" : `?${text}`;
+}
+
 /** Credential-bearing user keys, matched after stripping -/_ and lowercasing. */
 const SENSITIVE_USER_NORMALIZED_KEYS: Record<string, true> = {
 	password: true,
@@ -231,39 +289,46 @@ export const userCommands: Record<string, CommandMeta> = withUsage("user", {
 	},
 	"external-users": {
 		handler: async (c, _a, f,) => {
+			const opts = externalUsersOptionsFromFlags(f,);
 			if (executionMode(f,).dryRun) {
 				return {
 					dryRun: true,
 					action: "external-users",
 					resource: "user",
 					method: "GET",
-					endpoint: "/public/api/admin/users/actions/external-users",
-					note: "Mints a DSS future that enumerates the external identity supplier.",
+					endpoint: `${EXTERNAL_USERS_ENDPOINT}${externalQueryString(opts,)}`,
+					note:
+						`${EXTERNAL_FALLBACK_NOTE} Mints a DSS future that enumerates the external identity supplier.`,
 				};
 			}
-			return c.users.externalUsers();
+			return c.users.externalUsers(opts,);
 		},
 		description:
-			"Fetch externally sourced users and their provisioning status (admin). Returns a DSS future whose result is the external user list when hasResult is true.",
-		examples: ["dss user external-users",],
+			"Fetch externally sourced users and their provisioning status (admin). Optional --user-source-type LDAP|AZURE_AD|CUSTOM, --login, --email and --group-name narrow the search. Returns a DSS future whose result is the external user list when hasResult is true. Calls GET /admin/external-users and repeats the read on the pre-15 route only after a 404.",
+		examples: [
+			"dss user external-users",
+			"dss user external-users --user-source-type LDAP --group-name analysts",
+		],
 	},
 	"external-groups": {
 		handler: async (c, _a, f,) => {
+			const opts = externalGroupsOptionsFromFlags(f,);
 			if (executionMode(f,).dryRun) {
 				return {
 					dryRun: true,
 					action: "external-groups",
 					resource: "user",
 					method: "GET",
-					endpoint: "/public/api/admin/users/actions/external-groups",
-					note: "Mints a DSS future that enumerates the external identity supplier's groups.",
+					endpoint: `${EXTERNAL_GROUPS_ENDPOINT}${externalQueryString(opts,)}`,
+					note:
+						`${EXTERNAL_FALLBACK_NOTE} Mints a DSS future that enumerates the external identity supplier's groups.`,
 				};
 			}
-			return c.users.externalGroups();
+			return c.users.externalGroups(opts,);
 		},
 		description:
-			"Fetch externally sourced groups (admin). Returns a DSS future whose result is the external group name list when hasResult is true.",
-		examples: ["dss user external-groups",],
+			"Fetch externally sourced groups (admin). Optional --user-source-type LDAP|AZURE_AD|CUSTOM. Returns a DSS future whose result is the external group name list when hasResult is true. Calls GET /admin/external-groups and repeats the read on the pre-15 route only after a 404.",
+		examples: ["dss user external-groups", "dss user external-groups --user-source-type AZURE_AD",],
 	},
 	provision: {
 		handler: async (c, _a, f,) => {

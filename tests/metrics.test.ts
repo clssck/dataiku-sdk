@@ -2,6 +2,7 @@ import { describe, expect, it, } from "bun:test";
 import { createServer, type IncomingMessage, type ServerResponse, } from "node:http";
 import { type AddressInfo, } from "node:net";
 import { DataikuClient, } from "../src/client.js";
+import { ClientValidationError, } from "../src/errors.js";
 import { MetricsResource, } from "../src/resources/metrics.js";
 
 async function readBody(req: IncomingMessage,): Promise<string> {
@@ -160,5 +161,56 @@ describe("MetricsResource", () => {
 		expect(requests,).toEqual([
 			"GET /public/api/projects/TEST/datasets/orders%202026/metrics/history/NP?metricLookup=records%3ACOUNT_RECORDS",
 		],);
+	});
+
+	it("selects a dataset partition for last values and history, defaulting to NP", async () => {
+		const requests: string[] = [];
+
+		await withServer((req, res,) => {
+			requests.push(`${req.method ?? "GET"} ${req.url ?? ""}`,);
+			sendJson(res, { metrics: [], values: [], },);
+		}, async (url,) => {
+			const resource = new MetricsResource(createClient(url,),);
+			await resource.getDatasetMetrics("orders", undefined, { partition: "2026-01-01|EU", },);
+			await resource.getDatasetMetrics("orders", undefined, { partition: "ALL", },);
+			await resource.getDatasetMetrics("orders", undefined, { partition: "../x", },);
+			await resource.getDatasetMetrics("orders", undefined, { partition: "", },);
+			await resource.getDatasetMetrics("orders", undefined, {},);
+			await resource.getDatasetMetricHistory("orders", "records:COUNT_RECORDS", undefined, {
+				partition: "2026-01-01|EU",
+			},);
+			await resource.getDatasetMetricHistory("orders", "records:COUNT_RECORDS", undefined, {
+				partition: "",
+			},);
+		},);
+
+		expect(requests,).toEqual([
+			"GET /public/api/projects/TEST/datasets/orders/metrics/last/2026-01-01%7CEU",
+			"GET /public/api/projects/TEST/datasets/orders/metrics/last/ALL",
+			"GET /public/api/projects/TEST/datasets/orders/metrics/last/..%2Fx",
+			"GET /public/api/projects/TEST/datasets/orders/metrics/last/NP",
+			"GET /public/api/projects/TEST/datasets/orders/metrics/last/NP",
+			"GET /public/api/projects/TEST/datasets/orders/metrics/history/2026-01-01%7CEU?metricLookup=records%3ACOUNT_RECORDS",
+			"GET /public/api/projects/TEST/datasets/orders/metrics/history/NP?metricLookup=records%3ACOUNT_RECORDS",
+		],);
+	});
+
+	it("rejects whitespace and dot-segment partitions without calling DSS", async () => {
+		const requests: string[] = [];
+
+		await withServer((req, res,) => {
+			requests.push(req.url ?? "",);
+			sendJson(res, {},);
+		}, async (url,) => {
+			const resource = new MetricsResource(createClient(url,),);
+			for (const partition of ["  ", "\t", ".", "..",]) {
+				await expect(resource.getDatasetMetrics("orders", undefined, { partition, },),)
+					.rejects.toBeInstanceOf(ClientValidationError,);
+				await expect(resource.getDatasetMetricHistory("orders", "m", undefined, { partition, },),)
+					.rejects.toBeInstanceOf(ClientValidationError,);
+			}
+		},);
+
+		expect(requests,).toEqual([],);
 	});
 });

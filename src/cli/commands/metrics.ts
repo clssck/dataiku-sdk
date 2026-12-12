@@ -3,14 +3,29 @@ import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
 import { requireArgs, UsageError, } from "../usage.js";
 
+function partitionFlag(f: Record<string, string | boolean>,): string | undefined {
+	const value = f["partition"];
+	if (value === undefined || value === "") return undefined;
+	if (typeof value !== "string" || value.trim() === "") {
+		throw new UsageError("--partition requires a partition identifier or ALL.", "validation_failed",);
+	}
+	return value;
+}
+
 export const metricsCommands: Record<string, CommandMeta> = withUsage("metrics", {
 	"dataset-get": {
 		handler: (c, a, f,) => {
 			requireArgs(a, 1, commandUsage("metrics", "dataset-get",),);
-			return c.metrics.getDatasetMetrics(a[0], f["project-key"] as string | undefined,);
+			return c.metrics.getDatasetMetrics(a[0], f["project-key"] as string | undefined, {
+				partition: partitionFlag(f,),
+			},);
 		},
-		description: "Get the last computed metric values for a dataset.",
-		examples: ["dss metrics dataset-get customers",],
+		description:
+			"Get the last computed metric values for a dataset. --partition ID selects a partition (or ALL for the whole dataset); the default is the non-partitioned NP value.",
+		examples: [
+			"dss metrics dataset-get customers",
+			"dss metrics dataset-get events --partition 2026-01-01",
+		],
 	},
 	"dataset-compute": {
 		handler: (c, a, f,) => {
@@ -43,10 +58,16 @@ export const metricsCommands: Record<string, CommandMeta> = withUsage("metrics",
 	"dataset-history": {
 		handler: (c, a, f,) => {
 			requireArgs(a, 2, commandUsage("metrics", "dataset-history",),);
-			return c.metrics.getDatasetMetricHistory(a[0], a[1], f["project-key"] as string | undefined,);
+			return c.metrics.getDatasetMetricHistory(a[0], a[1], f["project-key"] as string | undefined, {
+				partition: partitionFlag(f,),
+			},);
 		},
-		description: "Get the history of one dataset metric.",
-		examples: ["dss metrics dataset-history customers records:COUNT_RECORDS",],
+		description:
+			"Get the history of one dataset metric. --partition ID selects a partition (or ALL for the whole dataset); the default is the non-partitioned NP value.",
+		examples: [
+			"dss metrics dataset-history customers records:COUNT_RECORDS",
+			"dss metrics dataset-history events records:COUNT_RECORDS --partition 2026-01-01",
+		],
 	},
 	"folder-get": {
 		handler: (c, a, f,) => {

@@ -1,7 +1,46 @@
-import { ClientValidationError, } from "../errors.js";
+import { ClientValidationError, DataikuError, } from "../errors.js";
 import type { FutureState, } from "../schemas.js";
 import { FutureStateSchema, } from "../schemas.js";
 import { BaseResource, requireArrayResponse, requireNonEmpty, } from "./base.js";
+
+/** Route DSS 14+/15 documents and the official Python client calls. */
+const EXTERNAL_USERS_PATH = "/public/api/admin/external-users";
+const EXTERNAL_GROUPS_PATH = "/public/api/admin/external-groups";
+/** Older route (documented by the v14 page); only tried after a 404 on the current one. */
+const LEGACY_EXTERNAL_USERS_PATH = "/public/api/admin/users/actions/external-users";
+const LEGACY_EXTERNAL_GROUPS_PATH = "/public/api/admin/users/actions/external-groups";
+
+/** Optional filters the official Python client forwards as query parameters. */
+export interface ExternalUsersOptions {
+	/** 'LDAP', 'AZURE_AD' or 'CUSTOM'. */
+	userSourceType?: string;
+	/** Exact login in the external source. */
+	login?: string;
+	/** Exact email in the external source. */
+	email?: string;
+	/** Group name in the external source whose members are listed. */
+	groupName?: string;
+}
+
+export interface ExternalGroupsOptions {
+	userSourceType?: string;
+}
+
+function externalQuery(
+	label: string,
+	values: Record<string, string | undefined>,
+): string {
+	const query = new URLSearchParams();
+	for (const [name, value,] of Object.entries(values,)) {
+		if (value === undefined) continue;
+		if (typeof value !== "string" || value.trim() === "") {
+			throw new ClientValidationError(`${label}: ${name} must be a non-empty string when provided.`,);
+		}
+		query.set(name, value,);
+	}
+	const text = query.toString();
+	return text === "" ? "" : `?${text}`;
+}
 
 /**
  * A DSS user as returned by the admin Security endpoints. The documented
@@ -178,10 +217,22 @@ export class UsersResource extends BaseResource {
 	 * (Admin required). Returns a future whose `result` (when present) is an
 	 * array of {@link ExternalUserEntry}; poll with `client.futures` when
 	 * `hasResult` is false.
+	 *
+	 * Calls `GET /admin/external-users` (DSS 15 REST page and Python client).
+	 * A 404 means the instance predates that route, so the read is repeated once
+	 * on `GET /admin/users/actions/external-users`; every other error surfaces.
 	 */
-	async externalUsers(): Promise<FutureState> {
-		const raw = await this.client.get(
-			"/public/api/admin/users/actions/external-users",
+	async externalUsers(opts: ExternalUsersOptions = {},): Promise<FutureState> {
+		const query = externalQuery("users.externalUsers", {
+			userSourceType: opts.userSourceType,
+			login: opts.login,
+			email: opts.email,
+			groupName: opts.groupName,
+		},);
+		const raw = await this.getWithLegacyFallback(
+			EXTERNAL_USERS_PATH,
+			LEGACY_EXTERNAL_USERS_PATH,
+			query,
 		);
 		return this.client.safeParse(FutureStateSchema, raw, "users.externalUsers",);
 	}
@@ -189,13 +240,31 @@ export class UsersResource extends BaseResource {
 	/**
 	 * Fetches externally sourced groups (Admin required). Returns a future whose
 	 * `result` (when present) is an array of group-name strings; poll with
-	 * `client.futures` when `hasResult` is false.
+	 * `client.futures` when `hasResult` is false. Route and 404 fallback as in
+	 * {@link externalUsers}.
 	 */
-	async externalGroups(): Promise<FutureState> {
-		const raw = await this.client.get(
-			"/public/api/admin/users/actions/external-groups",
+	async externalGroups(opts: ExternalGroupsOptions = {},): Promise<FutureState> {
+		const query = externalQuery("users.externalGroups", { userSourceType: opts.userSourceType, },);
+		const raw = await this.getWithLegacyFallback(
+			EXTERNAL_GROUPS_PATH,
+			LEGACY_EXTERNAL_GROUPS_PATH,
+			query,
 		);
 		return this.client.safeParse(FutureStateSchema, raw, "users.externalGroups",);
+	}
+
+	/** Read-only GET: current route first, legacy route once on 404 only. */
+	private async getWithLegacyFallback(
+		path: string,
+		legacyPath: string,
+		query: string,
+	): Promise<unknown> {
+		try {
+			return await this.client.get(`${path}${query}`,);
+		} catch (error) {
+			if (!(error instanceof DataikuError) || error.status !== 404) throw error;
+			return this.client.get(`${legacyPath}${query}`,);
+		}
 	}
 
 	/**

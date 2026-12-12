@@ -544,7 +544,7 @@ describe("agent contract accuracy", () => {
 			{ pattern: "^--(stdin|verbose|insecure)$", },
 			{
 				pattern:
-					"^--(output)=[\\s\\S]+$|^--(data)=[\\s\\S]+$|^--(data-file)=[\\s\\S]+$|^--(fields)=[\\s\\S]+$|^--(url)=[\\s\\S]+$|^--(api-key)=[\\s\\S]+$|^--(request-timeout)=[\\s\\S]+$|^--(retries)=[\\s\\S]+$|^--(ca-cert)=[\\s\\S]+$",
+					"^--(output)=[\\s\\S]+$|^--(data)=[\\s\\S]+$|^--(data-file)=[\\s\\S]+$|^--(method)=[\\s\\S]+$|^--(fields)=[\\s\\S]+$|^--(url)=[\\s\\S]+$|^--(api-key)=[\\s\\S]+$|^--(request-timeout)=[\\s\\S]+$|^--(retries)=[\\s\\S]+$|^--(ca-cert)=[\\s\\S]+$",
 			},
 			{ pattern: "^-(v)$", },
 		],);

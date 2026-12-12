@@ -1,4 +1,4 @@
-import { BaseResource, } from "./base.js";
+import { BaseResource, requirePathSegment, } from "./base.js";
 
 export interface MetricDescriptor {
 	id: string;
@@ -48,11 +48,38 @@ function folderPath(encodedProjectKey: string, folderId: string,): string {
 	return `/public/api/projects/${encodedProjectKey}/managedfolders/${encodeURIComponent(folderId,)}`;
 }
 
+/** Partition selector for dataset metric reads. */
+export interface DatasetMetricsPartitionOptions {
+	/**
+	 * Partition identifier (e.g. `2026-01-01|EU`), or `ALL` for metric values
+	 * computed on the whole dataset. Omitted or empty selects `NP`, the
+	 * non-partitioned value, as the official Python client does.
+	 */
+	partition?: string;
+}
+
+/** Omitted/empty selects `NP`; an explicit partition must fit one URL segment. */
+function partitionSegment(partition: string | undefined, label: string,): string {
+	if (partition === undefined || partition === "") return "NP";
+	return encodeURIComponent(requirePathSegment(partition, `${label}: partition`,),);
+}
+
 export class MetricsResource extends BaseResource {
-	/** Get the last metric values for a dataset's global partition. */
-	async getDatasetMetrics(datasetName: string, projectKey?: string,): Promise<MetricValues> {
+	/**
+	 * Get the last metric values for a dataset partition
+	 * (`GET /projects/{projectKey}/datasets/{datasetName}/metrics/last/{partition}`);
+	 * defaults to the non-partitioned `NP` values.
+	 */
+	async getDatasetMetrics(
+		datasetName: string,
+		projectKey?: string,
+		opts: DatasetMetricsPartitionOptions = {},
+	): Promise<MetricValues> {
+		const partition = partitionSegment(opts.partition, "metrics.getDatasetMetrics",);
 		const pk = this.enc(projectKey,);
-		return this.client.get<MetricValues>(`${datasetPath(pk, datasetName,)}/metrics/last/NP`,);
+		return this.client.get<MetricValues>(
+			`${datasetPath(pk, datasetName,)}/metrics/last/${partition}`,
+		);
 	}
 
 	/** Compute the dataset metrics configured in DSS for the default partition. */
@@ -89,17 +116,22 @@ export class MetricsResource extends BaseResource {
 		return this.client.get<MetricValues>(`${folderPath(pk, folderId,)}/metrics/last`,);
 	}
 
-	/** Get the metric history for a dataset's global partition. */
+	/**
+	 * Get the history of one metric for a dataset partition
+	 * (`GET …/metrics/history/{partition}?metricLookup=`); defaults to `NP`.
+	 */
 	async getDatasetMetricHistory(
 		datasetName: string,
 		metricId: string,
 		projectKey?: string,
+		opts: DatasetMetricsPartitionOptions = {},
 	): Promise<MetricHistory> {
+		const partition = partitionSegment(opts.partition, "metrics.getDatasetMetricHistory",);
 		const pk = this.enc(projectKey,);
 		const params = new URLSearchParams();
 		params.set("metricLookup", metricId,);
 		return this.client.get<MetricHistory>(
-			`${datasetPath(pk, datasetName,)}/metrics/history/NP?${params.toString()}`,
+			`${datasetPath(pk, datasetName,)}/metrics/history/${partition}?${params.toString()}`,
 		);
 	}
 }
