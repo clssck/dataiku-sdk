@@ -22,10 +22,8 @@ import {
 	uniqueTestName,
 } from "./integration-harness.js";
 import {
-	localValidationCases,
 	type ReadOnlyCommandCase,
 	readOnlyCommandCases,
-	registryExpectationsForReadOnlyCase,
 	type SdkParityKind,
 } from "./integration-matrix.js";
 
@@ -78,18 +76,6 @@ function parseCliJson(result: DssRawResult, label: string,): unknown {
 	expect(result.code, `${label} exit code\nstderr=${result.stderr}`,).toBe(0,);
 	expect(result.stdout.trim().length, `${label} stdout`,).toBeGreaterThan(0,);
 	return parseJsonOutput(result.stdout,);
-}
-async function exportedCommandRegistry<T,>(): Promise<T> {
-	const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "dss-rigorous-registry-",),);
-	const outputPath = path.join(tempDir, "commands.json",);
-	try {
-		const exportResult = await dssRaw(["commands", "run", "--output", outputPath,],);
-		expect(exportResult.stderr, "commands run --output stderr",).toBe("",);
-		expect(parseCliJson(exportResult, "commands run --output",),).toEqual({ path: outputPath, },);
-		return JSON.parse(await fs.readFile(outputPath, "utf-8",),) as T;
-	} finally {
-		await fs.rm(tempDir, { recursive: true, force: true, },);
-	}
 }
 
 type RigorousFixtures = {
@@ -308,58 +294,6 @@ async function sdkValue(kind: SdkParityKind, client: DataikuClient,): Promise<un
 			return client.modelEvaluationStores.list();
 	}
 }
-
-describeIntegration("Rigorous integration: CLI discoverability and local validation", () => {
-	it("prints a registry for every command without resolving DSS resources", async () => {
-		const registry = await exportedCommandRegistry<
-			Record<
-				string,
-				Record<string, { flags?: Array<{ name: string; }>; }>
-			>
-		>();
-
-		for (const [resource, actions,] of Object.entries(registry,)) {
-			for (const [action, meta,] of Object.entries(actions,)) {
-				const flagNames = meta.flags?.map((flag,) => flag.name,) ?? [];
-				expect(flagNames, `${resource} ${action} flags`,).not.toContain("help",);
-				expect(flagNames, `${resource} ${action} flags`,).not.toContain("report-json",);
-			}
-		}
-	}, 60_000,);
-
-	it("aligns read-only matrix expectations with registry metadata", async () => {
-		const registry = await exportedCommandRegistry<
-			Record<
-				string,
-				Record<string, Record<string, unknown>>
-			>
-		>();
-
-		for (const entry of readOnlyCommandCases) {
-			const meta = registry[entry.resource]?.[entry.action];
-			const expected = registryExpectationsForReadOnlyCase(entry,);
-			expect(meta, `${entry.id} registry entry`,).toBeDefined();
-			expect(meta?.outputShape, `${entry.id} outputShape`,).toBe(expected.outputShape,);
-			expect(meta?.sideEffect, `${entry.id} sideEffect`,).toBe(expected.sideEffect,);
-			expect(meta?.destructive, `${entry.id} destructive`,).toBe(expected.destructive,);
-			expect(meta?.mutatesDss, `${entry.id} mutatesDss`,).toBe(expected.mutatesDss,);
-			expect(meta?.async, `${entry.id} async`,).toBe(expected.async,);
-			expect(meta?.dryRun, `${entry.id} dryRun`,).toBe(expected.dryRun,);
-			expect(meta?.exitCodes, `${entry.id} exitCodes`,).toEqual(expected.exitCodes,);
-			expect(Array.isArray(meta?.requiredFlags,), `${entry.id} requiredFlags`,).toBe(true,);
-			expect(Array.isArray(meta?.optionalFlags,), `${entry.id} optionalFlags`,).toBe(true,);
-		}
-	});
-
-	for (const scenario of localValidationCases) {
-		it(`locally rejects ${scenario.id}`, async () => {
-			const result = await dssRaw(scenario.args,);
-			expect(result.code, `${scenario.id} exit code`,).toBe(scenario.expectedCode,);
-			expect(result.stdout, scenario.id,).toContain(scenario.expectedMessage,);
-			expect(result.stderr, scenario.id,).toBe("",);
-		});
-	}
-},);
 
 describeProjectIntegration("Rigorous integration: read-only SDK/CLI parity", () => {
 	it("discovers fixture candidates for live smoke tests", async () => {

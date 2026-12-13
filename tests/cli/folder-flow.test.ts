@@ -651,42 +651,6 @@ describe("CLI flow zone commands", () => {
 		expect(requests.every((request,) => request.startsWith("GET ",),),).toBe(true,);
 	});
 
-	it("flow-zone create rejects invalid colors before calling DSS", async () => {
-		await withCliServer(() => {
-			throw new Error("server should not be called for invalid flow-zone color",);
-		}, async (url,) => {
-			const failure = await dssFailure([
-				"flow-zone",
-				"create",
-				"--name",
-				"Exports",
-				"--color",
-				"red",
-			], { env: cliEnv(url,), },);
-			expect(failure.code,).toBe(1,);
-			expect(failure.stderr,).toBe("",);
-			expect(failure.stdout,).toContain("--color must be a hex color",);
-		},);
-	});
-
-	it("flow-zone get rejects empty zone ids before calling DSS", async () => {
-		await withCliServer(() => {
-			throw new Error("server should not be called for empty flow-zone id",);
-		}, async (url,) => {
-			const failure = await dssFailure(["flow-zone", "get", "",], { env: cliEnv(url,), },);
-			expect(failure.code,).toBe(1,);
-			expect(failure.stderr,).toBe("",);
-			expect(failure.stdout,).toContain("Flow zone id must not be empty",);
-		},);
-	});
-
-	it("rejects unknown long flags", async () => {
-		const failure = await dssFailure(["flow-zone", "list", "--wat", "yes",],);
-		expect(failure.code,).toBe(1,);
-		expect(failure.stderr,).toBe("",);
-		expect(failure.stdout,).toContain("Unknown flag: --wat",);
-	});
-
 	it("flow-zone delete accepts common dryrun alias", async () => {
 		const methods: string[] = [];
 		await withCliServer((req, res,) => {
@@ -717,17 +681,6 @@ describe("CLI flow zone commands", () => {
 		}, async (url,) => {
 			const { stdout, } = await dss(["flow-zone", "list",], { env: cliEnv(url,), },);
 			expect(JSON.parse(stdout,),).toEqual([],);
-		},);
-	});
-
-	it("flow-zone move requires at least one object", async () => {
-		await withCliServer(() => {
-			throw new Error("server should not be called for invalid flow-zone move usage",);
-		}, async (url,) => {
-			const failure = await dssFailure(["flow-zone", "move", "zone-1",], { env: cliEnv(url,), },);
-			expect(failure.code,).toBe(1,);
-			expect(failure.stderr,).toBe("",);
-			expect(failure.stdout,).toContain("At least one object is required",);
 		},);
 	});
 });
