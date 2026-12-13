@@ -196,9 +196,11 @@ for JSONL diagnostics only, and exit codes `0` success / `1` usage error / `2` D
 error / `3` transient DSS error / `4` failed long-running result or assertion. `--retries N`
 controls idempotent GET retries only, and only transient failures (408/425/429, 5xx without a known
 non-transient cause, connection resets, timeouts) are retried: a refused connection, unknown host,
-bad URL, or untrusted certificate fails at once. `dss sql query --start-retries N` retries transient failures
-while starting a query. For portable multi-step mutations, prefer `dss batch`; shell chaining and
-pipeline exit semantics differ across platforms.
+bad URL, or untrusted certificate fails at once. `dss sql query --start-retries N` retries transient
+failures while starting a query. Use it only for SQL that is safe to repeat. Once a query has an ID,
+a stream failure triggers one attempt to finish it, not another query. The original error is reported
+and an existing output file is preserved. For portable multi-step mutations, prefer `dss batch`;
+shell chaining and pipeline exit semantics differ across platforms.
 
 `*.list` commands print compact items (identifiers, kind, next-step fields) by default; `--full`
 returns the DSS objects, `--contains TEXT` filters on identifiers, and `--limit N` caps the count
@@ -275,6 +277,9 @@ When configured, the native module also accelerates ordinary OpenAI token measur
 Action names for one or more resources are much smaller than the global index. Fetch each compact write entry once; ask for full metadata only when you need additional schemas or flags.
 
 Boolean flags accept bare flags or explicit `=true`/`=false` values, including aliases. Invalid boolean values fail before dispatch. Direct, batch, and local commands share execution-mode resolution; `--plan --dry-run` returns a plan with `plannedAndDryRun:true` when both modes are supported. Unreadable JSON/text payload files produce `validation_failed` usage errors (exit 1) with the flag, path, and filesystem cause.
+
+Use a positive integer for `--request-timeout MS` (maximum 2,147,483,647 ms). `--retries N`
+accepts non-negative integers. Invalid values fail before a request, including in `--plan`.
 
 For raw streaming downloads, `--request-timeout MS` bounds each pending body read, not the total transfer duration: large progressing transfers remain supported. Buffered text/JSON consumers retain their bounded body-read budget. Request retries do not replay partially consumed streams. Project, bundle, and API-service archives and managed-folder downloads are written to private temporary files beside the destination, then renamed on success. Failures leave no partial output and preserve any existing destination.
 
@@ -728,9 +733,26 @@ dss project-library put python/mylib/utils.py --file ./utils.py --expect-sha256 
 dss project-library put python/mylib/utils.py --file ./utils.py --expect-sha256 HASH --project-key MYPROJ
 ```
 
-For one-off Python, prefer a file so shell quoting cannot change the source. `code run` creates an
-observable throwaway custom-Python scenario, waits with a bounded timeout, caps returned logs, and
-deletes only that generated scenario unless `--keep` is set.
+For one-off Python, prefer a file so shell quoting cannot change the source. `code run` returns the
+generated `scenarioId` and deletes the temporary scenario after completion unless you pass `--keep`.
+If the log cap cuts the output, `outputTruncated` and a `code_run_output_truncated` warning distinguish
+partial or missing output from a script that printed nothing. `--full-log` still honors the cap.
+
+**A timeout stops the wait, not the execution.** `--timeout` limits polling. Time spent submitting
+the run counts against that budget, but the CLI still waits for the submission receipt, subject to
+`--request-timeout`. `code run` keeps the scenario on timeout. Follow `details.result.next` before
+retrying; delete the temporary scenario only after confirming completion.
+If submission fails without a usable receipt, check `details.scenarioId` and `details.cleanup`.
+For a kept scenario, inspect `scenario last-runs ID` before taking any further action.
+
+`scenario run --wait` and `scenario run-and-wait` use the same tracking IDs:
+`triggerRunId` identifies the trigger, and `runId` appears only once DSS starts a run.
+A cancelled trigger has no run. Use `scenario get-run-for-trigger ID TRIGGER_RUN_ID` to resolve
+a pending trigger. `scenario get-run ID RUN_ID` reports `not_found` for an unknown run and can
+identify the failing child scenario or notebook without `--full`.
+
+In `--params` and `--params-file`, omit null-valued object fields: DSS discards them, so the
+CLI rejects them before submission. Null elements in arrays are allowed.
 
 ```bash
 dss code run --file inspect.py --env py311 --project-key MYPROJ
