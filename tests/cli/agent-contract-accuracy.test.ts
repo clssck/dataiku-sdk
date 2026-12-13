@@ -1089,6 +1089,18 @@ describe("agent contract accuracy: coding plans", () => {
 			expect(plan.sourceSha256,).toMatch(/^[a-f0-9]{64}$/,);
 			expect(plan.requests,).toHaveLength(6,);
 			expect(JSON.stringify(plan,),).not.toContain("contract_secret_marker",);
+			const kept = buildMutationPlan("code", "run", commands.code.run, [], {
+				file: sourcePath,
+				"project-key": "TEST",
+				keep: true,
+				"full-log": true,
+				"max-log-bytes": "64",
+			},);
+			expect(kept.requests,).toHaveLength(5,);
+			expect(kept.requests,).toContainEqual(
+				expect.objectContaining({ method: "GET", boundedBytes: 64, },),
+			);
+			expect(JSON.stringify(kept,),).not.toContain("contract_secret_marker",);
 		} finally {
 			rmSync(dir, { recursive: true, force: true, },);
 		}

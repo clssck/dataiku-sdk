@@ -63,6 +63,24 @@ function invalid(message: string,): ClientValidationError {
 	return new ClientValidationError(message, "invalid_flag_value",);
 }
 
+/** DSS omits null-valued object fields in trigger params, but preserves null array slots. */
+export function validateScenarioRunParams(value: unknown,): void {
+	if (Array.isArray(value,)) {
+		for (const item of value) validateScenarioRunParams(item,);
+	} else if (isRecord(value,)) {
+		for (const key in value) {
+			if (!Object.hasOwn(value, key,)) continue;
+			const member = value[key];
+			if (member === null) {
+				throw invalid(
+					"DSS drops null-valued object fields in scenario run parameters. Omit the field or supply a non-null value. Null array elements are preserved.",
+				);
+			}
+			validateScenarioRunParams(member,);
+		}
+	}
+}
+
 /** Membership test that narrows a free-form string to one of the allowed literals. */
 function isOneOf<T extends string,>(allowed: readonly T[], value: string,): value is T {
 	return (allowed as readonly string[]).includes(value,);

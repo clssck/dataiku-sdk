@@ -5,6 +5,7 @@ import {
 	SCENARIO_TRIGGER_FREQUENCIES,
 	selectScenarioListIndex,
 	temporalTrigger,
+	validateScenarioRunParams,
 } from "../../resources/scenario-authoring.js";
 import type {
 	ScenarioListKind,
@@ -28,7 +29,9 @@ import {
 	splitCsvFlag,
 } from "../coerce.js";
 import { executionMode, } from "../flags.js";
+import { reviewedDiagnosis, } from "../helpers/diagnosis-output.js";
 import { locateRunFailure, } from "../helpers/scenario-failure.js";
+import { scenarioTrackingReads, } from "../helpers/scenario-tracking.js";
 import { encodedProjectEndpoint, enqueueCliWarning, readIfExists, skipResult, } from "../output.js";
 import { shapeCommandResult, } from "../result-shapes.js";
 import { commandUsage, withUsage, } from "../syntax.js";
@@ -67,6 +70,7 @@ async function runAndWaitWithFailure(
 		timeoutMs?: number;
 		projectKey?: string;
 	},
+	secrets: readonly string[],
 ) {
 	const result: ScenarioWaitResult = await c.scenarios.runAndWait(scenarioId, options,);
 	if (result.cancelled === true) {
@@ -76,10 +80,14 @@ async function runAndWaitWithFailure(
 				message:
 					`DSS cancelled this run before it started (trigger run ${result.triggerRunId}): the scenario was already running, or another trigger fire replaced this one. No scenario run exists; wait for or abort the current run (scenario status, scenario abort), then run again.`,
 			},
-			next: [["dss", "scenario", "status", scenarioId, ...projectKeyArgs(options.projectKey,),],],
+			next: scenarioTrackingReads(scenarioId, result, options.projectKey,),
 		};
 	}
-	if (result.success || result.timedOut === true || !result.runId) return result;
+	if (result.timedOut) {
+		return { ...result, next: scenarioTrackingReads(scenarioId, result, options.projectKey,), };
+	}
+	const summary = reviewedDiagnosis(result, secrets,);
+	if (result.success || !result.runId) return summary;
 	try {
 		const details = await c.scenarios.getRunDetails(scenarioId, result.runId, {
 			projectKey: options.projectKey,
@@ -88,10 +96,11 @@ async function runAndWaitWithFailure(
 			projectKey: options.projectKey,
 			scenarioId,
 			runId: result.runId,
+			secrets,
 		},);
-		return { ...result, ...diagnosis, };
+		return { ...summary, ...reviewedDiagnosis(diagnosis, secrets,), };
 	} catch {
-		return result;
+		return summary;
 	}
 }
 
@@ -105,27 +114,12 @@ function triggerRunResult(
 	scenarioId: string,
 	projectKey: string | undefined,
 ) {
-	if (fire.cancelled) {
-		return {
-			...fire,
-			hint:
-				"DSS cancelled this trigger fire: the scenario was already running (or another fire replaced it), so no scenario run exists for this triggerRunId.",
-			next: [["dss", "scenario", "status", scenarioId, ...projectKeyArgs(projectKey,),],],
-		};
-	}
 	return {
 		...fire,
-		hint:
-			"triggerRunId identifies this trigger firing, not a scenario run: get-run and log need the scenario run id that get-run-for-trigger returns (or use --wait).",
-		next: [[
-			"dss",
-			"scenario",
-			"get-run-for-trigger",
-			scenarioId,
-			fire.triggerRunId,
-			...(fire.triggerId === "manual" ? [] : ["--trigger-id", fire.triggerId,]),
-			...projectKeyArgs(projectKey,),
-		],],
+		hint: fire.cancelled
+			? "DSS cancelled this trigger fire: the scenario was already running (or another fire replaced it), so no scenario run exists for this triggerRunId."
+			: "triggerRunId identifies this trigger firing, not a scenario run: get-run and log need the scenario run id that get-run-for-trigger returns (or use --wait).",
+		next: scenarioTrackingReads(scenarioId, fire, projectKey,),
 	};
 }
 
@@ -135,23 +129,6 @@ function triggerRunStateResult(
 	scenarioId: string,
 	projectKey: string | undefined,
 ) {
-	const pk = projectKeyArgs(projectKey,);
-	const next = state.runId !== undefined
-		? [
-			["dss", "scenario", "get-run", scenarioId, state.runId, ...pk,],
-			["dss", "scenario", "log", scenarioId, state.runId, ...pk,],
-		]
-		: state.state === "PENDING"
-		? [[
-			"dss",
-			"scenario",
-			"get-run-for-trigger",
-			scenarioId,
-			state.triggerRunId,
-			...(state.triggerId === "manual" ? [] : ["--trigger-id", state.triggerId,]),
-			...pk,
-		],]
-		: [["dss", "scenario", "status", scenarioId, ...pk,],];
 	return {
 		...state,
 		...(state.cancelled
@@ -160,21 +137,33 @@ function triggerRunStateResult(
 					"DSS cancelled this trigger fire (the scenario was already running, or another fire replaced it); no scenario run will exist.",
 			}
 			: {}),
-		next,
+		next: scenarioTrackingReads(scenarioId, state, projectKey,),
 	};
 }
 
-/** Run parameters from `--params JSON` or `--params-file PATH` (the POST /run body). */
-export function scenarioRunParams(
+/** Share input validation across the two run commands, their plans and their dry runs. */
+export function scenarioRunOptions(
 	flags: Record<string, string | boolean>,
-): Record<string, unknown> | undefined {
+	preview: boolean,
+) {
 	const file = flags["params-file"];
 	if (flags["params"] !== undefined && file !== undefined) {
 		throw new UsageError("Pass --params or --params-file, not both.",);
 	}
-	return typeof file === "string"
+	const params = typeof file === "string"
 		? parseJsonObject(readInputText(file, "--params-file",), "--params-file",)
 		: json(flags["params"], "--params",);
+	// Live calls validate at the SDK boundary, before the POST.
+	if (preview) validateScenarioRunParams(params,);
+	const timeoutMs = num(flags["timeout"], "--timeout",);
+	const pollIntervalMs = num(flags["poll-interval"], "--poll-interval",);
+	if (timeoutMs !== undefined && timeoutMs < 0) {
+		throw new UsageError("--timeout must be non-negative.", "invalid_flag_value",);
+	}
+	if (pollIntervalMs !== undefined && pollIntervalMs < 1) {
+		throw new UsageError("--poll-interval must be at least 1 ms.", "invalid_flag_value",);
+	}
+	return { params, timeoutMs, pollIntervalMs, };
 }
 
 /** The trigger `trigger-add` appends: a raw `--data` object, or a schedule built from the --frequency flags. */
@@ -367,15 +356,12 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		examples: ["dss scenario get my_scenario",],
 	},
 	run: {
-		handler: async (c, a, f,) => {
+		handler: async (c, a, f, secrets = [],) => {
 			requireArgs(a, 1, commandUsage("scenario", "run",),);
 			const pk = f["project-key"] as string | undefined;
-			const params = scenarioRunParams(f,);
-			const options = {
-				pollIntervalMs: num(f["poll-interval"], "--poll-interval",),
-				timeoutMs: num(f["timeout"], "--timeout",),
-			};
-			if (executionMode(f,).dryRun) {
+			const { dryRun, } = executionMode(f,);
+			const { params, ...options } = scenarioRunOptions(f, dryRun,);
+			if (dryRun) {
 				return {
 					dryRun: true,
 					action: "run",
@@ -392,12 +378,12 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 				};
 			}
 			if (f["wait"] === true) {
-				return runAndWaitWithFailure(c, a[0], { ...options, params, projectKey: pk, },);
+				return runAndWaitWithFailure(c, a[0], { ...options, params, projectKey: pk, }, secrets,);
 			}
 			return triggerRunResult(await c.scenarios.run(a[0], { params, projectKey: pk, },), a[0], pk,);
 		},
 		description:
-			"Trigger a scenario run; --wait waits for it. --params JSON/--params-file PATH are the run parameters. Without --wait the result is the trigger fire: triggerRunId is NOT a scenario run id, resolve it with get-run-for-trigger (see `next`). cancelled: true means the scenario was already running; no run starts.",
+			"Trigger a scenario; --wait waits for it. --params JSON/--params-file PATH reject null object fields DSS would drop. Without --wait, resolve triggerRunId via get-run-for-trigger (see `next`); it is NOT a scenario run id. A cancelled fire starts no run.",
 		examples: [
 			"dss scenario run my_scenario",
 			"dss scenario run my_scenario --wait",
@@ -405,15 +391,12 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"run-and-wait": {
-		handler: async (c, a, f,) => {
+		handler: async (c, a, f, secrets = [],) => {
 			requireArgs(a, 1, commandUsage("scenario", "run-and-wait",),);
 			const pk = f["project-key"] as string | undefined;
-			const params = scenarioRunParams(f,);
-			const options = {
-				pollIntervalMs: num(f["poll-interval"], "--poll-interval",),
-				timeoutMs: num(f["timeout"], "--timeout",),
-			};
-			if (executionMode(f,).dryRun) {
+			const { dryRun, } = executionMode(f,);
+			const { params, ...options } = scenarioRunOptions(f, dryRun,);
+			if (dryRun) {
 				return {
 					dryRun: true,
 					action: "run-and-wait",
@@ -429,10 +412,10 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 					method: "POST",
 				};
 			}
-			return runAndWaitWithFailure(c, a[0], { ...options, params, projectKey: pk, },);
+			return runAndWaitWithFailure(c, a[0], { ...options, params, projectKey: pk, }, secrets,);
 		},
 		description:
-			"Run a scenario and wait for completion (--params JSON / --params-file PATH as run parameters). Outcome CANCELLED (exit 4) means DSS cancelled the trigger fire because the scenario was already running; TIMEOUT means the wait ran out while the run continues.",
+			"Run a scenario and wait (--params JSON / --params-file PATH; DSS drops null object fields, so omit them). CANCELLED (exit 4) means no run started. TIMEOUT stops waiting, not the execution. Follow `next` before retrying.",
 		examples: [
 			"dss scenario run-and-wait my_scenario",
 			"dss scenario run-and-wait my_scenario --timeout 300000",
@@ -598,26 +581,27 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"get-run": {
-		handler: async (c, a, f,) => {
+		handler: async (c, a, f, secrets = [],) => {
 			requireArgs(a, 1, commandUsage("scenario", "get-run",),);
 			const projectKey = f["project-key"] as string | undefined;
 			const runId = a.length > 1 ? a[1] : await latestRunId(c, a[0], projectKey,);
 			const details = await c.scenarios.getRunDetails(a[0], runId, { projectKey, },);
 			if (f["full"] === true || typeof f["fields"] === "string") return details;
-			// Compact view, located at the failed recipe (the job, its recipe and inputs are read only on failure).
+			// Only read related jobs, recipes or nested runs for a failed run.
 			// The shaped object has no `scenarioRun`, so the dispatcher's shaping passes it through.
 			const shaped = asRecord(shapeCommandResult("scenario", "get-run", details, f,),);
-			if (!shaped?.["failure"]) return shaped ?? details;
+			if (!shaped?.["failure"]) return reviewedDiagnosis(shaped ?? details, secrets,);
 			const { diagnosis, } = await locateRunFailure(c, details, {
 				projectKey,
 				scenarioId: a[0],
 				runId,
+				secrets,
 			},);
 			const { next: _plainNext, ...run } = shaped;
-			return { ...run, ...diagnosis, };
+			return reviewedDiagnosis({ ...run, ...diagnosis, }, secrets,);
 		},
 		description:
-			"Get a run (latest by default): outcome, timing, trigger, steps and jobs. On failure: `failure` includes dataset, recipe, message, payload and inputSchemas. `next` fills evidence gaps, `optionalNext` digs deeper, `hint` suggests a fix. --full: raw DSS report.",
+			"Get a run (latest by default): outcome, timing, trigger, steps and jobs. On failure, identify the recipe, child run or notebook and its cause when available. `next` fills evidence gaps, `optionalNext` digs deeper. --full: raw DSS report. Missing runs return not_found.",
 		examples: [
 			"dss scenario get-run my_scenario",
 			"dss scenario get-run my_scenario 2024-09-01-01-02-03-123",

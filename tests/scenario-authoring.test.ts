@@ -259,6 +259,19 @@ describe("ScenariosResource.run", () => {
 		},);
 	});
 
+	it("rejects null-valued trigger fields before dispatch for both SDK run modes", async () => {
+		await withScenarioServer({}, async (client, requests,) => {
+			const params = { options: { checks: [null, { match: null, },], }, };
+			await expect(client.scenarios.run("s1", { params, },),).rejects.toMatchObject({
+				code: "invalid_flag_value",
+			},);
+			await expect(client.scenarios.runAndWait("s1", { params, },),).rejects.toMatchObject({
+				code: "invalid_flag_value",
+			},);
+			expect(requests,).toEqual([],);
+		},);
+	});
+
 	it("sends an empty object without params and reports a cancelled fire at once", async () => {
 		await withScenarioServer({
 			[`POST ${SCENARIO_BASE}/run/`]: () => ({
@@ -296,38 +309,68 @@ describe("ScenariosResource.runAndWait cancellation", () => {
 				pollCount: 0,
 			},);
 			expect(result.timedOut,).toBeUndefined();
+			expect(result,).not.toHaveProperty("runId",);
 			expect(requests.map((request,) => request.method,),).toEqual(["POST",],);
 			expect(requests[0]?.body,).toEqual({ a: 1, },);
 		},);
 	});
 
-	it("reports CANCELLED, not TIMEOUT, when DSS cancels a fire that never gets a run", async () => {
-		const poll = "get-run-for-trigger?triggerId=manual&triggerRunId=t-run";
+	it.each([{}, { scenarioRun: { result: {}, }, },],)(
+		"reports CANCELLED, not TIMEOUT, for a fire with no run (%j)",
+		async (placeholder,) => {
+			const poll = "get-run-for-trigger?triggerId=manual&triggerRunId=t-run";
+			await withScenarioServer({
+				[`POST ${SCENARIO_BASE}/run/`]: () => ({
+					runId: "t-run",
+					trigger: { id: "manual", },
+					cancelled: false,
+				}),
+				[`GET ${SCENARIO_BASE}/${poll}`]: () => placeholder,
+				"GET /public/api/projects/P/scenarios/trigger/s1/manual?triggerRunId=t-run": () => ({
+					cancelled: true,
+				}),
+			}, async (client, requests,) => {
+				const result = await client.scenarios.runAndWait("s1", { timeoutMs: 5_000, },);
+				expect(result,).toMatchObject({
+					outcome: "CANCELLED",
+					success: false,
+					cancelled: true,
+					triggerRunId: "t-run",
+					pollCount: 1,
+				},);
+				expect(result.timedOut,).toBeUndefined();
+				expect(result,).not.toHaveProperty("runId",);
+				expect(requests.map((request,) => `${request.method} ${request.path}`,),).toEqual([
+					`POST ${SCENARIO_BASE}/run/`,
+					`GET ${SCENARIO_BASE}/${poll}`,
+					"GET /public/api/projects/P/scenarios/trigger/s1/manual?triggerRunId=t-run",
+				],);
+			},);
+		},
+	);
+
+	it("does not spend a full poll interval on an unresolved fire", async () => {
 		await withScenarioServer({
-			[`POST ${SCENARIO_BASE}/run/`]: () => ({
-				runId: "t-run",
-				trigger: { id: "manual", },
+			[`POST ${SCENARIO_BASE}/run/`]: () => ({ runId: "t-run", }),
+			[`GET ${SCENARIO_BASE}/get-run-for-trigger?triggerId=manual&triggerRunId=t-run`]: () => ({}),
+			"GET /public/api/projects/P/scenarios/trigger/s1/manual?triggerRunId=t-run": () => ({
 				cancelled: false,
 			}),
-			[`GET ${SCENARIO_BASE}/${poll}`]: () => ({}),
-			"GET /public/api/projects/P/scenarios/trigger/s1/manual?triggerRunId=t-run": () => ({
-				cancelled: true,
-			}),
-		}, async (client, requests,) => {
-			const result = await client.scenarios.runAndWait("s1", { timeoutMs: 5_000, },);
-			expect(result,).toMatchObject({
-				outcome: "CANCELLED",
-				success: false,
-				cancelled: true,
-				triggerRunId: "t-run",
-				pollCount: 1,
+		}, async (client,) => {
+			const result = await client.scenarios.runAndWait("s1", {
+				timeoutMs: 200,
+				pollIntervalMs: 5_000,
 			},);
-			expect(result.timedOut,).toBeUndefined();
-			expect(requests.map((request,) => `${request.method} ${request.path}`,),).toEqual([
-				`POST ${SCENARIO_BASE}/run/`,
-				`GET ${SCENARIO_BASE}/${poll}`,
-				"GET /public/api/projects/P/scenarios/trigger/s1/manual?triggerRunId=t-run",
-			],);
+			expect(result,).toMatchObject({
+				triggerId: "manual",
+				triggerRunId: "t-run",
+				success: false,
+				timedOut: true,
+				timeoutMs: 200,
+				outcome: "TIMEOUT",
+			},);
+			expect(result,).not.toHaveProperty("runId",);
+			expect(result.elapsedMs,).toBeLessThan(3_000,);
 		},);
 	});
 

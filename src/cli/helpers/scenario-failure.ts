@@ -1,8 +1,7 @@
 /**
- * Failure location of a scenario run: the failed job's recipe, its code and the
- * columns of its first inputs, read only when the run failed. Shared by
- * `scenario get-run` / `run-and-wait` and `project diagnose`; whatever cannot be
- * read stays a command in `next` and a gap the caller may report.
+ * Failure location of a scenario run: a failed job's recipe or a precisely
+ * identified child run, read only on failure. Shared by `scenario get-run`,
+ * `run-and-wait`, and `project diagnose`; missing facts remain in `next`.
  */
 import type { DataikuClient, } from "../../client.js";
 import { ClientValidationError, DataikuError, } from "../../errors.js";
@@ -10,15 +9,25 @@ import { asRecord, } from "../../utils/records.js";
 import {
 	DIAGNOSIS_INPUT_LIMIT,
 	type FailedActivity,
+	hasUsefulScenarioFailureMessage,
+	isCommandSafeId,
+	runScenarioIdentity,
+	type ScenarioRunContext,
 	type ScenarioRunDiagnosis,
 	scenarioRunDiagnosis,
 } from "../result-shapes.js";
 import { recipePayloadValue, } from "./recipe.js";
 
 /** Why a diagnosis fact is absent: refused, missing, over a bound, not named by DSS, or unexplained. */
-export type EvidenceGapReason = "denied" | "not_found" | "limit" | "not_reported" | "unknown";
+export type EvidenceGapReason =
+	| "denied"
+	| "not_found"
+	| "limit"
+	| "not_reported"
+	| "out_of_scope"
+	| "unknown";
 export interface EvidenceGap {
-	fact: "job" | "recipe" | "payload" | "inputSchema";
+	fact: "job" | "recipe" | "payload" | "inputSchema" | "childRun";
 	name?: string;
 	reason: EvidenceGapReason;
 }
@@ -179,25 +188,106 @@ export interface LocatedFailure {
 	gaps: EvidenceGap[];
 }
 
-/**
- * Diagnosis of a raw run report, located at the failed recipe when its job
- * names one, with that recipe's code and input columns. Extra reads happen only
- * when the run failed at a job.
- */
+const CHILD_READ_OPTIONS = { noRetry: true, timeoutMs: 3_000, } as const;
+
+/** Exactly one targeted read; never walk a child chain or sample recent runs. */
+async function locateChildFailure(
+	c: DataikuClient,
+	details: unknown,
+	plain: ScenarioRunDiagnosis,
+	failure: NonNullable<ScenarioRunDiagnosis["failure"]>,
+	child: NonNullable<NonNullable<ScenarioRunDiagnosis["failure"]>["childRun"]>,
+	context: ScenarioRunContext,
+): Promise<LocatedFailure> {
+	const gap = (reason: EvidenceGapReason,): LocatedFailure => ({
+		diagnosis: plain,
+		gaps: [{ fact: "childRun", name: child.scenarioId, reason, },],
+	});
+	const parent = asRecord(asRecord(details,)?.["scenarioRun"],) ?? {};
+	const parentIdentity = runScenarioIdentity(parent,);
+	// Report metadata may corroborate the requested project, never select one for a read.
+	const pk = c.resolveProjectKey(context.projectKey,);
+	const triggerProject = asRecord(parent["trigger"],)?.["projectKey"];
+	if (
+		!isCommandSafeId(pk,) || pk !== child.projectKey
+		|| (parentIdentity.projectKey !== undefined && parentIdentity.projectKey !== pk)
+		|| (triggerProject !== undefined && triggerProject !== pk)
+	) {
+		return gap("out_of_scope",);
+	}
+	if (
+		!child.runId
+		|| (child.scenarioId === (context.scenarioId ?? parentIdentity.scenarioId)
+			&& child.runId === (context.runId ?? parent["runId"]))
+		|| asRecord(parent["result"],)?.["outcome"] === "SUCCESS"
+	) {
+		return gap("not_reported",);
+	}
+	const path = `/public/api/projects/${encodeURIComponent(pk,)}/scenarios/${
+		encodeURIComponent(child.scenarioId,)
+	}/${encodeURIComponent(child.runId,)}/`;
+	const report = await read(() => c.get(path, CHILD_READ_OPTIONS,),);
+	if (report.gap) return gap(report.gap,);
+	const run = asRecord(asRecord(report.value,)?.["scenarioRun"],);
+	if (!run) return gap("not_reported",);
+	const identity = runScenarioIdentity(run,);
+	const projectKey = identity.projectKey ?? asRecord(run["trigger"],)?.["projectKey"];
+	if (
+		(run["runId"] !== undefined && run["runId"] !== child.runId)
+		|| (identity.scenarioId !== undefined && identity.scenarioId !== child.scenarioId)
+		|| (projectKey !== undefined && projectKey !== pk)
+		|| asRecord(run["result"],)?.["outcome"] === "SUCCESS"
+	) {
+		return gap("not_reported",);
+	}
+	const diagnosis = scenarioRunDiagnosis(report.value, undefined, {
+		projectKey: pk,
+		scenarioId: child.scenarioId,
+		runId: child.runId,
+		secrets: context.secrets,
+		briefErrors: true,
+	},);
+	if (!diagnosis.failure) return gap("not_reported",);
+	const optionalNext = [...(diagnosis.optionalNext ?? []), ...(plain.next?.slice(1,) ?? []),];
+	return {
+		diagnosis: {
+			...diagnosis,
+			failure: {
+				...failure,
+				...(hasUsefulScenarioFailureMessage(diagnosis.failure["message"],)
+					? { message: diagnosis.failure["message"], errorType: diagnosis.failure["errorType"], }
+					: {}),
+				childRun: { ...child, failure: diagnosis.failure, },
+			},
+			...(optionalNext.length > 0 ? { optionalNext, } : {}),
+		},
+		gaps: diagnosis.failure.childRun
+			? [{
+				fact: "childRun",
+				name: diagnosis.failure.childRun.scenarioId,
+				reason: "limit",
+			},]
+			: [],
+	};
+}
+
+/** Locate a failure at its recipe or inspect the one reported child run. */
 export async function locateRunFailure(
 	c: DataikuClient,
 	details: unknown,
-	context: { projectKey?: string; scenarioId?: string; runId?: string; },
+	context: ScenarioRunContext,
 	limits: FailureEvidenceLimits = GET_RUN_EVIDENCE_LIMITS,
 ): Promise<LocatedFailure> {
 	const plain = scenarioRunDiagnosis(details, undefined, context,);
-	const jobId = plain.failure?.["jobId"];
+	const failure = plain.failure;
+	if (failure?.childRun) {
+		return locateChildFailure(c, details, plain, failure, failure.childRun, context,);
+	}
+	const jobId = failure?.["jobId"];
 	if (typeof jobId !== "string" || jobId === "." || jobId === "..") {
 		return { diagnosis: plain, gaps: [], };
 	}
-	const runProject = asRecord(asRecord(asRecord(details,)?.["scenarioRun"],)?.["trigger"],)
-		?.["projectKey"];
-	const pk = context.projectKey ?? (typeof runProject === "string" ? runProject : undefined);
+	const pk = c.resolveProjectKey(context.projectKey,);
 	const activity = await failedActivity(c, jobId, pk,);
 	if (activity.gap) {
 		return {

@@ -1131,7 +1131,9 @@
 			"required": [
 				"outcome",
 				"success",
-				"runId",
+				"scenarioId",
+				"triggerId",
+				"triggerRunId",
 				"elapsedMs",
 				"pollCount",
 				"output",
@@ -1146,8 +1148,29 @@
 				"success": {
 					"type": "boolean"
 				},
+				"scenarioId": {
+					"type": "string"
+				},
+				"triggerId": {
+					"type": "string"
+				},
+				"triggerRunId": {
+					"type": "string"
+				},
 				"runId": {
 					"type": "string"
+				},
+				"cancelled": {
+					"const": true
+				},
+				"next": {
+					"type": "array",
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
 				},
 				"elapsedMs": {
 					"type": "number",
@@ -1159,6 +1182,13 @@
 				},
 				"output": {
 					"type": "string"
+				},
+				"outputTruncated": {
+					"const": true
+				},
+				"outputOmittedBytes": {
+					"type": "integer",
+					"minimum": 0
 				},
 				"log": {
 					"type": "string"
@@ -3903,6 +3933,36 @@
 									"message": {
 										"type": "string"
 									},
+									"errorType": {
+										"type": "string"
+									},
+									"notebook": {
+										"type": "string"
+									},
+									"notebookProjectKey": {
+										"type": "string"
+									},
+									"childRun": {
+										"type": "object",
+										"additionalProperties": false,
+										"required": [
+											"scenarioId"
+										],
+										"properties": {
+											"scenarioId": {
+												"type": "string"
+											},
+											"projectKey": {
+												"type": "string"
+											},
+											"runId": {
+												"type": "string"
+											},
+											"failure": {
+												"type": "object"
+											}
+										}
+									},
 									"payload": {
 										"description": "The failed recipe's payload: code as a string, a visual recipe's JSON as an object. Absent when unreadable or large; `next` then has the command.",
 										"type": [
@@ -3940,9 +4000,6 @@
 									"columnEvidence": {
 										"type": "string"
 									},
-									"errorType": {
-										"type": "string"
-									},
 									"errorKey": {
 										"type": "string"
 									}
@@ -3969,6 +4026,7 @@
 												"not_found",
 												"limit",
 												"not_reported",
+												"out_of_scope",
 												"unknown"
 											]
 										}
@@ -4672,6 +4730,36 @@
 						"message": {
 							"type": "string"
 						},
+						"errorType": {
+							"type": "string"
+						},
+						"notebook": {
+							"type": "string"
+						},
+						"notebookProjectKey": {
+							"type": "string"
+						},
+						"childRun": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": [
+								"scenarioId"
+							],
+							"properties": {
+								"scenarioId": {
+									"type": "string"
+								},
+								"projectKey": {
+									"type": "string"
+								},
+								"runId": {
+									"type": "string"
+								},
+								"failure": {
+									"type": "object"
+								}
+							}
+						},
 						"payload": {
 							"description": "The failed recipe's payload: code as a string, a visual recipe's JSON as an object. Absent when unreadable or large; `next` then has the command.",
 							"type": [
@@ -4727,7 +4815,7 @@
 				},
 				"hint": {
 					"type": "string",
-					"description": "Edit-and-rerun commands when the failed recipe is known."
+					"description": "Suggested action for the diagnosed failure."
 				}
 			}
 		},

@@ -11,7 +11,9 @@
  * Imports no schema graph: the discovery schemas below are plain data.
  */
 import { isRecord, } from "../utils/records.js";
+import { replaceSecrets, } from "../utils/secret-sanitize.js";
 import { formatUnifiedDiff, } from "../utils/unified-diff.js";
+import { diagnosticText, } from "./helpers/diagnosis-output.js";
 import { shapeListResult, } from "./list-output.js";
 import { DATASET_GET_DROPPED_KEYS, PROJECT_GET_DROPPED_KEYS, } from "./read-shapes.js";
 
@@ -248,6 +250,147 @@ function reportItems(stepRun: Item, type: string,): Item[] {
 		: [];
 }
 
+const NESTED_ERROR_CHARS = 600;
+const NESTED_ERROR_SCAN_CHARS = 32_000;
+const ANSI_ESCAPE = /\u001b\[[0-?]*[ -/]*[@-~]/g;
+const EXCEPTION_LINE =
+	/^\s*((?:[A-Za-z_]\w{0,80}\.){0,8}(?:[A-Za-z_]\w{0,80})?(?:Error|Exception|Exit|Interrupt|Fault)):[ \t]*(\S.*)$/;
+const SQL_COLUMN_CAUSE = /\bno such column:\s*[A-Za-z_][\w.]{0,199}(?=[\s'"`),.;]|$)/i;
+
+/** Notebook export errors embed the cell, environment, and traceback. Keep only a bounded cause. */
+function nestedError(
+	thrown: unknown,
+	secrets: readonly string[],
+): { errorType?: string; message: string; } | undefined {
+	const raw = thrownMessage(thrown,);
+	if (!raw) return undefined;
+	const clean = (text: string,) => diagnosticText(text, secrets,);
+	const excerpt = raw.slice(0, NESTED_ERROR_SCAN_CHARS,).replace(ANSI_ESCAPE, "",);
+	let lastException: { errorType: string; message: string; } | undefined;
+	const lines = excerpt.split(/\r?\n/,);
+	// A partial final line could cut a credential (or change the error). Do not use it.
+	if (raw.length > NESTED_ERROR_SCAN_CHARS) lines.pop();
+	for (const line of lines) {
+		const match = EXCEPTION_LINE.exec(line,);
+		if (!match) continue;
+		const errorType = clean(match[1].slice(match[1].lastIndexOf(".",) + 1,),);
+		const reason = clean(match[2],);
+		const cause = SQL_COLUMN_CAUSE.exec(reason,);
+		if (cause) return { errorType, message: `${errorType}: ${cause[0]}`, };
+		const message = `${errorType}: ${reason}`;
+		if (message.length <= NESTED_ERROR_CHARS) lastException = { errorType, message, };
+	}
+	if (lastException) return lastException;
+	if (raw.length > NESTED_ERROR_CHARS || /[\r\n]/.test(excerpt.trim(),)) return undefined;
+	const message = clean(excerpt.trim(),);
+	return message !== "" && message.length <= NESTED_ERROR_CHARS ? { message, } : undefined;
+}
+
+interface ChildRunReference {
+	scenarioId: string;
+	projectKey: string;
+	runId?: string;
+	failure?: ScenarioFailure;
+}
+
+/** Restrict both auto-reads and suggested commands to safe, nonsecret identifiers. */
+function nestedId(value: unknown, secrets: readonly string[],): string | undefined {
+	return isCommandSafeId(value,) && value.trim() === value
+			&& replaceSecrets(value, secrets,) === value
+		? value
+		: undefined;
+}
+
+const CHILD_LOG_LINES = 200;
+const CHILD_LOG_LINE_CHARS = 4_096;
+const CHILD_LOG_EXECUTION = /^[\dT Z:.[\],/+-]{10,45} INFO \[Child\] Executing: \//;
+const CHILD_RUN_SCRIPT =
+	/\/scenarios\/([^/]+)\/([^/]+)\/(\d{4}(?:-\d{2}){5}-\d{3})\/[A-Za-z0-9_.-]+\/script\.py$/;
+
+/** Some DSS 15 reports identify the run only in a platform-generated child execution line. */
+function loggedChildRunId(item: Item, projectKey: string, scenarioId: string,): string | undefined {
+	const lines = record(item["logTail"],)["lines"];
+	// A partial scan cannot establish that the run ID is unique.
+	if (!Array.isArray(lines,) || lines.length > CHILD_LOG_LINES) return undefined;
+	let runId: string | undefined;
+	for (const line of lines) {
+		if (typeof line !== "string" || line.length > CHILD_LOG_LINE_CHARS) return undefined;
+		if (!CHILD_LOG_EXECUTION.test(line,)) continue;
+		const text = line.trimEnd();
+		const path = text.slice(text.lastIndexOf(" ",) + 1,);
+		if (!path.startsWith("/",) || /[\s"'\\]|\/\.{1,2}\//.test(path,)) continue;
+		const match = CHILD_RUN_SCRIPT.exec(path,);
+		if (!match || match[1] !== projectKey || match[2] !== scenarioId) continue;
+		if (runId && runId !== match[3]) return undefined;
+		runId = match[3];
+	}
+	return runId;
+}
+
+function childRunReference(
+	item: Item,
+	target: Item,
+	runProjectKey: unknown,
+	secrets: readonly string[],
+): ChildRunReference | undefined {
+	const scenarioId = nestedId(target["scenarioId"], secrets,);
+	const projectKey = nestedId(target["projectKey"] ?? runProjectKey, secrets,);
+	if (!scenarioId || !projectKey) return undefined;
+	const ids = [item["runId"], item["scenarioRunId"], target["runId"],].filter(
+		(id,) => id !== undefined,
+	);
+	const runId = ids.length > 0
+		? ids.every((id,) => id === ids[0],) ? nestedId(ids[0], secrets,) : undefined
+		: target["projectKey"] === projectKey && projectKey === runProjectKey
+		? nestedId(loggedChildRunId(item, projectKey, scenarioId,), secrets,)
+		: undefined;
+	return { scenarioId, projectKey, ...(runId ? { runId, } : {}), };
+}
+
+function nestedStepFailure(
+	fields: Item,
+	projectKey: unknown,
+	secrets: readonly string[],
+	runThrown: unknown,
+): ScenarioFailure | undefined {
+	const step = record(fields["step"],);
+	const params = record(step["params"],);
+	const children = reportItems(fields, "SCENARIO_DONE",).filter((item,) =>
+		isFailedOutcome(item["outcome"],),
+	);
+	if (children.length > 0 || step["type"] === "run_scenario") {
+		const item = children.length === 1 ? children[0] : undefined;
+		const target = item ? record(item["target"],) : params;
+		const compatible = !item || (target["type"] === "SCENARIO"
+			&& (params["scenarioId"] === undefined || params["scenarioId"] === target["scenarioId"])
+			&& (params["projectKey"] === undefined
+				|| params["projectKey"] === (target["projectKey"] ?? projectKey)));
+		const childRun = children.length <= 1 && compatible
+			? childRunReference(item ?? {}, target, projectKey, secrets,)
+			: undefined;
+		return {
+			...(nestedError(item?.["thrown"], secrets,) ?? nestedError(runThrown, secrets,)),
+			...(childRun ? { childRun, } : {}),
+		};
+	}
+	const notebooks = reportItems(fields, "CREATED_JUPYTER_EXPORT",).filter((item,) =>
+		isFailedOutcome(item["outcome"],) && record(item["target"],)["type"] === "JUPYTER_NOTEBOOK",
+	);
+	if (notebooks.length === 0 && step["type"] !== "create_jupyter_export") return undefined;
+	const item = notebooks.length === 1 ? notebooks[0] : undefined;
+	const target = item ? record(item["target"],) : params;
+	const notebookProjectKey = nestedId(target["projectKey"] ?? projectKey, secrets,);
+	const notebook = notebooks.length <= 1
+			&& (target["projectKey"] === undefined || notebookProjectKey)
+		? nestedId(target["notebookId"], secrets,)
+		: undefined;
+	return {
+		...(nestedError(item?.["thrown"], secrets,) ?? nestedError(runThrown, secrets,)),
+		...(notebook ? { notebook, } : {}),
+		...(notebookProjectKey && notebookProjectKey !== projectKey ? { notebookProjectKey, } : {}),
+	};
+}
+
 /**
  * One `stepRuns[]` entry: the step identity and outcome, the datasets it built
  * (`BUILT_DATASET` report items) and the jobs it ran (`JOB_EXECUTED`, with the
@@ -269,11 +412,18 @@ function shapeScenarioStep(stepRun: unknown, runProjectKey: unknown,): Item {
 			outcome: item["outcome"],
 		},);
 	},);
+	const rawItems = fields["additionalReportItems"];
+	const nested = step["type"] === "run_scenario" || step["type"] === "create_jupyter_export"
+		|| (Array.isArray(rawItems,) && rawItems.some((item,) => {
+			const kind = record(item,)["type"];
+			return kind === "SCENARIO_DONE" || kind === "CREATED_JUPYTER_EXPORT";
+		},));
 	const jobs = reportItems(fields, "JOB_EXECUTED",).map((item,) =>
 		defined({
 			jobId: item["jobId"],
 			outcome: item["outcome"],
-			message: thrownMessage(item["thrown"],),
+			// A job on a notebook step can repeat the entire cell and traceback.
+			message: nested ? undefined : thrownMessage(item["thrown"],),
 		},),
 	);
 	return defined({
@@ -281,7 +431,7 @@ function shapeScenarioStep(stepRun: unknown, runProjectKey: unknown,): Item {
 		name: step["name"],
 		type: step["type"],
 		outcome: result["outcome"],
-		message: thrownMessage(result["thrown"],),
+		message: nested ? undefined : thrownMessage(result["thrown"],),
 		datasets: datasets.length > 0 ? datasets : undefined,
 		jobs: jobs.length > 0 ? jobs : undefined,
 	},);
@@ -291,22 +441,46 @@ function shapeScenarioStep(stepRun: unknown, runProjectKey: unknown,): Item {
  * First failure of a shaped run: the failed step, its failed job and dataset,
  * and the most specific message (job, then step, then scenario).
  */
-function firstScenarioFailure(steps: Item[], runThrown: unknown,): Item | undefined {
-	for (const step of steps) {
+function firstScenarioFailure(
+	steps: Item[],
+	rawSteps: unknown[],
+	runThrown: unknown,
+	projectKey: unknown,
+	secrets: readonly string[],
+	briefErrors: boolean,
+): ScenarioFailure | undefined {
+	for (const [index, step,] of steps.entries()) {
 		const jobs = (step["jobs"] as Item[] | undefined) ?? [];
 		const job = jobs.find((entry,) => isFailedOutcome(entry["outcome"],),);
 		if (!isFailedOutcome(step["outcome"],) && !job) continue;
 		const datasets = (step["datasets"] as Item[] | undefined) ?? [];
 		const dataset = datasets.find((entry,) => isFailedOutcome(entry["outcome"],),);
+		const fields = record(rawSteps[index],);
+		const stepThrown = record(fields["result"],)["thrown"];
+		const nested = nestedStepFailure(
+			fields,
+			projectKey,
+			secrets,
+			stepThrown ?? runThrown,
+		);
+		// Nested reports identify the failing object. Keep accompanying job IDs in
+		// steps, but don't diagnose them as an unrelated recipe failure.
+		if (nested) return defined({ stepId: nestedId(step["id"], secrets,), ...nested, },);
+		const jobMessage = nonEmptyString(job?.["message"],);
+		const error = briefErrors
+			? nestedError(jobMessage ? { message: jobMessage, } : stepThrown ?? runThrown, secrets,)
+			: { message: jobMessage ?? nonEmptyString(step["message"],) ?? thrownMessage(runThrown,), };
 		return defined({
-			stepId: step["id"],
-			jobId: job?.["jobId"],
-			dataset: dataset?.["dataset"],
-			datasetProjectKey: dataset?.["projectKey"],
-			message: nonEmptyString(job?.["message"],) ?? nonEmptyString(step["message"],)
-				?? thrownMessage(runThrown,),
+			stepId: briefErrors ? nestedId(step["id"], secrets,) : step["id"],
+			jobId: briefErrors ? nestedId(job?.["jobId"], secrets,) : job?.["jobId"],
+			dataset: briefErrors ? nestedId(dataset?.["dataset"], secrets,) : dataset?.["dataset"],
+			datasetProjectKey: briefErrors
+				? nestedId(dataset?.["projectKey"], secrets,)
+				: dataset?.["projectKey"],
+			...error,
 		},);
 	}
+	if (briefErrors) return nestedError(runThrown, secrets,);
 	const message = thrownMessage(runThrown,);
 	return message === undefined ? undefined : { message, };
 }
@@ -338,7 +512,7 @@ export interface FailedActivity {
 
 /** Targeted evidence reads needed before editing, or a log when diagnosis is incomplete. */
 function failureNextSteps(
-	failure: Item,
+	failure: ScenarioFailure,
 	scenarioId: unknown,
 	runId: unknown,
 	projectKey: unknown,
@@ -369,6 +543,22 @@ function failureNextSteps(
 			...pk,
 		]
 		: undefined;
+	if (failure.childRun) {
+		const child = failure.childRun;
+		const childPk = projectKeyArgs(child.projectKey,);
+		inspect.push(
+			child.runId
+				? ["dss", "scenario", "get-run", child.scenarioId, child.runId, ...childPk,]
+				: ["dss", "scenario", "last-runs", child.scenarioId, "--limit", "5", ...childPk,],
+		);
+	}
+	if (failure.notebook && (failure.notebookProjectKey || isCommandSafeId(projectKey,))) {
+		const notebookPk = projectKeyArgs(failure.notebookProjectKey ?? projectKey,);
+		inspect.push(["dss", "notebook", "get-jupyter", failure.notebook, ...notebookPk,],);
+		if (log && hasUsefulScenarioFailureMessage(failure["message"],)) {
+			return { next: inspect, optionalNext: [log,], };
+		}
+	}
 	const complete = activity?.payload !== undefined && activity.inputsReported !== false
 		&& activity.inputs.length <= DIAGNOSIS_INPUT_LIMIT
 		&& activity.inputs.every((name,) => Object.hasOwn(inlined, name,),)
@@ -388,7 +578,7 @@ export function hasUsefulScenarioFailureMessage(value: unknown,): boolean {
 }
 
 /** Scenario identity of a run object (`scenarioRun` or a last-runs item). */
-function runScenarioIdentity(run: Item,): { scenarioId: unknown; projectKey: unknown; } {
+export function runScenarioIdentity(run: Item,): { scenarioId: unknown; projectKey: unknown; } {
 	const scenario = record(run["scenario"],);
 	const target = record(record(run["result"],)["target"],);
 	return {
@@ -417,11 +607,26 @@ export function isCommandSafeId(value: unknown,): value is string {
 	return typeof value === "string" && value.length <= 256 && COMMAND_SAFE_ID.test(value,);
 }
 
+interface ScenarioFailure extends Item {
+	notebook?: string;
+	notebookProjectKey?: string;
+	childRun?: ChildRunReference;
+}
+
 export interface ScenarioRunDiagnosis {
-	failure?: Item;
+	failure?: ScenarioFailure;
 	next?: string[][];
 	optionalNext?: string[][];
 	hint?: string;
+}
+
+export interface ScenarioRunContext {
+	scenarioId?: string;
+	projectKey?: string;
+	runId?: string;
+	secrets?: readonly string[];
+	/** A child review uses a bounded error summary even for ordinary step failures. */
+	briefErrors?: boolean;
 }
 
 /**
@@ -435,7 +640,7 @@ export interface ScenarioRunDiagnosis {
 export function scenarioRunDiagnosis(
 	details: unknown,
 	activity?: FailedActivity,
-	context?: { scenarioId?: string; projectKey?: string; runId?: string; },
+	context?: ScenarioRunContext,
 ): ScenarioRunDiagnosis {
 	const fields = record(details,);
 	const run = record(fields["scenarioRun"],);
@@ -443,16 +648,32 @@ export function scenarioRunDiagnosis(
 	const identity = runScenarioIdentity(run,);
 	const scenarioId = context?.scenarioId ?? identity.scenarioId;
 	const projectKey = context?.projectKey ?? identity.projectKey;
+	const nestedProjectKey = projectKey ?? record(run["trigger"],)["projectKey"];
 	const runId = context?.runId ?? run["runId"];
-	const steps = Array.isArray(fields["stepRuns"],)
-		? fields["stepRuns"].map((stepRun,) => shapeScenarioStep(stepRun, projectKey,),)
-		: [];
+	const rawSteps: unknown[] = Array.isArray(fields["stepRuns"],) ? fields["stepRuns"] : [];
+	const steps = rawSteps.map((stepRun,) => shapeScenarioStep(stepRun, projectKey,),);
 	const failed = isFailedOutcome(result["outcome"],)
 		|| steps.some((step,) => isFailedOutcome(step["outcome"],),);
 	if (!failed) return {};
-	const failure = firstScenarioFailure(steps, result["thrown"],) ?? {};
+	const failure = firstScenarioFailure(
+		steps,
+		rawSteps,
+		result["thrown"],
+		nestedProjectKey,
+		context?.secrets ?? [],
+		context?.briefErrors ?? false,
+	) ?? {};
 	if (!activity) {
-		return { failure, ...failureNextSteps(failure, scenarioId, runId, projectKey, undefined,), };
+		return {
+			failure,
+			...failureNextSteps(
+				failure,
+				scenarioId,
+				runId,
+				failure.notebook ? nestedProjectKey : projectKey,
+				undefined,
+			),
+		};
 	}
 	const located = defined({
 		...failure,

@@ -356,9 +356,14 @@ export function commandFailureMessage(result: unknown,): string {
 			return `Timed out waiting for job ${record.jobId} after ${record.elapsedMs}ms (last known state: ${record.state}); the job is still running in DSS and was not cancelled.${resume}`;
 		}
 		if (record.timedOut === true) {
-			// ML training, scenario runs, futures, code run: the client stopped waiting. Only a
-			// result that says `cancelled: false` proves nothing was stopped; `code run` cleans up
-			// its throwaway scenario, so its `cleanup` status is what tells.
+			if (typeof record.scenarioId === "string") {
+				const kept = isRecord(record.cleanup,) && record.cleanup.status === "kept";
+				return `Timed out waiting for scenario ${record.scenarioId} after ${
+					String(record.elapsedMs,)
+				}ms. The CLI did not cancel it; work may still be running in DSS. Check \`next\` before retrying.${
+					kept ? " The temporary scenario was kept. Delete it after confirming completion." : ""
+				}`;
+			}
 			const known = typeof record.state === "string"
 				? record.state
 				: typeof record.outcome === "string"
@@ -368,7 +373,7 @@ export function commandFailureMessage(result: unknown,): string {
 			const after = record.cancelled === false
 				? "the operation was not cancelled and may still be running in DSS."
 				: record.cleanup !== undefined
-				? "the client stopped waiting; see `cleanup` for what happened to the run."
+				? "the client stopped waiting; cleanup does not confirm cancellation."
 				: "the client stopped waiting; the operation may still be running in DSS.";
 			return `Timed out waiting${elapsed}${known ? ` (last known state: ${known})` : ""}; ${after}`;
 		}

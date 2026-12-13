@@ -246,6 +246,7 @@ async function runCleanup(flags: Record<string, string | boolean>,): Promise<{
 	}
 
 	const applied: Array<Record<string, unknown>> = [];
+	const secrets = [apiKey,];
 	const failures: Array<Record<string, unknown>> = [];
 	for (const [index, entry,] of ordered.entries()) {
 		try {
@@ -262,7 +263,7 @@ async function runCleanup(flags: Record<string, string | boolean>,): Promise<{
 			) {
 				throw new UsageError(`Invalid cleanup argv: ${entry.cleanup.argv.join(" ",)}`,);
 			}
-			const result = await commands[resource][action].handler(client, args, parsed.flags,);
+			const result = await commands[resource][action].handler(client, args, parsed.flags, secrets,);
 			if (isFailedWaitResult(result,)) {
 				const failure = {
 					index,
@@ -510,11 +511,7 @@ const batchDryRunResource = new Proxy(
 let batchDryRunClient: DataikuClient | undefined;
 
 async function validateDryRunHandlerPreconditions(
-	handler: (
-		client: DataikuClient,
-		args: string[],
-		flags: Record<string, string | boolean>,
-	) => Promise<unknown>,
+	handler: CommandMeta["handler"],
 	args: string[],
 	flags: Record<string, string | boolean>,
 ): Promise<void> {
@@ -1356,6 +1353,7 @@ async function runBatch(flags: Record<string, string | boolean>,): Promise<{
 		? flags["project-key"]
 		: ambientProjectKey();
 	let client: DataikuClient | undefined;
+	let secrets: readonly string[] | undefined;
 	const needsClient = steps.some((argv,) => batchStepNeedsClient(argv,),);
 	if (needsClient) {
 		const {
@@ -1388,6 +1386,7 @@ async function runBatch(flags: Record<string, string | boolean>,): Promise<{
 				},
 			);
 		}
+		secrets = [apiKey,];
 		const { DataikuClient, } = await import("./client.js");
 		client = new DataikuClient({
 			url,
@@ -1482,7 +1481,7 @@ async function runBatch(flags: Record<string, string | boolean>,): Promise<{
 					}
 					assertCleanupLedgerSupported(resource, action, stepFlags,);
 					await preflightCleanupLedgerForFlags(client, stepFlags,);
-					result = await meta.handler(client, stepArgs, stepFlags,);
+					result = await meta.handler(client, stepArgs, stepFlags, secrets,);
 					result = shapeCommandResult(resource, action, result, stepFlags,);
 					await recordCleanupLedgerEntry(
 						client,
@@ -1793,7 +1792,22 @@ function boundedFailureResult(result: unknown,): Record<string, unknown> {
 	) {
 		return { result, };
 	}
+	// A large traceback must not turn a retained scenario's only handle into
+	// a fragment of JSON in resultPreview.
+	const item = resultRecord(result,);
+	const receipt: Record<string, unknown> = {};
+	if (typeof item.scenarioId === "string" && typeof item.triggerRunId === "string") {
+		for (const key of ["scenarioId", "triggerId", "triggerRunId", "runId", "outcome",]) {
+			const value = item[key];
+			if (typeof value === "string" && value.length <= 256) receipt[key] = value;
+		}
+		const status = resultRecord(item.cleanup,).status;
+		if (status === "kept" || status === "deleted" || status === "failed") {
+			receipt.cleanup = { status, };
+		}
+	}
 	return {
+		...(receipt.scenarioId ? { result: receipt, } : {}),
 		resultPreview: Buffer.from(serialized, "utf8",).subarray(0, MAX_FAILURE_RESULT_BYTES,).toString(
 			"utf8",
 		),
@@ -2128,7 +2142,7 @@ async function main(): Promise<void> {
 
 	assertCleanupLedgerSupported(resource, action, flags,);
 	await preflightCleanupLedgerForFlags(client, flags,);
-	const handled = await actionMeta.handler(client, args, flags,);
+	const handled = await actionMeta.handler(client, args, flags, [apiKey,],);
 	const result = shapeCommandResult(resource, action, handled, flags,);
 	await recordCleanupLedgerEntry(client, resource, action, args, flags, result, projectKey,);
 	const failureExitCode = commandFailureExitCode(result,);

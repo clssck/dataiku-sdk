@@ -223,7 +223,7 @@ export function resolveCredentials(flags: Record<string, string | boolean>,): {
 
 	return {
 		url: url ?? "",
-		apiKey: apiKey ?? "",
+		apiKey: apiKey?.trim() ?? "",
 		projectKey,
 		...tlsSettings,
 	};

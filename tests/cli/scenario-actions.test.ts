@@ -148,6 +148,84 @@ describe("scenario run params and trigger-run identity", () => {
 			expect(sent,).toEqual([],);
 		},);
 	});
+	it("rejects lossy object nulls in plans, dry runs and execution, preserving array slots", async () => {
+		const file = join(tmpdir(), `dss-null-params-${Date.now()}.json`,);
+		writeFileSync(file, '{"options":[{"note":null}]}',);
+		try {
+			await withScenarioCli(() => ({ runId: "fire", }), async (env, sent,) => {
+				for (
+					const source of [
+						["run", "s1", "--params", '{"value":null}',],
+						["run", "s1", "--wait", "--params", '{"a":{"b":null}}',],
+						["run-and-wait", "s1", "--params-file", file,],
+					]
+				) {
+					for (const mode of [["--plan",], ["--dry-run",], [],]) {
+						const failure = await dssFailure(["scenario", ...source, ...mode,], { env, },);
+						expect(failure.code,).toBe(1,);
+						expect(JSON.parse(failure.stdout,),).toMatchObject({
+							code: "invalid_flag_value",
+							error: expect.stringContaining("null-valued object fields",),
+						},);
+					}
+				}
+				expect(sent,).toEqual([],);
+				const params = { a: [null, 0, false, "", [null,], { note: "null", },], };
+				const argv = ["scenario", "run", "s1", "--params", JSON.stringify(params,),];
+				const plan = await dss([...argv, "--plan",], { env, },);
+				expect(JSON.parse(plan.stdout,).payload,).toEqual(params,);
+				await dss(argv, { env, },);
+				expect(sent.map(request => request.body,),).toEqual([params,],);
+			},);
+		} finally {
+			rmSync(file, { force: true, },);
+		}
+	});
+
+	it("does not round a zero timeout up to the poll interval or pass the fire to get-run", async () => {
+		await withScenarioCli(
+			() => ({ trigger: { id: "adhoc", }, runId: "t-9", }),
+			async (env, sent,) => {
+				const failure = await dssFailure([
+					"scenario",
+					"run",
+					"s1",
+					"--wait",
+					"--timeout",
+					"0",
+					"--poll-interval",
+					"60000",
+					"--project-key",
+					"TEST",
+				], { env, },);
+				expect(failure.code,).toBe(4,);
+				const { error, details, } = JSON.parse(failure.stdout,);
+				expect(error,).toContain("before retrying",);
+				expect(details.result,).toMatchObject({
+					scenarioId: "s1",
+					triggerId: "adhoc",
+					triggerRunId: "t-9",
+					timedOut: true,
+					timeoutMs: 0,
+					pollCount: 0,
+					outcome: "TIMEOUT",
+					next: [[
+						"dss",
+						"scenario",
+						"get-run-for-trigger",
+						"s1",
+						"t-9",
+						"--trigger-id",
+						"adhoc",
+						"--project-key",
+						"TEST",
+					],],
+				},);
+				expect(details.result,).not.toHaveProperty("runId",);
+				expect(requestLines(sent,),).toEqual([`POST ${SCENARIOS}/s1/run/`,],);
+			},
+		);
+	});
 
 	it("run-and-wait --params sends the body too", async () => {
 		await withScenarioCli((request,) => {
@@ -188,12 +266,38 @@ describe("cancelled trigger fire", () => {
 						result: { outcome: "CANCELLED", success: false, cancelled: true, triggerRunId: "tr-c", },
 					},
 				},);
+				expect(out.details.result,).not.toHaveProperty("runId",);
+				expect(out.details.result.next,).toEqual([["dss", "scenario", "status", "s1",],],);
 				expect(out.error,).toContain("already running",);
 				expect(failure.stdout,).not.toContain("TIMEOUT",);
 				expect(requestLines(sent,),).toEqual([`POST ${SCENARIOS}/s1/run/`,],);
 			},);
 		});
 	}
+});
+
+describe("scenario get-run identity", () => {
+	it("reports missing runs even when DSS responds 200, but accepts runs with no steps", async () => {
+		await withScenarioCli(({ path, },) => {
+			if (path === `${SCENARIOS}/s1/missing/`) return { stepRuns: [], };
+			if (path === `${SCENARIOS}/s1/empty/`) return { scenarioRun: { result: {}, }, stepRuns: [], };
+			if (path === `${SCENARIOS}/s1/wrong/`) {
+				return { scenarioRun: { runId: "other", result: { outcome: "SUCCESS", }, }, stepRuns: [{},], };
+			}
+			if (path === `${SCENARIOS}/s1/real/`) return { scenarioRun: { runId: "real", }, stepRuns: [], };
+			return undefined;
+		}, async (env,) => {
+			for (const flags of [[], ["--full",], ["--fields", "stepRuns",],]) {
+				for (const id of ["missing", "empty", "wrong",]) {
+					const failure = await dssFailure(["scenario", "get-run", "s1", id, ...flags,], { env, },);
+					expect(failure.code,).toBe(2,);
+					expect(JSON.parse(failure.stdout,),).toMatchObject({ code: "not_found", retryable: false, },);
+				}
+			}
+			const { stdout, } = await dss(["scenario", "get-run", "s1", "real",], { env, },);
+			expect(JSON.parse(stdout,),).toMatchObject({ runId: "real", steps: [], },);
+		},);
+	});
 });
 
 describe("scenario get-run-for-trigger", () => {
@@ -219,6 +323,20 @@ describe("scenario get-run-for-trigger", () => {
 					["dss", "scenario", "log", "s1", "run-9",],
 				],
 			},);
+		},);
+	});
+
+	it("checks the trigger when DSS returns an empty scenarioRun placeholder", async () => {
+		await withScenarioCli(({ path, },) => {
+			if (path === poll) return { scenarioRun: {}, };
+			if (path === fire) return { cancelled: true, };
+			return undefined;
+		}, async (env, sent,) => {
+			const { stdout, } = await dss(["scenario", "get-run-for-trigger", "s1", "tr-1",], { env, },);
+			const state = JSON.parse(stdout,);
+			expect(state,).toMatchObject({ state: "CANCELLED", cancelled: true, },);
+			expect(state,).not.toHaveProperty("runId",);
+			expect(requestLines(sent,),).toEqual([`GET ${poll}`, `GET ${fire}`,],);
 		},);
 	});
 

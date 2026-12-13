@@ -604,15 +604,18 @@ export type ScenarioStepRun = Static<typeof ScenarioStepRunSchema>;
 
 export const ScenarioWaitResultSchema = Type.Object({
 	scenarioId: Type.String(),
-	runId: Type.String(),
+	/** The trigger can be cancelled or still pending without ever starting a run. */
+	runId: Type.Optional(Type.String(),),
+	triggerId: Type.String(),
+	triggerRunId: Type.String(),
 	outcome: Type.String(),
 	success: Type.Boolean(),
 	elapsedMs: Type.Number(),
 	pollCount: Type.Number(),
 	timedOut: Type.Optional(Type.Boolean(),),
+	timeoutMs: Type.Optional(Type.Number(),),
 	/** DSS cancelled the trigger fire (the scenario was already running): no scenario run exists. */
 	cancelled: Type.Optional(Type.Boolean(),),
-	triggerRunId: Type.Optional(Type.String(),),
 	steps: Type.Optional(Type.Array(ScenarioStepRunSchema,),),
 },);
 export type ScenarioWaitResult = Static<typeof ScenarioWaitResultSchema>;

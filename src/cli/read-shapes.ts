@@ -52,6 +52,20 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 			recipe: STRING,
 			inputs: { type: "array", items: { type: "string", }, },
 			message: STRING,
+			errorType: STRING,
+			notebook: STRING,
+			notebookProjectKey: STRING,
+			childRun: {
+				type: "object",
+				additionalProperties: false,
+				required: ["scenarioId",],
+				properties: {
+					scenarioId: STRING,
+					projectKey: STRING,
+					runId: STRING,
+					failure: { type: "object", },
+				},
+			},
 			payload: {
 				description:
 					"The failed recipe's payload: code as a string, a visual recipe's JSON as an object. Absent when unreadable or large; `next` then has the command.",
@@ -139,7 +153,6 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 								...failureSchema.properties,
 								column: STRING,
 								columnEvidence: STRING,
-								errorType: STRING,
 								errorKey: STRING,
 							},
 						},
@@ -151,7 +164,9 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 								properties: {
 									fact: STRING,
 									name: STRING,
-									reason: { enum: ["denied", "not_found", "limit", "not_reported", "unknown",], },
+									reason: {
+										enum: ["denied", "not_found", "limit", "not_reported", "out_of_scope", "unknown",],
+									},
 								},
 							},
 						},
@@ -335,7 +350,7 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 				optionalNext: optionalNextSchema,
 				hint: {
 					type: "string",
-					description: "Edit-and-rerun commands when the failed recipe is known.",
+					description: "Suggested action for the diagnosed failure.",
 				},
 			},
 		},

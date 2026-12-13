@@ -83,7 +83,7 @@ import {
 } from "./commands/saved-model.js";
 import {
 	scenarioReporterFromFlags,
-	scenarioRunParams,
+	scenarioRunOptions,
 	scenarioTriggerFromFlags,
 } from "./commands/scenario.js";
 import { resolveSqlQueryInvocation, } from "./commands/sql.js";
@@ -1380,9 +1380,8 @@ export function commandPlanShape(
 			const envName = flags["env"] as string | undefined;
 			const keepScenario = flags["keep"] === true;
 			const timeoutMs = parseCodeRunIntegerFlag(flags["timeout"], "--timeout",) ?? 120_000;
-			const maxLogBytes = flags["full-log"] === true
-				? 0
-				: parseCodeRunIntegerFlag(flags["max-log-bytes"], "--max-log-bytes",) ?? 1_048_576;
+			const maxLogBytes = parseCodeRunIntegerFlag(flags["max-log-bytes"], "--max-log-bytes",)
+				?? 1_048_576;
 			return {
 				method: "POST",
 				endpoint: projectEndpoint("/scenarios/",),
@@ -1425,7 +1424,12 @@ export function commandPlanShape(
 						endpoint: `${scenarioBase}/{runId}/log`,
 						boundedBytes: maxLogBytes,
 					},
-					...keepScenario ? [] : [{ method: "DELETE", endpoint: scenarioBase, cleanup: true, },],
+					...keepScenario ? [] : [{
+						method: "DELETE",
+						endpoint: scenarioBase,
+						cleanup: true,
+						when: "after completion or a cancelled fire; keep on timeout",
+					},],
 				],
 				wait: {
 					timeoutMs,
@@ -1579,7 +1583,7 @@ export function commandPlanShape(
 				method: "POST",
 				endpoint: projectEndpoint(`/scenarios/${encodeURIComponent(id,)}/run/`,),
 				identifiers: { id, },
-				payload: scenarioRunParams(flags,) ?? {},
+				payload: scenarioRunOptions(flags, true,).params ?? {},
 				wait: action === "run-and-wait" || flags["wait"] === true,
 			};
 		case "scenario.delete":

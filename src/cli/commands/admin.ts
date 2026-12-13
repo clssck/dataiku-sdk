@@ -20,7 +20,6 @@ import { stableJson, } from "../../utils/stable-hash.js";
 import { num, requiredJsonInput, splitCsvFlag, } from "../coerce.js";
 import { executionMode, } from "../flags.js";
 import { enqueueCliWarning, } from "../output.js";
-import { resolveCredentials, } from "../runtime.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
 import { requireArgs, UsageError, } from "../usage.js";
@@ -115,19 +114,8 @@ export function sanitizePrometheusText(text: string,): string {
 	},).join("\n",);
 }
 
-/** The API key this command runs with (flag, env, or saved), resolved like every command does. */
-function ownApiKeys(flags: Record<string, string | boolean>,): string[] {
-	try {
-		const { apiKey, } = resolveCredentials(flags,);
-		return apiKey ? [apiKey,] : [];
-	} catch {
-		return [];
-	}
-}
-
 /** Replace the caller's own API key wherever DSS echoed it in a read (any string, any depth). */
-function redactOwnKey<T,>(value: T, flags: Record<string, string | boolean>,): T {
-	const secrets = ownApiKeys(flags,);
+function redactOwnKey<T,>(value: T, secrets: readonly string[],): T {
 	if (typeof value === "string") return replaceSecrets(value, secrets,) as T;
 	return sanitizeSecrets(value, { sensitiveKeys: {}, secrets, },);
 }
@@ -137,7 +125,7 @@ function redactOwnKey<T,>(value: T, flags: Record<string, string | boolean>,): T
  * caller's own API key, URL userinfo of any scheme, and credential assignments
  * in every line are redacted; sizes, dates, and ordinary lines are kept.
  */
-function sanitizeLogEnvelope(log: AdminLogContent, secrets: string[],): AdminLogContent {
+function sanitizeLogEnvelope(log: AdminLogContent, secrets: readonly string[],): AdminLogContent {
 	const clean = sanitizeSecrets(log, {
 		sensitiveKeys: {},
 		isSensitiveKey: isCredentialKey,
@@ -427,8 +415,8 @@ export function adminPlanShape(
 
 export const adminCommands: Record<string, CommandMeta> = withUsage(RESOURCE, {
 	"get-general-settings": {
-		handler: async (c, _a, f,) =>
-			redactOwnKey(sanitizeAdminRead(await c.admin.getGeneralSettings(),), f,),
+		handler: async (c, _a, _f, secrets = [],) =>
+			redactOwnKey(sanitizeAdminRead(await c.admin.getGeneralSettings(),), secrets,),
 		description:
 			"Get the instance general settings (admin). Values under credential-like keys (password, secret, token, api key, ...) and URL userinfo are redacted in output.",
 		examples: ["dss admin get-general-settings",],
@@ -471,18 +459,18 @@ export const adminCommands: Record<string, CommandMeta> = withUsage(RESOURCE, {
 		],
 	},
 	"list-logs": {
-		handler: async (c, _a, f,) => redactOwnKey(await c.admin.listLogs(), f,),
+		handler: async (c, _a, _f, secrets = [],) => redactOwnKey(await c.admin.listLogs(), secrets,),
 		description:
 			"List the DSS platform log files (name, totalSize, lastModified; admin). Job logs are not listed: use `dss job log`.",
 		examples: ["dss admin list-logs",],
 	},
 	"get-log": {
-		handler: async (c, a, f,) => {
+		handler: async (c, a, f, secrets = [],) => {
 			const usage = commandUsage(RESOURCE, "get-log",);
 			const name = nameArg(a, "log name", usage,);
 			const format = logFormat(f,);
 			const maxLines = maxLinesFlag(f,);
-			const log = sanitizeLogEnvelope(await c.admin.getLog(name,), ownApiKeys(f,),);
+			const log = sanitizeLogEnvelope(await c.admin.getLog(name,), secrets,);
 			const lines = Array.isArray(log.tail?.lines,) ? log.tail.lines : [];
 			const shown = maxLines === undefined ? lines : lines.slice(-maxLines,);
 			if (log.truncated === true || shown.length < lines.length) {
@@ -554,8 +542,8 @@ export const adminCommands: Record<string, CommandMeta> = withUsage(RESOURCE, {
 		},
 	},
 	"get-variables": {
-		handler: async (c, _a, f,) =>
-			redactOwnKey(sanitizeAdminRead(await c.admin.getGlobalVariables(),), f,),
+		handler: async (c, _a, _f, secrets = [],) =>
+			redactOwnKey(sanitizeAdminRead(await c.admin.getGlobalVariables(),), secrets,),
 		description:
 			"Get the instance (global) variables (admin). Values under credential-like keys are redacted in output.",
 		examples: ["dss admin get-variables",],
@@ -612,8 +600,8 @@ export const adminCommands: Record<string, CommandMeta> = withUsage(RESOURCE, {
 		},
 	},
 	"get-license-status": {
-		handler: async (c, _a, f,) =>
-			redactOwnKey(sanitizeAdminRead(await c.admin.getLicenseStatus(),), f,),
+		handler: async (c, _a, _f, secrets = [],) =>
+			redactOwnKey(sanitizeAdminRead(await c.admin.getLicenseStatus(),), secrets,),
 		description:
 			"Get the DSS license status (admin): kind, expiry, licensed profiles and limits, feature scope.",
 		examples: ["dss admin get-license-status",],
@@ -644,14 +632,14 @@ export const adminCommands: Record<string, CommandMeta> = withUsage(RESOURCE, {
 		examples: ["dss admin set-license --data-file ./license.json --dry-run",],
 	},
 	"get-internal-metrics": {
-		handler: async (c, _a, f,) =>
-			redactOwnKey(sanitizeDiagnosticJson(await c.admin.getInternalMetrics(),), f,),
+		handler: async (c, _a, _f, secrets = [],) =>
+			redactOwnKey(sanitizeDiagnosticJson(await c.admin.getInternalMetrics(),), secrets,),
 		description:
 			"Get the DSS internal metrics as JSON (admin): counters, gauges, histograms, meters, timers. Credential-like strings and URL userinfo are redacted; numbers are kept.",
 		examples: ["dss admin get-internal-metrics",],
 	},
 	"get-prometheus-metrics": {
-		handler: async (c, _a, f,) =>
+		handler: async (c, _a, f, secrets = [],) =>
 			redactOwnKey(
 				sanitizePrometheusText(
 					await c.admin.getPrometheusMetrics({
@@ -659,7 +647,7 @@ export const adminCommands: Record<string, CommandMeta> = withUsage(RESOURCE, {
 						verbosity: prometheusVerbosity(f,),
 					},),
 				),
-				f,
+				secrets,
 			),
 		description:
 			"Get DSS metrics in Prometheus text format (admin), as a string. Credential-named label values and URL userinfo are redacted; names and samples kept. --name regex filters; --verbosity default|full|minimal.",
@@ -673,8 +661,8 @@ export const adminCommands: Record<string, CommandMeta> = withUsage(RESOURCE, {
 		},
 	},
 	"get-llm-cost-counters": {
-		handler: async (c, _a, f,) =>
-			redactOwnKey(sanitizeDiagnosticJson(await c.admin.getLlmCostLimitingCounters(),), f,),
+		handler: async (c, _a, _f, secrets = [],) =>
+			redactOwnKey(sanitizeDiagnosticJson(await c.admin.getLlmCostLimitingCounters(),), secrets,),
 		description:
 			"Get the LLM cost-limiting counters (admin): per quota the accrued cost and allowed/blocked query counts. Credential-like strings and URL userinfo are redacted; numbers are kept.",
 		examples: ["dss admin get-llm-cost-counters",],

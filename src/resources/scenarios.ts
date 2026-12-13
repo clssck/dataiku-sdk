@@ -1,4 +1,4 @@
-import { ClientValidationError, DataikuError, } from "../errors.js";
+import { ClientValidationError, DataikuError, unexpectedResponseError, } from "../errors.js";
 import type {
 	ScenarioDetails,
 	ScenarioStatus,
@@ -12,10 +12,20 @@ import {
 	ScenarioSummaryArraySchema,
 } from "../schemas.js";
 import { deepMerge, } from "../utils/deep-merge.js";
-import { computeNextPollDelayMs, isRequestDeadlineError, } from "../utils/polling.js";
+import {
+	computeNextPollDelayMs,
+	DEFAULT_POLL_INTERVAL_MS,
+	DEFAULT_TIMEOUT_MS,
+	isRequestDeadlineError,
+	validateWaitBudgetMs,
+} from "../utils/polling.js";
 import { isRecord, } from "../utils/records.js";
 import { BaseResource, requireArrayResponse, requireNonEmpty, } from "./base.js";
-import { type ScenarioListSelector, selectScenarioListIndex, } from "./scenario-authoring.js";
+import {
+	type ScenarioListSelector,
+	selectScenarioListIndex,
+	validateScenarioRunParams,
+} from "./scenario-authoring.js";
 
 /** DSS keeps triggers and reporters at the top level of the scenario (as dataikuapi does), not under params. */
 export const SCENARIO_CANONICAL_EDITABLE_FIELDS = [
@@ -131,14 +141,27 @@ export interface ScenarioRunLog {
 	maxLogBytes: number;
 }
 
-/** Internal: run state shared by runAndWait/runScript while polling get-run-for-trigger. */
-interface TrackedRun {
-	runId: string;
-	outcome: string;
-	timedOut: boolean;
-	/** DSS cancelled the trigger fire: no scenario run exists. */
-	cancelled: boolean;
-	pollCount: number;
+interface ScenarioWaitTiming {
+	startedAt: number;
+	baseIntervalMs: number;
+	adaptivePolling: boolean;
+	timeout: number;
+}
+
+function scenarioWaitTiming(
+	opts?: { pollIntervalMs?: number; timeoutMs?: number; },
+): ScenarioWaitTiming {
+	validateWaitBudgetMs(opts?.timeoutMs,);
+	const baseIntervalMs = opts?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+	if (!Number.isFinite(baseIntervalMs,) || baseIntervalMs < 1) {
+		throw new ClientValidationError("pollIntervalMs must be a finite number >= 1.",);
+	}
+	return {
+		startedAt: Date.now(),
+		baseIntervalMs,
+		adaptivePolling: opts?.pollIntervalMs === undefined,
+		timeout: opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+	};
 }
 
 export interface ScenarioUpdateNormalization {
@@ -202,13 +225,7 @@ export class ScenarioScriptRunWithCleanupFailureError extends Error {
 	}
 }
 
-export interface ScenarioScriptRunResult {
-	scenarioId: string;
-	runId: string;
-	outcome: string;
-	success: boolean;
-	elapsedMs: number;
-	pollCount: number;
+export interface ScenarioScriptRunResult extends Omit<ScenarioWaitResult, "steps"> {
 	output?: string;
 	/** True when the captured script output was cut (wrapper byte budget or log read cap); `output` then holds the last part only. */
 	outputTruncated?: boolean;
@@ -218,8 +235,6 @@ export interface ScenarioScriptRunResult {
 	logTruncated: boolean;
 	maxLogBytes: number;
 	envName?: string;
-	timedOut?: boolean;
-	timeoutMs?: number;
 	/** Observable throwaway-scenario cleanup outcome; never silently swallowed here. */
 	cleanup: ScenarioScriptRunCleanup;
 }
@@ -240,9 +255,7 @@ const CODE_RUN_OUTPUT_BUDGET_DIVISOR = 4;
 function triggerRunIdOf(trigger: Record<string, unknown>, scenarioId?: string,): string {
 	const runId = trigger?.runId ?? trigger?.id;
 	if (typeof runId !== "string" || runId.trim().length === 0) {
-		throw new DataikuError(
-			200,
-			"Unexpected Response",
+		throw unexpectedResponseError(
 			`Scenario${
 				scenarioId ? ` "${scenarioId}"` : ""
 			} run response did not contain a usable run identifier.`,
@@ -256,12 +269,13 @@ function triggerFireOf(
 	trigger: Record<string, unknown>,
 	scenarioId?: string,
 ): ScenarioTriggerFire {
+	const triggerRunId = triggerRunIdOf(trigger, scenarioId,);
 	const triggerId = isRecord(trigger.trigger,) && typeof trigger.trigger.id === "string"
 		? trigger.trigger.id
 		: "manual";
 	return {
 		triggerId,
-		triggerRunId: triggerRunIdOf(trigger, scenarioId,),
+		triggerRunId,
 		cancelled: trigger.cancelled === true,
 	};
 }
@@ -315,6 +329,21 @@ export function effectiveRunAs(scenario: Record<string, unknown>,): string | und
 /** A finite number, or undefined for anything else (absent/malformed JSON fields). */
 function optionalNumber(value: unknown,): number | undefined {
 	return typeof value === "number" && Number.isFinite(value,) ? value : undefined;
+}
+
+/** An empty scenarioRun (even with result: {}) is not evidence that a fire started a run. */
+function scenarioRunProgress(value: unknown,) {
+	if (!isRecord(value,)) return undefined;
+	const runId = typeof value.runId === "string" && value.runId.trim() ? value.runId : undefined;
+	const result = isRecord(value.result,) ? value.result.outcome : undefined;
+	const outcome = typeof result === "string" && result.trim() ? result : undefined;
+	const start = optionalNumber(value.start,);
+	if (!runId && !outcome && (start ?? 0) <= 0) return undefined;
+	return {
+		...(runId ? { runId, } : {}),
+		...(outcome ? { outcome, } : {}),
+		...(start !== undefined ? { start, } : {}),
+	};
 }
 
 /** Map one get-last-runs entry to a ScenarioRunSummary, tolerating missing fields. */
@@ -697,6 +726,7 @@ export class ScenariosResource extends BaseResource {
 		scenarioId: string,
 		opts?: { params?: Record<string, unknown>; projectKey?: string; },
 	): Promise<ScenarioTriggerFire> {
+		validateScenarioRunParams(opts?.params,);
 		const scEnc = encodeURIComponent(requireNonEmpty(scenarioId, "scenarioId",),);
 		const result = await this.client.post<Record<string, unknown>>(
 			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${scEnc}/run/`,
@@ -774,51 +804,26 @@ export class ScenariosResource extends BaseResource {
 			projectKey?: string;
 		},
 	): Promise<ScenarioWaitResult> {
-		const pkEnc = this.enc(opts?.projectKey,);
-		const base = `/public/api/projects/${pkEnc}/scenarios/${encodeURIComponent(scenarioId,)}`;
-		const baseIntervalMs = Math.max(1, opts?.pollIntervalMs ?? 2_000,);
-		const adaptivePolling = opts?.pollIntervalMs === undefined;
-		const timeout = Math.max(baseIntervalMs, opts?.timeoutMs ?? 120_000,);
-		const startedAt = Date.now();
-		// POST /run/ returns a TRIGGER run id, which differs from the actual scenario
-		// run id; resolve the real run via get-run-for-trigger so a completed scenario
-		// is not misreported as a timeout (the trigger id never matches lastRun).
-		const trigger = await this.client.post<Record<string, unknown>>(
-			`${base}/run/`,
-			opts?.params ?? {},
-		);
-		const fire = triggerFireOf(trigger, scenarioId,);
-		const tracked = await this.trackTriggerRun(scenarioId, opts?.projectKey, trigger, {
-			startedAt,
-			baseIntervalMs,
-			adaptivePolling,
-			timeout,
-		},);
-		const resolvedRunId = tracked.runId || fire.triggerRunId;
-		const steps = tracked.timedOut || !tracked.runId
-			? undefined
-			: await this.runStepSummaries(base, tracked.runId,);
-		return {
-			scenarioId,
-			runId: resolvedRunId,
-			outcome: tracked.outcome,
-			success: tracked.outcome === "SUCCESS",
-			elapsedMs: Date.now() - startedAt,
-			pollCount: tracked.pollCount,
-			...(fire.triggerRunId !== resolvedRunId || tracked.cancelled
-				? { triggerRunId: fire.triggerRunId, }
-				: {}),
-			...(tracked.cancelled ? { cancelled: true, } : {}),
-			...(tracked.timedOut ? { timedOut: true, } : {}),
-			...(steps ? { steps, } : {}),
-		};
+		const timing = scenarioWaitTiming(opts,);
+		const fire = await this.run(scenarioId, opts,);
+		const tracked = await this.trackTriggerRun(scenarioId, opts?.projectKey, fire, timing,);
+		if (!tracked.runId || tracked.timedOut) return tracked;
+		const remaining = timing.timeout - tracked.elapsedMs;
+		if (remaining > 0) {
+			const base = `/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${
+				encodeURIComponent(scenarioId,)
+			}`;
+			const steps = await this.runStepSummaries(base, tracked.runId, Math.ceil(remaining,),);
+			if (steps) tracked.steps = steps;
+		}
+		return tracked;
 	}
 
 	/**
 	 * Run a one-off Python script in a throwaway custom-python scenario and return
-	 * its outcome plus the captured run log. The scenario is deleted afterward
-	 * unless `keepScenario` is set. This is the only DSS public-API path to execute
-	 * ad-hoc code in a code env without a persisted recipe or notebook.
+	 * its outcome plus the captured run log. Keep the scenario when requested
+	 * or when the wait ends without a known outcome. Deleting a scenario is
+	 * not cancellation and would discard the handle for a running script.
 	 */
 	async runScript(
 		script: string,
@@ -838,21 +843,17 @@ export class ScenariosResource extends BaseResource {
 		const envSelection = opts?.envName
 			? { envMode: "EXPLICIT_ENV", envName: opts.envName, }
 			: { envMode: "INHERIT", };
-		const startedAt = Date.now();
-		const baseIntervalMs = Math.max(1, opts?.pollIntervalMs ?? 2_000,);
-		const adaptivePolling = opts?.pollIntervalMs === undefined;
-		const timeout = Math.max(baseIntervalMs, opts?.timeoutMs ?? 120_000,);
+		const timing = scenarioWaitTiming(opts,);
 		const maxLogBytes = Math.max(
 			0,
 			Math.floor(opts?.maxLogBytes ?? DEFAULT_CODE_RUN_MAX_LOG_BYTES,),
 		);
-		let outcome = "UNKNOWN";
-		let runId = "";
-		let pollCount = 0;
-		let timedOut = false;
+		let fire: ScenarioTriggerFire | undefined;
+		let tracked: ScenarioWaitResult | undefined;
 		let log = "";
 		let logTruncated = false;
 		let primaryError: unknown;
+		let stage: "creating" | "uploading" | "submitting" = "creating";
 		try {
 			await this.client.post(`/public/api/projects/${pkEnc}/scenarios/`, {
 				id: scenarioId,
@@ -861,6 +862,7 @@ export class ScenariosResource extends BaseResource {
 				type: "custom_python",
 				params: { envSelection, },
 			},);
+			stage = "uploading";
 			await this.client.putVoid(
 				`${base}/payload`,
 				{
@@ -872,22 +874,13 @@ export class ScenariosResource extends BaseResource {
 				},
 			);
 
-			const trigger = await this.client.post<Record<string, unknown>>(`${base}/run/`, {},);
-			const tracked = await this.trackTriggerRun(scenarioId, opts?.projectKey, trigger, {
-				startedAt,
-				baseIntervalMs,
-				adaptivePolling,
-				timeout,
-			},);
-			outcome = tracked.outcome;
-			runId = tracked.runId;
-			pollCount = tracked.pollCount;
-			timedOut = tracked.timedOut;
-
-			if (runId && outcome !== "TIMEOUT") {
+			stage = "submitting";
+			fire = await this.run(scenarioId, { projectKey: pk, },);
+			tracked = await this.trackTriggerRun(scenarioId, pk, fire, timing,);
+			if (tracked.runId && !tracked.timedOut) {
 				// Tail read: the markers are printed last, so a log over the cap loses
 				// DSS start-up noise instead of the END marker.
-				const limitedLog = await this.getRunLog(scenarioId, runId, {
+				const limitedLog = await this.getRunLog(scenarioId, tracked.runId, {
 					projectKey: opts?.projectKey,
 					maxLogBytes,
 					tail: true,
@@ -898,8 +891,27 @@ export class ScenariosResource extends BaseResource {
 		} catch (error) {
 			primaryError = error;
 		}
-		const cleanup = await this.removeThrowawayScenario(base, opts?.keepScenario === true,);
-		if (primaryError !== undefined) {
+		if (stage === "creating") {
+			// A refused or unconfirmed create never gives us ownership to delete.
+			if (primaryError instanceof DataikuError) {
+				primaryError.details = { ...primaryError.details, scenarioId, };
+			}
+			throw primaryError;
+		}
+		// Once a fire is possible, only a terminal result or an explicit refusal
+		// permits deletion. A gateway error or unusable 2xx receipt can hide a run.
+		const refused = !fire && primaryError instanceof DataikuError
+			&& (primaryError.definiteFailure
+				|| (primaryError.status >= 300 && primaryError.status < 500 && primaryError.status !== 408));
+		const unresolved = tracked ? tracked.timedOut === true : stage === "submitting" && !refused;
+		const cleanup = await this.removeThrowawayScenario(
+			base,
+			opts?.keepScenario === true || unresolved,
+		);
+		if (primaryError !== undefined || !tracked) {
+			if (primaryError instanceof DataikuError && cleanup.status === "kept") {
+				primaryError.details = { ...primaryError.details, scenarioId, ...fire, cleanup, };
+			}
 			if (cleanup.status === "failed") {
 				throw new ScenarioScriptRunWithCleanupFailureError(primaryError, {
 					scenarioId,
@@ -909,15 +921,12 @@ export class ScenariosResource extends BaseResource {
 			throw primaryError;
 		}
 		const extracted = extractCodeRunOutput(log, logTruncated,);
+		const outputTruncated = extracted?.truncated ?? logTruncated;
 		return {
-			scenarioId,
-			runId,
-			outcome,
-			success: outcome === "SUCCESS",
-			elapsedMs: Date.now() - startedAt,
-			pollCount,
+			...tracked,
+			elapsedMs: Date.now() - timing.startedAt,
 			output: extracted?.output,
-			...(extracted?.truncated ? { outputTruncated: true, } : {}),
+			...(outputTruncated ? { outputTruncated: true, } : {}),
 			...(extracted?.omittedBytes !== undefined
 				? { outputOmittedBytes: extracted.omittedBytes, }
 				: {}),
@@ -925,7 +934,6 @@ export class ScenariosResource extends BaseResource {
 			logTruncated,
 			maxLogBytes,
 			...(opts?.envName ? { envName: opts.envName, } : {}),
-			...(timedOut ? { timedOut: true, timeoutMs: timeout, } : {}),
 			cleanup,
 		};
 	}
@@ -1043,19 +1051,13 @@ export class ScenariosResource extends BaseResource {
 				encodeURIComponent(fire.triggerRunId,)
 			}`,
 		);
-		if (isRecord(run.scenarioRun,)) {
-			const outcome =
-				isRecord(run.scenarioRun.result,) && typeof run.scenarioRun.result.outcome === "string"
-					? run.scenarioRun.result.outcome
-					: undefined;
-			const start = optionalNumber(run.scenarioRun.start,);
+		const progress = scenarioRunProgress(run?.scenarioRun,);
+		if (progress) {
 			return {
 				...fire,
 				cancelled: false,
-				state: outcome === undefined ? "RUNNING" : "FINISHED",
-				...(typeof run.scenarioRun.runId === "string" ? { runId: run.scenarioRun.runId, } : {}),
-				...(outcome === undefined ? {} : { outcome, }),
-				...(start === undefined ? {} : { start, }),
+				state: progress.outcome === undefined ? "RUNNING" : "FINISHED",
+				...progress,
 			};
 		}
 		const cancelled = await this.isTriggerFireCancelled(pkEnc, scenarioId, fire,);
@@ -1068,11 +1070,24 @@ export class ScenariosResource extends BaseResource {
 		runId: string,
 		opts?: { projectKey?: string; },
 	): Promise<ScenarioRunDetails> {
-		return this.client.get<ScenarioRunDetails>(
+		const details = await this.client.get<ScenarioRunDetails>(
 			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${
 				encodeURIComponent(scenarioId,)
 			}/${encodeURIComponent(runId,)}/`,
 		);
+		// DSS can return HTTP 200 for a missing run. Older reports may contain only steps.
+		const progress = scenarioRunProgress(details?.scenarioRun,);
+		if (
+			(progress?.runId !== undefined && progress.runId !== runId)
+			|| (!progress && !details?.stepRuns?.length)
+		) {
+			throw new DataikuError(
+				404,
+				"Not Found",
+				`Run "${runId}" not found for scenario "${scenarioId}". Use the scenario run ID, not the trigger run ID.`,
+			);
+		}
+		return details;
 	}
 
 	/**
@@ -1291,68 +1306,78 @@ export class ScenariosResource extends BaseResource {
 	private async trackTriggerRun(
 		scenarioId: string,
 		projectKey: string | undefined,
-		trigger: Record<string, unknown>,
-		timing: {
-			startedAt: number;
-			baseIntervalMs: number;
-			adaptivePolling: boolean;
-			timeout: number;
-		},
-	): Promise<TrackedRun> {
-		const fire = triggerFireOf(trigger, scenarioId,);
+		fire: ScenarioTriggerFire,
+		timing: ScenarioWaitTiming,
+	): Promise<ScenarioWaitResult> {
+		let runId: string | undefined;
+		let pollCount = 0;
+		const result = (outcome: string,): ScenarioWaitResult => ({
+			scenarioId,
+			triggerId: fire.triggerId,
+			triggerRunId: fire.triggerRunId,
+			...(runId ? { runId, } : {}),
+			outcome,
+			success: outcome === "SUCCESS",
+			elapsedMs: Date.now() - timing.startedAt,
+			pollCount,
+		});
+		const timeout = (): ScenarioWaitResult => ({
+			...result("TIMEOUT",),
+			timedOut: true,
+			timeoutMs: timing.timeout,
+		});
 		if (fire.cancelled) {
-			return { runId: "", outcome: "CANCELLED", timedOut: false, cancelled: true, pollCount: 0, };
+			return { ...result("CANCELLED",), cancelled: true, };
 		}
 		const pkEnc = this.enc(projectKey,);
 		const base = `/public/api/projects/${pkEnc}/scenarios/${encodeURIComponent(scenarioId,)}`;
 		const trigQuery = `triggerId=${encodeURIComponent(fire.triggerId,)}&triggerRunId=${
 			encodeURIComponent(fire.triggerRunId,)
 		}`;
-		const remainingMs = () => Math.max(1, timing.timeout - (Date.now() - timing.startedAt),);
-		let runId = "";
-		let pollCount = 0;
-		while (true) {
-			if (Date.now() - timing.startedAt >= timing.timeout) {
-				return { runId, outcome: "TIMEOUT", timedOut: true, cancelled: false, pollCount, };
-			}
+		const deadlineAt = timing.startedAt + timing.timeout;
+		let remaining = Math.ceil(deadlineAt - Date.now(),);
+		while (remaining > 0) {
 			pollCount += 1;
 			// Budget the per-poll GETs by the remaining wait so a stalling
 			// trigger-status endpoint cannot defeat the overall run deadline.
-			let run: Record<string, unknown>;
 			let cancelled = false;
 			try {
-				run = await this.client.get<Record<string, unknown>>(
+				const run = await this.client.get<Record<string, unknown>>(
 					`${base}/get-run-for-trigger?${trigQuery}`,
-					{ timeoutMs: remainingMs(), },
+					{ timeoutMs: remaining, },
 				);
-				if (!isRecord(run.scenarioRun,)) {
-					cancelled = await this.isTriggerFireCancelled(pkEnc, scenarioId, fire, remainingMs(),);
+				const progress = scenarioRunProgress(run?.scenarioRun,);
+				if (progress) {
+					runId = progress.runId ?? runId;
+					if (progress.outcome) return result(progress.outcome,);
+				} else if (!runId) {
+					remaining = Math.ceil(deadlineAt - Date.now(),);
+					if (remaining <= 0) return timeout();
+					cancelled = await this.isTriggerFireCancelled(pkEnc, scenarioId, fire, remaining,);
 				}
 			} catch (error) {
-				if (!isRequestDeadlineError(error, timing.startedAt + timing.timeout,)) throw error;
-				return { runId, outcome: "TIMEOUT", timedOut: true, cancelled: false, pollCount, };
+				if (isRequestDeadlineError(error, deadlineAt,)) return timeout();
+				if (error instanceof DataikuError) {
+					error.details = { ...error.details, scenarioId, ...fire, ...(runId ? { runId, } : {}), };
+				}
+				throw error;
 			}
 			if (cancelled) {
-				return { runId, outcome: "CANCELLED", timedOut: false, cancelled: true, pollCount, };
+				return { ...result("CANCELLED",), cancelled: true, };
 			}
-			const scenarioRun = run.scenarioRun as Record<string, unknown> | undefined;
-			if (scenarioRun) {
-				runId = (scenarioRun.runId as string | undefined) ?? runId;
-				const result = scenarioRun.result as Record<string, unknown> | undefined;
-				const finished = result?.outcome as string | undefined;
-				if (finished) {
-					return { runId, outcome: finished, timedOut: false, cancelled: false, pollCount, };
-				}
-			}
+			remaining = Math.ceil(deadlineAt - Date.now(),);
+			if (remaining <= 0) break;
 			const nextDelayMs = computeNextPollDelayMs({
 				pollCount,
 				baseIntervalMs: timing.baseIntervalMs,
 				adaptiveEnabled: timing.adaptivePolling,
 			},);
 			const { promise, resolve, } = Promise.withResolvers<void>();
-			setTimeout(resolve, Math.min(nextDelayMs, remainingMs(),),);
+			setTimeout(resolve, Math.min(nextDelayMs, remaining,),);
 			await promise;
+			remaining = Math.ceil(deadlineAt - Date.now(),);
 		}
+		return timeout();
 	}
 
 	/** Whether DSS cancelled this trigger fire (GET /scenarios/trigger/{id}/{triggerId}?triggerRunId=). */
@@ -1379,11 +1404,15 @@ export class ScenariosResource extends BaseResource {
 	private async runStepSummaries(
 		base: string,
 		runId: string,
+		timeoutMs: number,
 	): Promise<ScenarioStepRun[] | undefined> {
 		try {
 			const details = await this.client.get<Record<string, unknown>>(
 				`${base}/${encodeURIComponent(runId,)}/`,
+				{ timeoutMs, },
 			);
+			const reportedId = scenarioRunProgress(details?.scenarioRun,)?.runId;
+			if (reportedId !== undefined && reportedId !== runId) return undefined;
 			const stepRuns = (details.stepRuns as Array<Record<string, unknown>> | undefined) ?? [];
 			const mapped = stepRuns.map((entry,) => {
 				const stepDef = entry.step as Record<string, unknown> | undefined;

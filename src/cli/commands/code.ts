@@ -4,6 +4,7 @@ import type {
 	ScenarioScriptRunResult,
 } from "../../resources/scenarios.js";
 import { num, readStdinText, stripUtf8Bom, } from "../coerce.js";
+import { scenarioTrackingReads, } from "../helpers/scenario-tracking.js";
 import { enqueueCliWarning, } from "../output.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
@@ -143,11 +144,12 @@ export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 			const timeoutMs = parseCodeRunIntegerFlag(f["timeout"], "--timeout",);
 			const maxLogBytes = parseCodeRunIntegerFlag(f["max-log-bytes"], "--max-log-bytes",);
 			const script = resolveCodeInput(a, f,);
+			const projectKey = f["project-key"] as string | undefined;
 			let run: ScenarioScriptRunResult;
 			try {
 				run = await c.scenarios.runScript(script, {
 					envName: f["env"] as string | undefined,
-					projectKey: f["project-key"] as string | undefined,
+					projectKey,
 					timeoutMs,
 					keepScenario: f["keep"] === true,
 					maxLogBytes,
@@ -158,14 +160,24 @@ export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 			const result: Record<string, unknown> = {
 				outcome: run.outcome,
 				success: run.success,
-				runId: run.runId,
+				scenarioId: run.scenarioId,
+				triggerId: run.triggerId,
+				triggerRunId: run.triggerRunId,
+				...(run.runId ? { runId: run.runId, } : {}),
+				...(run.cancelled ? { cancelled: true, } : {}),
 				elapsedMs: run.elapsedMs,
 				pollCount: run.pollCount,
-				output: run.output ?? "",
+				cleanup: run.cleanup,
 				logTruncated: run.logTruncated,
 				maxLogBytes: run.maxLogBytes,
-				cleanup: run.cleanup,
-				...(run.timedOut === true ? { timedOut: true, timeoutMs: run.timeoutMs, } : {}),
+				...(run.timedOut
+					? {
+						timedOut: true,
+						timeoutMs: run.timeoutMs,
+						next: scenarioTrackingReads(run.scenarioId, run, projectKey,),
+					}
+					: {}),
+				output: run.output ?? "",
 				...(run.outputTruncated === true ? { outputTruncated: true, } : {}),
 				...(run.outputOmittedBytes !== undefined
 					? { outputOmittedBytes: run.outputOmittedBytes, }
@@ -179,7 +191,7 @@ export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 					code: "code_run_output_truncated",
 					hint: run.outputOmittedBytes !== undefined
 						? `Script output exceeded the capture budget; the first ${run.outputOmittedBytes} bytes were dropped and \`output\` holds the last part. Raise --max-log-bytes (the budget is a quarter of it) or print less.`
-						: "The run log exceeded --max-log-bytes, so the start of the script output was cut and `output` holds the last part. Raise --max-log-bytes or print less.",
+						: "The log cap cut the script output markers. `output` may be partial or empty. Raise --max-log-bytes or print less.",
 					...(run.outputOmittedBytes !== undefined ? { omittedBytes: run.outputOmittedBytes, } : {}),
 					maxLogBytes: run.maxLogBytes,
 				},);
@@ -190,7 +202,7 @@ export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 			return result;
 		},
 		description:
-			"Run Python through a throwaway custom-python scenario and return captured output plus outcome. --timeout caps waiting; --max-log-bytes caps the log tail read (script output keeps its last quarter; a code_run_output_truncated warning reports cuts); --full-log returns the capped raw log. Exits 4 unless outcome is SUCCESS.",
+			"Run Python through a temporary scenario. Returns scenarioId and output; --keep retains the scenario. --timeout stops waiting, keeps the scenario and returns `next` to track it. --max-log-bytes caps the log tail (output budget: one quarter); cuts warn with code_run_output_truncated. --full-log includes the capped log. Exits 4 unless SUCCESS.",
 		examples: [
 			"dss code run --file inspect.py",
 			"dss code run --file inspect.py --env py311_pandas",

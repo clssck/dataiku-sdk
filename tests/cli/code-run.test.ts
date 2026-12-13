@@ -23,6 +23,7 @@ describe("code run command", () => {
 	type CodeRunCapture = {
 		created: boolean;
 		deleted: boolean;
+		requests?: string[];
 		createBody?: Record<string, unknown>;
 		script?: string;
 	};
@@ -42,7 +43,11 @@ describe("code run command", () => {
 			outcome: string;
 			log: string;
 			neverFinish?: boolean;
-			failRunStep?: boolean;
+			cancelled?: boolean;
+			failPoll?: boolean;
+			refuseCreate?: boolean;
+			failUpload?: boolean;
+			runError?: { status: number; body: unknown; };
 			failDelete?: boolean;
 		},
 		capture: CodeRunCapture,
@@ -50,27 +55,39 @@ describe("code run command", () => {
 		return async (req: IncomingMessage, res: ServerResponse,): Promise<void> => {
 			const url = new URL(req.url ?? "/", "http://localhost",);
 			const p = url.pathname;
+			capture.requests?.push(`${req.method} ${p}`,);
 			if (req.method === "POST" && p === "/public/api/projects/TEST/scenarios/") {
 				capture.created = true;
 				capture.createBody = JSON.parse(await readBody(req,),) as Record<string, unknown>;
+				if (opts.refuseCreate) {
+					sendJson(res, { message: "scenario exists", }, 409,);
+					return;
+				}
 				sendJson(res, { id: "scn", },);
 				return;
 			}
 			if (req.method === "PUT" && p.endsWith("/payload",)) {
 				capture.script = (JSON.parse(await readBody(req,),) as { script?: string; }).script;
+				if (opts.failUpload) {
+					sendJson(res, { message: "upload gateway error", }, 502,);
+					return;
+				}
 				sendJson(res, {},);
 				return;
 			}
 			if (req.method === "POST" && p.endsWith("/run/",)) {
-				if (opts.failRunStep) {
-					res.statusCode = 500;
-					res.end(`{"message":"run boom"}`,);
+				if (opts.runError) {
+					sendJson(res, opts.runError.body, opts.runError.status,);
 					return;
 				}
-				sendJson(res, { trigger: { id: "manual", }, runId: "trig-1", },);
+				sendJson(res, { trigger: { id: "manual", }, runId: "trig-1", cancelled: opts.cancelled, },);
 				return;
 			}
 			if (req.method === "GET" && p.endsWith("/get-run-for-trigger",)) {
+				if (opts.failPoll) {
+					sendJson(res, { message: "status unavailable", }, 403,);
+					return;
+				}
 				const scenarioRun = opts.neverFinish
 					? { runId: "run-1", }
 					: { runId: "run-1", result: { outcome: opts.outcome, }, };
@@ -116,6 +133,11 @@ describe("code run command", () => {
 			expect(r.outcome,).toBe("SUCCESS",);
 			expect(r.success,).toBe(true,);
 			expect(r.runId,).toBe("run-1",);
+			expect(r,).toMatchObject({
+				scenarioId: capture.createBody?.id,
+				triggerRunId: "trig-1",
+				cleanup: { status: "deleted", },
+			},);
 			expect(r.output,).toBe("line one\nMARKER_OUT",);
 			expect(r.output,).not.toContain("[process]",);
 			expect(r.log,).toBeUndefined();
@@ -148,7 +170,7 @@ describe("code run command", () => {
 		await withCliServer(
 			codeRunServer({ outcome: "SUCCESS", log, }, capture,),
 			async (url,) => {
-				const { stdout, } = await dssWithInput(
+				const { stdout, stderr, } = await dssWithInput(
 					["code", "run", "--stdin", "--full-log", "--max-log-bytes", "64",],
 					"print(1)\n",
 					{ env: cliEnv(url,), },
@@ -157,6 +179,11 @@ describe("code run command", () => {
 				expect(Buffer.byteLength(r.log, "utf-8",),).toBeLessThanOrEqual(64,);
 				expect(r.logTruncated,).toBe(true,);
 				expect(r.maxLogBytes,).toBe(64,);
+				expect(r,).toMatchObject({ output: "", outputTruncated: true, },);
+				expect(JSON.parse(stderr,).warnings,).toMatchObject([{
+					code: "code_run_output_truncated",
+					maxLogBytes: 64,
+				},],);
 			},
 		);
 	});
@@ -226,6 +253,12 @@ describe("code run command", () => {
 					expect(typeof report.details.resultBytes,).toBe("number",);
 					expect(report.details,).toMatchObject({
 						resultTruncated: true,
+						result: {
+							scenarioId: capture.createBody?.id,
+							triggerRunId: "trig-1",
+							runId: "run-1",
+							cleanup: { status: "deleted", },
+						},
 						resultPreview: expect.any(String,),
 					},);
 					expect(Buffer.byteLength(failure.stdout, "utf8",),).toBeLessThan(70_000,);
@@ -267,6 +300,7 @@ describe("code run command", () => {
 				expect(stderr,).toBe("",);
 				const r = JSON.parse(stdout,) as { cleanup?: { status: string; }; };
 				expect(r.cleanup,).toEqual({ status: "kept", },);
+				expect(r,).toMatchObject({ scenarioId: capture.createBody?.id, runId: "run-1", },);
 			},
 		);
 		expect(capture.created,).toBe(true,);
@@ -280,7 +314,7 @@ describe("code run command", () => {
 		expect(failure.stdout,).toContain("Python source is required",);
 	});
 
-	it("times out to exit 4 and still cleans up the scenario", async () => {
+	it("keeps a timed-out run addressable instead of deleting a still-running scenario", async () => {
 		const capture: CodeRunCapture = { created: false, deleted: false, };
 		const scriptPath = join(tmpdir(), `dss-coderun-timeout-${Date.now()}.py`,);
 		writeFileSync(scriptPath, "print(1)\n",);
@@ -298,28 +332,214 @@ describe("code run command", () => {
 					// Timeout evidence survives into the failure report details.
 					expect(failure.stdout,).toContain('"timedOut":true',);
 					expect(failure.stdout,).toContain('"timeoutMs":2000',);
+					const { error, details, } = JSON.parse(failure.stdout,);
+					expect(error,).toContain("before retrying",);
+					expect(details.result,).toMatchObject({
+						triggerRunId: "trig-1",
+						scenarioId: capture.createBody?.id,
+						runId: "run-1",
+						cleanup: { status: "kept", },
+					},);
+					expect(details.result.next[0],).toEqual([
+						"dss",
+						"scenario",
+						"get-run",
+						capture.createBody?.id,
+						"run-1",
+					],);
 				},
 			);
 		} finally {
 			rmSync(scriptPath, { force: true, },);
 		}
-		expect(capture.deleted,).toBe(true,);
+		expect(capture.deleted,).toBe(false,);
 	});
 
-	it("cleans up the scenario when the run step errors", async () => {
+	it("returns a trigger lookup, not a fake run ID, when the wait budget is zero", async () => {
+		const capture: CodeRunCapture = { created: false, deleted: false, };
+		const scriptPath = join(tmpdir(), `dss-coderun-zero-${Date.now()}.py`,);
+		writeFileSync(scriptPath, "print(1)\n",);
+		try {
+			await withCliServer(codeRunServer({ outcome: "SUCCESS", log: "", }, capture,), async (url,) => {
+				const failure = await dssFailure([
+					"code",
+					"run",
+					"--file",
+					scriptPath,
+					"--timeout",
+					"0",
+					"--project-key",
+					"TEST",
+				], { env: cliEnv(url,), },);
+				expect(failure.code,).toBe(4,);
+				const result = JSON.parse(failure.stdout,).details.result;
+				expect(result,).toMatchObject({
+					outcome: "TIMEOUT",
+					timedOut: true,
+					timeoutMs: 0,
+					pollCount: 0,
+					scenarioId: capture.createBody?.id,
+					triggerRunId: "trig-1",
+					cleanup: { status: "kept", },
+					next: [[
+						"dss",
+						"scenario",
+						"get-run-for-trigger",
+						capture.createBody?.id,
+						"trig-1",
+						"--project-key",
+						"TEST",
+					],],
+				},);
+				expect(result,).not.toHaveProperty("runId",);
+			},);
+		} finally {
+			rmSync(scriptPath, { force: true, },);
+		}
+		expect(capture.deleted,).toBe(false,);
+	});
+
+	it("only deletes an owned, resolved scenario after cancellation or request errors", async () => {
+		const scriptPath = join(tmpdir(), `dss-coderun-identity-${Date.now()}.py`,);
+		writeFileSync(scriptPath, "print(1)\n",);
+		try {
+			for (const condition of ["refuseCreate", "cancelled", "failPoll",] as const) {
+				const capture: CodeRunCapture = { created: false, deleted: false, };
+				const server = codeRunServer({ outcome: "SUCCESS", log: "", [condition]: true, }, capture,);
+				await withCliServer(server, async (url,) => {
+					const failure = await dssFailure(["code", "run", "--file", scriptPath,], {
+						env: cliEnv(url,),
+					},);
+					const { details, } = JSON.parse(failure.stdout,);
+					if (condition === "cancelled") {
+						expect(failure.code,).toBe(4,);
+						expect(details.result,).toMatchObject({
+							cancelled: true,
+							triggerRunId: "trig-1",
+							outcome: "CANCELLED",
+							cleanup: { status: "deleted", },
+						},);
+						expect(details.result,).not.toHaveProperty("runId",);
+					} else {
+						expect(failure.code,).toBe(2,);
+						expect(details.scenarioId,).toBe(capture.createBody?.id,);
+						if (condition === "failPoll") {
+							expect(details,).toMatchObject({ triggerRunId: "trig-1", cleanup: { status: "kept", }, },);
+						}
+					}
+				},);
+				expect(capture.deleted,).toBe(condition === "cancelled",);
+			}
+		} finally {
+			rmSync(scriptPath, { force: true, },);
+		}
+	});
+
+	it.each(["delete", "keep", "failed delete",] as const,)(
+		"handles an ambiguous upload before submission: %s",
+		async (cleanup,) => {
+			const capture: CodeRunCapture = { created: false, deleted: false, requests: [], };
+			const server = codeRunServer({
+				outcome: "SUCCESS",
+				log: "",
+				failUpload: true,
+				failDelete: cleanup === "failed delete",
+			}, capture,);
+			const scriptPath = join(tmpdir(), `dss-coderun-upload-${crypto.randomUUID()}.py`,);
+			writeFileSync(scriptPath, "print(1)\n",);
+			try {
+				await withCliServer(server, async (url,) => {
+					const args = ["code", "run", "--file", scriptPath,];
+					if (cleanup === "keep") args.push("--keep",);
+					const failure = await dssFailure(args, { env: cliEnv(url,), },);
+					const scenarioId = capture.createBody?.id;
+					if (typeof scenarioId !== "string" || !scenarioId) {
+						throw new Error("Missing scenario ID in the creation request",);
+					}
+					const base = `/public/api/projects/TEST/scenarios/${scenarioId}`;
+					expect(capture.requests,).toEqual([
+						"POST /public/api/projects/TEST/scenarios/",
+						`PUT ${base}/payload`,
+						...(cleanup === "keep" ? [] : [`DELETE ${base}`,]),
+					],);
+					expect(failure.code,).toBe(2,);
+					const error = JSON.parse(failure.stdout,);
+					expect(error,).toMatchObject({
+						status: 502,
+						code: "ambiguous_outcome",
+						retryable: false,
+						details: { dssMessage: "upload gateway error", },
+					},);
+					if (cleanup === "keep") {
+						expect(error.details,).toMatchObject({ scenarioId, cleanup: { status: "kept", }, },);
+					}
+					if (cleanup === "failed delete") {
+						expect(JSON.parse(failure.stderr,),).toMatchObject({
+							type: "warning",
+							warnings: [{
+								type: "code_run_cleanup_failed",
+								scenarioId,
+								error: expect.stringContaining("delete boom",),
+							},],
+						},);
+					} else {
+						expect(failure.stderr,).toBe("",);
+					}
+				},);
+			} finally {
+				rmSync(scriptPath, { force: true, },);
+			}
+		},
+	);
+
+	it.each(
+		[
+			[502, { message: "gateway error", }, "ambiguous_outcome",],
+			[500, { message: "run boom", }, "ambiguous_outcome",],
+			[200, {}, "unexpected_response",],
+			[200, null, "unexpected_response",],
+		] as const,
+	)("retains the scenario after an uncertain fire (%d %j)", async (status, body, code,) => {
+		const capture: CodeRunCapture = { created: false, deleted: false, };
+		const scriptPath = join(tmpdir(), `dss-coderun-unknown-${crypto.randomUUID()}.py`,);
+		writeFileSync(scriptPath, "print(1)\n",);
+		try {
+			await withCliServer(
+				codeRunServer({ outcome: "SUCCESS", log: "", runError: { status, body, }, }, capture,),
+				async (url,) => {
+					const failure = await dssFailure(["code", "run", "--file", scriptPath,], {
+						env: cliEnv(url,),
+					},);
+					expect(failure.code,).toBe(2,);
+					expect(JSON.parse(failure.stdout,),).toMatchObject({
+						code,
+						retryable: false,
+						details: { scenarioId: capture.createBody?.id, cleanup: { status: "kept", }, },
+					},);
+				},
+			);
+		} finally {
+			rmSync(scriptPath, { force: true, },);
+		}
+		expect(capture.created,).toBe(true,);
+		expect(capture.deleted,).toBe(false,);
+	},);
+
+	const runError = { status: 403, body: { message: "run refused", }, };
+
+	it("cleans up the scenario when DSS refuses the run", async () => {
 		const capture: CodeRunCapture = { created: false, deleted: false, };
 		const scriptPath = join(tmpdir(), `dss-coderun-midfail-${Date.now()}.py`,);
 		writeFileSync(scriptPath, "print(1)\n",);
 		try {
 			await withCliServer(
-				codeRunServer({ outcome: "SUCCESS", log: "", failRunStep: true, }, capture,),
+				codeRunServer({ outcome: "SUCCESS", log: "", runError, }, capture,),
 				async (url,) => {
 					const failure = await dssFailure(["code", "run", "--file", scriptPath,], {
 						env: cliEnv(url,),
 					},);
-					expect(failure.code,).not.toBe(0,);
-					expect(failure.stderr,).toBe("",);
-					expect(failure.code,).not.toBe(1,);
+					expect(failure.code,).toBe(2,);
+					expect(JSON.parse(failure.stdout,),).toMatchObject({ status: 403, },);
 					expect(failure.stderr,).toBe("",);
 				},
 			);
@@ -361,13 +581,15 @@ describe("code run command", () => {
 		const log = [...noise, processLog(["kept line one", "kept line two",],),].join("\n",);
 		expect(Buffer.byteLength(log, "utf-8",),).toBeGreaterThan(1_048_576,);
 		await withCliServer(codeRunServer({ outcome: "SUCCESS", log, }, capture,), async (url,) => {
-			const { stdout, } = await dssWithInput(["code", "run", "--stdin",], "print(1)\n", {
+			const { stdout, stderr, } = await dssWithInput(["code", "run", "--stdin",], "print(1)\n", {
 				env: cliEnv(url,),
 			},);
 			const r = JSON.parse(stdout,) as { output: string; log?: string; logTruncated: boolean; };
 			expect(r.logTruncated,).toBe(true,);
 			expect(r.output,).toBe("kept line one\nkept line two",);
 			expect(r.log,).toBeUndefined();
+			expect(r,).not.toHaveProperty("outputTruncated",);
+			expect(stderr,).toBe("",);
 		},);
 	});
 
@@ -554,20 +776,19 @@ describe("code run command", () => {
 		expect(capture.deleted,).toBe(true,);
 	});
 
-	it("reports cleanup failure even when the run step errors", async () => {
+	it("reports cleanup failure even when DSS refuses the run", async () => {
 		const capture: CodeRunCapture = { created: false, deleted: false, };
 		const scriptPath = join(tmpdir(), `dss-coderun-bothfail-${Date.now()}.py`,);
 		writeFileSync(scriptPath, "print(1)\n",);
 		try {
 			await withCliServer(
-				codeRunServer({ outcome: "SUCCESS", log: "", failRunStep: true, failDelete: true, }, capture,),
+				codeRunServer({ outcome: "SUCCESS", log: "", runError, failDelete: true, }, capture,),
 				async (url,) => {
 					const failure = await dssFailure(["code", "run", "--file", scriptPath,], {
 						env: cliEnv(url,),
 					},);
-					// The primary error taxonomy is preserved (DSS 500 -> not usage).
-					expect(failure.code,).not.toBe(0,);
-					expect(failure.code,).not.toBe(1,);
+					expect(failure.code,).toBe(2,);
+					expect(JSON.parse(failure.stdout,),).toMatchObject({ status: 403, },);
 					// The cleanup failure stays observable on stderr.
 					const warning = JSON.parse(failure.stderr.trim(),) as {
 						type: string;

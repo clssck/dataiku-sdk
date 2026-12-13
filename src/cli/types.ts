@@ -4,6 +4,8 @@ export type CommandHandler = (
 	client: DataikuClient,
 	args: string[],
 	flags: Record<string, string | boolean>,
+	/** Values to redact from diagnostics, resolved once alongside the client, not from step flags. */
+	secrets?: readonly string[],
 ) => Promise<unknown>;
 
 export type LocalCommandHandler = (

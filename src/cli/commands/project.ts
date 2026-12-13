@@ -9,7 +9,6 @@ import { executionMode, } from "../flags.js";
 import { diagnoseProject, } from "../helpers/project-diagnosis.js";
 import { CommandResultFailure, enqueueCliWarning, } from "../output.js";
 import { compactProjectMapOutput, } from "../project-map-output.js";
-import { resolveCredentials, } from "../runtime.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
 import { requireArgs, requireNoArgs, UsageError, } from "../usage.js";
@@ -52,10 +51,9 @@ export const projectCommands: Record<string, CommandMeta> = withUsage("project",
 		examples: ["dss project doctor", "dss project doctor --project-key MYPROJ",],
 	},
 	diagnose: {
-		handler: async (c, a, f,) => {
+		handler: async (c, a, f, secrets = [],) => {
 			requireNoArgs(a, commandUsage("project", "diagnose",),);
-			const { apiKey, } = resolveCredentials(f,);
-			return diagnoseProject(c, f["project-key"] as string | undefined, [apiKey,],);
+			return diagnoseProject(c, f["project-key"] as string | undefined, secrets,);
 		},
 		description:
 			"Review project health with bounded evidence from failed scenario runs, recipe code and input schemas, managed dataset connections and the project's DSS environment. Read-only; unknown or denied facts are identified.",

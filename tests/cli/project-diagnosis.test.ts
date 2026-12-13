@@ -246,6 +246,112 @@ describe("project diagnose", () => {
 		},);
 	});
 
+	it("uses outer batch credentials for both project and admin evidence", async () => {
+		const routes = fixture();
+		routes[`${ROOT}/scenarios/`] = json([{ id: "nightly", },],);
+		failedRun(routes, "nightly", 123, CODE, [], `ValueError: refused ${CALLER_KEY}`,);
+		routes[`${API}/admin/variables/`] = json({ note: `review ${CALLER_KEY}`, },);
+		await withFixture(routes, async (url,) => {
+			const { stdout, stderr, } = await dss([
+				"batch",
+				"--url",
+				url,
+				"--api-key",
+				CALLER_KEY,
+				"--data",
+				JSON.stringify([args, ["admin", "get-variables",],],),
+			], { env: cliEnv(url,), },);
+			const [project, variables,] = JSON.parse(stdout,).steps;
+			expect(project.result.failures[0].failure.message,).toBe("ValueError: refused [redacted]",);
+			expect(variables.result.note,).toBe("review [redacted]",);
+			expectNoSecrets(stdout + stderr,);
+		},);
+	});
+
+	it("locates the nested notebook cause and classifies an unreadable child without dumping DSS report text", async () => {
+		const routes = fixture();
+		const parent = "parent";
+		const child = "child";
+		const childRun = "2026-01-03-03-04-00-999";
+		const childPath = `${ROOT}/scenarios/${child}/${childRun}/`;
+		routes[`${ROOT}/scenarios/`] = json([{ id: parent, },],);
+		const parentPath = failedRun(routes, parent, 123,);
+		routes[parentPath] = json({
+			scenarioRun: { runId: RUN_ID, result: FAILED, },
+			stepRuns: [{
+				step: { id: "launch", type: "run_scenario", },
+				result: FAILED,
+				additionalReportItems: [{
+					type: "SCENARIO_DONE",
+					target: { type: "SCENARIO", projectKey: KEY, scenarioId: child, },
+					outcome: "FAILED",
+					logTail: {
+						lines: [
+							`2026-01-03 03:04:00,999 INFO [Child] Executing: /usr/bin/python /${SECRET}/scenarios/${KEY}/${child}/${childRun}/runner/script.py`,
+						],
+					},
+				},],
+			},],
+		},);
+		routes[childPath] = json({
+			scenarioRun: { runId: childRun, scenario: { id: child, projectKey: KEY, }, result: FAILED, },
+			stepRuns: [{
+				step: { id: "export", type: "create_jupyter_export", },
+				result: FAILED,
+				additionalReportItems: [{
+					type: "CREATED_JUPYTER_EXPORT",
+					outcome: "FAILED",
+					target: { type: "JUPYTER_NOTEBOOK", projectKey: KEY, notebookId: "TrialChecks", },
+					thrown: {
+						message: `${`notebook source: ${CODE_SECRET}\n`.repeat(200,)}\n`
+							+ "OperationalError: no such column: no_such_n",
+						stack: SECRET,
+					},
+				},],
+			},],
+		},);
+		await withFixture(routes, async (url, requests,) => {
+			const { stdout, stderr, } = await dss(args, options(url,),);
+			expect(JSON.parse(stdout,).failures[0],).toMatchObject({
+				scenarioId: parent,
+				status: "located",
+				failure: {
+					message: "OperationalError: no such column: no_such_n",
+					errorType: "OperationalError",
+					column: "no_such_n",
+					childRun: {
+						scenarioId: child,
+						runId: childRun,
+						failure: { stepId: "export", notebook: "TrialChecks", },
+					},
+				},
+				next: [["dss", "notebook", "get-jupyter", "TrialChecks", "--project-key", KEY,],],
+			},);
+			expectNoSecrets(stdout + stderr,);
+			expect(requests.filter((request,) => request.includes(`/scenarios/${child}/`,),),).toEqual([
+				`GET ${childPath}`,
+			],);
+			expect(requests.every((request,) => request.startsWith("GET ",) && !request.includes("/log",),),)
+				.toBe(true,);
+			requests.length = 0;
+			routes[childPath] = json({ message: SECRET, }, 403,);
+			const denied = await dss(args, options(url,),);
+			expect(JSON.parse(denied.stdout,).failures[0],).toMatchObject({
+				status: "incomplete",
+				gaps: [
+					{ fact: "childRun", name: child, reason: "denied", },
+					{ fact: "message", reason: "not_reported", },
+				],
+				next: [
+					["dss", "scenario", "get-run", child, childRun, "--project-key", KEY,],
+					["dss", "scenario", "log", parent, RUN_ID, "--step-id", "launch", "--project-key", KEY,],
+				],
+			},);
+			expectNoSecrets(denied.stdout + denied.stderr,);
+			expect(requests.filter((request,) => request === `GET ${childPath}`,),).toHaveLength(1,);
+		},);
+	});
+
 	it("identifies a column in a DSS-wrapped Python failure and leaves missing evidence open", async () => {
 		const routes = fixture();
 		routes[`${ROOT}/scenarios/`] = json([{ id: "refresh", },],);

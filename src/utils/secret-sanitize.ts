@@ -33,7 +33,7 @@ export interface SecretSanitizeOptions {
 	 */
 	isSensitiveKey?: (normalizedKey: string,) => boolean;
 	/** Exact secret values to replace everywhere in strings. */
-	secrets?: string[];
+	secrets?: readonly string[];
 	/** Also redact userinfo embedded in HTTP(S) URL authorities. */
 	redactUrlUserinfo?: boolean;
 	/** Redact userinfo of URLs of any scheme (implies `redactUrlUserinfo`). */

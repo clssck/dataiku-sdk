@@ -7,18 +7,13 @@ import {
 	type ProjectDoctorUnverified,
 	runProjectDoctor,
 } from "../../resources/project-doctor.js";
-import { asRecord, isRecord, } from "../../utils/records.js";
-import {
-	isCredentialKey,
-	redactLogText,
-	replaceSecrets,
-	SECRET_REDACTED,
-} from "../../utils/secret-sanitize.js";
+import { asRecord, } from "../../utils/records.js";
 import {
 	DIAGNOSIS_INPUT_LIMIT,
 	hasUsefulScenarioFailureMessage,
 	isCommandSafeId,
 } from "../result-shapes.js";
+import { reviewedDiagnosis, } from "./diagnosis-output.js";
 import {
 	type EvidenceGapReason,
 	evidenceGapReason,
@@ -48,6 +43,8 @@ function columnError(message: string | undefined, payload: unknown,) {
 		/\b(?:no such column|unknown column)\s*[:=]?\s*[`'"]([^`'"\r\n]{1,200})[`'"]|\bcolumn\s+[`'"]([^`'"\r\n]{1,200})[`'"]\s+(?:does not exist|not found)\b/i
 			.exec(message,);
 	if (column) return { column: column[1] ?? column[2], };
+	const sqlite = /\bno such column:\s*([a-z_]\w{0,199})(?![\w.])/i.exec(message,);
+	if (sqlite) return { column: sqlite[1], };
 	// DSS also wraps pandas exceptions as `... <class 'KeyError'>: Column not found: name`.
 	const missing = /\bColumn not found:\s*([a-z_]\w{0,199})\s*$/i.exec(message,);
 	if (missing) return { column: missing[1], };
@@ -66,26 +63,6 @@ function columnError(message: string | undefined, payload: unknown,) {
 		return { errorType, errorKey, column: errorKey, columnEvidence: "dataframe_payload_lookup", };
 	}
 	return { errorType, errorKey, };
-}
-
-/** Report payload snippets, never raw DSS settings/logs; strip recognized credentials and caller-key echoes. */
-function reviewed<T,>(report: T, secrets: readonly string[],): T {
-	const scrubString = (value: string,) => redactLogText(replaceSecrets(value, secrets,),);
-	const scrub = (value: unknown, depth: number, inPayload: boolean,): unknown => {
-		if (typeof value === "string") return scrubString(value,);
-		if (depth > 24) return "[omitted: depth limit]";
-		if (Array.isArray(value,)) return value.map((item,) => scrub(item, depth + 1, inPayload,),);
-		if (!isRecord(value,)) return value;
-		return Object.fromEntries(
-			Object.entries(value,).map(([key, member,],) => [
-				replaceSecrets(key, secrets,),
-				inPayload && isCredentialKey(key,)
-					? SECRET_REDACTED
-					: scrub(member, depth + 1, inPayload || key === "payload",),
-			],),
-		);
-	};
-	return scrub(report, 0, false,) as T;
 }
 
 function projectEnvironmentEvidence(report: EnvironmentReport | undefined,) {
@@ -241,6 +218,7 @@ async function reviewFailure(
 	root: string,
 	issue: ProjectDoctorIssue,
 	affectedDatasets: Set<string>,
+	secrets: readonly string[],
 ) {
 	const scenarioId = issue.object.id;
 	const runId = isCommandSafeId(issue.evidence["runId"],) ? issue.evidence["runId"] : undefined;
@@ -270,7 +248,7 @@ async function reviewFailure(
 	const { diagnosis, gaps, } = await locateRunFailure(
 		client,
 		details,
-		{ projectKey, scenarioId, runId, },
+		{ projectKey, scenarioId, runId, secrets, },
 		{
 			payloadChars: LIMITS.payloadCharsPerFailure,
 			schemaColumns: LIMITS.schemaColumnsPerInput,
@@ -293,6 +271,9 @@ async function reviewFailure(
 	}
 	const message = text(failure["message"],);
 	const recipe = text(failure["recipe"], 256,);
+	const child = failure.childRun;
+	const childFailure = child?.failure;
+	const atNotebook = failure.notebook !== undefined || childFailure?.notebook !== undefined;
 	const factGaps: { fact: string; name?: string; reason: EvidenceGapReason; }[] = gaps.map((
 		gap,
 	) => ({
@@ -302,7 +283,9 @@ async function reviewFailure(
 	if (!hasUsefulScenarioFailureMessage(message,)) {
 		factGaps.push({ fact: "message", reason: "not_reported", },);
 	}
-	if (!recipe && gaps.length === 0) factGaps.push({ fact: "recipe", reason: "not_reported", },);
+	if (!recipe && !atNotebook && gaps.length === 0) {
+		factGaps.push({ fact: "recipe", reason: "not_reported", },);
+	}
 	if (rawInputs.length > inputs.length) factGaps.push({ fact: "inputSchema", reason: "limit", },);
 	return {
 		...identity,
@@ -310,16 +293,38 @@ async function reviewFailure(
 		failure: {
 			stepId: text(failure["stepId"], 256,),
 			jobId: text(failure["jobId"], 256,),
+			notebook: failure.notebook,
+			notebookProjectKey: failure.notebookProjectKey,
+			childRun: child && {
+				scenarioId: child.scenarioId,
+				projectKey: child.projectKey,
+				runId: child.runId,
+				failure: childFailure && {
+					stepId: text(childFailure["stepId"], 256,),
+					jobId: text(childFailure["jobId"], 256,),
+					notebook: childFailure.notebook,
+					notebookProjectKey: childFailure.notebookProjectKey,
+					childRun: childFailure.childRun && {
+						scenarioId: childFailure.childRun.scenarioId,
+						projectKey: childFailure.childRun.projectKey,
+						runId: childFailure.childRun.runId,
+					},
+					message: text(childFailure["message"],),
+					errorType: text(childFailure["errorType"], 128,),
+				},
+			},
 			dataset,
 			datasetProjectKey: text(failure["datasetProjectKey"], 256,),
 			recipe,
 			inputs: Array.isArray(failure["inputs"],) ? inputs : undefined,
 			message,
+			errorType: text(failure["errorType"], 128,),
 			...columnError(message, failure["payload"],),
 			payload: failure["payload"],
 			inputSchemas: failure["inputSchemas"],
 		},
-		...(factGaps.length > 0 ? { gaps: factGaps, next: diagnosis.next, } : {}),
+		...(factGaps.length > 0 ? { gaps: factGaps, } : {}),
+		...(factGaps.length > 0 || atNotebook ? { next: diagnosis.next, } : {}),
 		hint: diagnosis.hint,
 	};
 }
@@ -358,7 +363,9 @@ export async function diagnoseProject(
 		(async () => {
 			const reviewedFailures = [];
 			for (const issue of failed.slice(0, LIMITS.failures,)) {
-				reviewedFailures.push(await reviewFailure(client, projectKey, root, issue, affectedDatasets,),);
+				reviewedFailures.push(
+					await reviewFailure(client, projectKey, root, issue, affectedDatasets, secrets,),
+				);
 			}
 			return reviewedFailures;
 		})(),
@@ -407,14 +414,14 @@ export async function diagnoseProject(
 	const readyForReview = failures.length > 0 && failures.every(issue => issue.status === "located",)
 		&& optionalNext.length === 0 && storage.status === "available"
 		&& !!environmentEvidence.version.dssVersion;
-	return reviewed({
+	return reviewedDiagnosis({
 		projectKey,
 		readOnly: true as const,
 		status: doctor.status,
 		...(readyForReview
 			? {
 				hint:
-					"For a read-only review, compare each failure's message and payload with inputSchemas, then report storage, environment and access limits. No repeat reads or logs needed unless a requested fact is missing.",
+					"For a read-only review, compare each failure's message with its recipe payload and inputSchemas or inspect the named notebook. Report storage, environment and access limits. No repeat reads or logs needed unless a requested fact is missing.",
 			}
 			: {}),
 		summary: {
