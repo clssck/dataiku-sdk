@@ -20,7 +20,8 @@ afterAll(async () => {
 async function lintFixtures(): Promise<Diagnostic[]> {
 	const directory = await mkdtemp(join(tmpdir(), "dss-lint-",),);
 	try {
-		const config = join(directory, "config.json",);
+		// Resolve overrides from the child's cwd, even when TMPDIR is a symlink (macOS /var).
+		const config = "config.json";
 		const overrides: Override[] = [];
 		const files = new Set<string>();
 		for (const [scope, fixture,] of fixtures) {
@@ -39,7 +40,7 @@ async function lintFixtures(): Promise<Diagnostic[]> {
 			}
 		}
 		await writeFile(
-			config,
+			join(directory, config,),
 			JSON.stringify({
 				categories: { correctness: "off", },
 				jsPlugins: [{ name: "dss", specifier: resolve("tools/oxlint/index.ts",), },],
