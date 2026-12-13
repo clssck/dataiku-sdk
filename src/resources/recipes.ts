@@ -373,7 +373,7 @@ function inferRecipeCodeExtension(recipeType: unknown,): string {
 	if (!normalized) return ".txt";
 	if (normalized.includes("python",) || normalized.includes("pyspark",)) return ".py";
 	if (normalized.includes("sql",)) return ".sql";
-	if (normalized === "r" || normalized.startsWith("r_",)) return ".R";
+	if (normalized === "r" || normalized === "sparkr" || normalized.startsWith("r_",)) return ".R";
 	if (normalized.includes("scala",)) return ".scala";
 	if (normalized.includes("shell",)) return ".sh";
 	return ".txt";

@@ -583,11 +583,13 @@ describe("RecipesResource", () => {
 	});
 
 	it("downloads recipe code with an inferred file extension", async () => {
+		const sparkRPayload = "library(SparkR)\r\nprint('café')\r\n";
 		const payloadByRecipeName: Record<string, { type: string; payload: string; ext: string; }> = {
 			"python-recipe": { type: "python", payload: "print('python')\n", ext: ".py", },
 			"sql-recipe": { type: "sql_query", payload: "select 1;\n", ext: ".sql", },
 			"shell-recipe": { type: "shell", payload: "echo shell\n", ext: ".sh", },
 			"r-recipe": { type: "r", payload: "print('r')\n", ext: ".R", },
+			"sparkr-recipe": { type: "sparkr", payload: sparkRPayload, ext: ".R", },
 			"scala-recipe": { type: "spark_scala", payload: "println(1)\n", ext: ".scala", },
 			"unknown-recipe": { type: "visual_prepare", payload: "payload\n", ext: ".txt", },
 		};
@@ -620,6 +622,11 @@ describe("RecipesResource", () => {
 					);
 					expect(await readFile(filePath, "utf-8",),).toBe(expected.payload,);
 				}
+
+				const outputPath = resolve(resolvedTempDir, "custom-name.code",);
+				const filePath = await client.recipes.downloadCode("sparkr-recipe", { outputPath, },);
+				expect(filePath,).toBe(outputPath,);
+				expect(await readFile(filePath,),).toEqual(Buffer.from(sparkRPayload,),);
 			},);
 		} finally {
 			process.chdir(originalCwd,);
@@ -631,8 +638,10 @@ describe("RecipesResource", () => {
 			"/public/api/projects/TEST/recipes/sql-recipe?includePayload=true",
 			"/public/api/projects/TEST/recipes/shell-recipe?includePayload=true",
 			"/public/api/projects/TEST/recipes/r-recipe?includePayload=true",
+			"/public/api/projects/TEST/recipes/sparkr-recipe?includePayload=true",
 			"/public/api/projects/TEST/recipes/scala-recipe?includePayload=true",
 			"/public/api/projects/TEST/recipes/unknown-recipe?includePayload=true",
+			"/public/api/projects/TEST/recipes/sparkr-recipe?includePayload=true",
 		],);
 	});
 
