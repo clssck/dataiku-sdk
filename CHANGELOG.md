@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 4.4.0
+
 - `scenario run` and `scenario run-and-wait` distinguish `triggerRunId` from the actual `runId`. Pending and cancelled triggers have no `runId`; use `scenario get-run-for-trigger` to check a trigger. `scenario get-run` returns `not_found` for an unknown run. Compact failures now show the child scenario or notebook exception without the raw log.
 - `code run` returns the generated `scenarioId` and warns when `--max-log-bytes` cuts script output. A timeout stops waiting, not the execution. The CLI keeps the scenario and returns tracking commands in `details.result.next`.
 - `sql query` checks flags in `--plan` as well as execution, avoids retrying definite SQL rejections, and attempts to close a malformed stream without replacing the original error or the previous output file.
