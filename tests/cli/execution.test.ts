@@ -1,4 +1,5 @@
 import { describe, expect, it, } from "bun:test";
+import { mkdtempSync, } from "node:fs";
 import type { IncomingMessage, ServerResponse, } from "./_harness.js";
 import {
 	cliEnv,
@@ -16,7 +17,7 @@ import {
 	writeFileSync,
 } from "./_harness.js";
 
-function sqlPreviewServer(queryId: string, rows: number[][],) {
+function sqlPreviewServer(queryId: string, rows: number[][], finishMessage = "",) {
 	return (req: IncomingMessage, res: ServerResponse,): void => {
 		const url = new URL(req.url ?? "/", "http://localhost",);
 		if (req.method === "POST" && url.pathname === "/public/api/sql/queries/") {
@@ -34,7 +35,7 @@ function sqlPreviewServer(queryId: string, rows: number[][],) {
 			&& url.pathname === `/public/api/sql/queries/${queryId}/finish-streaming`
 		) {
 			res.statusCode = 200;
-			res.end("",);
+			res.end(finishMessage,);
 			return;
 		}
 		res.statusCode = 404;
@@ -627,7 +628,7 @@ describe("CLI execution behavior", () => {
 			const url = new URL(req.url ?? "/", "http://localhost",);
 			if (req.method === "POST" && url.pathname === "/public/api/sql/queries/") {
 				startAttempts++;
-				sendJson(res, { message: "Temporary failure", }, 500,);
+				sendJson(res, { message: "SQL service unavailable", }, 503,);
 				return;
 			}
 			res.statusCode = 404;
@@ -651,7 +652,12 @@ describe("CLI execution behavior", () => {
 				hint: string;
 				details?: { retry?: { enabled?: boolean; maxAttempts?: number; }; };
 			};
-			expect(report,).toMatchObject({ code: "ambiguous_outcome", retryable: false, },);
+			expect(report,).toMatchObject({
+				code: "ambiguous_outcome",
+				retryable: false,
+				status: 503,
+				details: { dssMessage: "SQL service unavailable", },
+			},);
 			expect(report.hint,).toContain("verify whether the mutation took effect",);
 			expect(report.details?.retry,).toMatchObject({ enabled: false, maxAttempts: 1, },);
 		},);
@@ -765,13 +771,24 @@ describe("CLI execution behavior", () => {
 		},);
 	});
 
-	it("does not replay SQLite schema failures despite explicit start retries", async () => {
-		for (const detail of ["no such column: missing_column", "no such table: missing_table",]) {
+	it("does not replay database rejections despite explicit start retries", async () => {
+		for (
+			const detail of [
+				"[SQLITE_ERROR] no such column: missing_column",
+				"[SQLITE_ERROR] no such table: missing_table",
+				'[SQLITE_ERROR] near "SELEC": syntax error',
+				"org.sqlite.SQLiteException: [SQLITE_ERROR] SQL error or missing database (incomplete input)",
+				"org.sqlite.SQLiteException: [SQLITE_ERROR] SQL error or missing database (no such function: foo)",
+				'org.postgresql.util.PSQLException: ERROR: syntax error at or near "FROM"',
+				'org.postgresql.util.PSQLException: ERROR: syntax error at or near "network"',
+				'org.postgresql.util.PSQLException: ERROR: syntax error at or near "socket"',
+			]
+		) {
 			let startAttempts = 0;
 			await withCliServer((req, res,) => {
 				if (req.method === "POST" && req.url === "/public/api/sql/queries/") {
 					startAttempts++;
-					sendJson(res, { message: `[SQLITE_ERROR] SQL error or missing database (${detail})`, }, 500,);
+					sendJson(res, { message: detail, }, 500,);
 					return;
 				}
 				res.statusCode = 404;
@@ -897,6 +914,9 @@ describe("CLI execution behavior", () => {
 			["java.sql.SQLRecoverableException", "Closed Connection",],
 			["java.sql.SQLTimeoutException", "Query execution was interrupted",],
 			["org.postgresql.util.PSQLException", "An I/O error occurred while sending to the backend.",],
+			["java.sql.SQLException", "No more data to read from socket",],
+			["java.sql.SQLException", "Network is unreachable",],
+			["org.postgresql.util.PSQLException", "java.net.SocketException: Connection reset",],
 			[
 				"net.snowflake.client.jdbc.SnowflakeSQLException",
 				"JDBC driver encountered communication error.",
@@ -924,7 +944,7 @@ describe("CLI execution behavior", () => {
 		});
 	}
 
-	it("retries transient SQL start failures only with --start-retries", async () => {
+	it("retries a SQL service outage and returns the successful query result", async () => {
 		let startAttempts = 0;
 		let startBody: Record<string, unknown> | undefined;
 		await withCliServer(async (req, res,) => {
@@ -933,7 +953,7 @@ describe("CLI execution behavior", () => {
 				startAttempts++;
 				startBody = JSON.parse(await readBody(req,),) as Record<string, unknown>;
 				if (startAttempts === 1) {
-					sendJson(res, { message: "Temporary failure", }, 500,);
+					sendJson(res, { message: "SQL service unavailable", }, 503,);
 					return;
 				}
 				sendJson(res, { queryId: "q-retried", hasResults: true, schema: [], },);
@@ -974,6 +994,37 @@ describe("CLI execution behavior", () => {
 		},);
 	});
 
+	it("keeps a persistent SQL service outage ambiguous after exactly two starts", async () => {
+		const requests: string[] = [];
+		const message = "SQL service unavailable";
+		await withCliServer((req, res,) => {
+			requests.push(`${req.method} ${req.url}`,);
+			sendJson(res, { message, }, 503,);
+		}, async (url,) => {
+			const failure = await dssFailure([
+				"sql",
+				"query",
+				"SELECT 1",
+				"--connection",
+				"CONN",
+				"--start-retries",
+				"2",
+			], { env: cliEnv(url,), },);
+			expect(failure.code,).toBe(2,);
+			expect(failure.stderr,).toBe("",);
+			expect(JSON.parse(failure.stdout,),).toMatchObject({
+				code: "ambiguous_outcome",
+				retryable: false,
+				status: 503,
+				details: { dssMessage: message, retry: { enabled: true, attempts: 2, maxAttempts: 2, }, },
+			},);
+		},);
+		expect(requests,).toEqual([
+			"POST /public/api/sql/queries/",
+			"POST /public/api/sql/queries/",
+		],);
+	});
+
 	it("rejects invalid --start-retries before querying", async () => {
 		const failure = await dssFailure([
 			"sql",
@@ -987,6 +1038,143 @@ describe("CLI execution behavior", () => {
 		expect(failure.code,).toBe(1,);
 		expect(failure.stderr,).toBe("",);
 		expect(failure.stdout,).toContain("--start-retries must be a positive integer",);
+	});
+
+	it.each(
+		[
+			[["--request-timeout", "-1",], "--request-timeout",],
+			[["--request-timeout=0",], "--request-timeout",],
+			[["--request-timeout=1.5",], "--request-timeout",],
+			[["--request-timeout=2147483648",], "--request-timeout",],
+			[["--retries=-1",], "--retries",],
+			[["--retries=0.5",], "--retries",],
+			[["--preview=9007199254740992",], "--preview",],
+			[["--start-retries=9007199254740992",], "--start-retries",],
+			[["--connection= ",], "--connection",],
+			[["--dataset= ",], "--dataset",],
+			[["--database= ",], "--database",],
+			[["--output=",], "--output",],
+			[["--output-file=",], "--output-file",],
+			[["--output=a.json", "--output-file=b.json",], "not both",],
+		] as const,
+	)(
+		"rejects invalid SQL invocation %j before planning or starting a query",
+		async (flags, name,) => {
+			const requests: string[] = [];
+			await withCliServer((req, res,) => {
+				requests.push(`${req.method} ${req.url}`,);
+				res.end();
+			}, async (url,) => {
+				const opts = { env: cliEnv(url,), };
+				const args = ["sql", "query", "SELECT 1", "--connection", "sqlite_mem", ...flags,];
+				const run = await dssFailure(args, opts,);
+				const plan = await dssFailure([...args, "--plan",], opts,);
+				expect(run.code,).toBe(1,);
+				expect(JSON.parse(run.stdout,).error,).toContain(name,);
+				expect(plan,).toEqual(run,);
+				expect(requests,).toEqual([],);
+			},);
+		},
+	);
+
+	it("validates SQL preview and start retry numbers the same way for planning and execution", async () => {
+		const requests: string[] = [];
+		let startBody: unknown;
+		const previewServer = sqlPreviewServer("q-parity", [[1,],],);
+		await withCliServer(async (req, res,) => {
+			requests.push(`${req.method} ${req.url}`,);
+			if (req.method === "POST") startBody = JSON.parse(await readBody(req,),);
+			previewServer(req, res,);
+		}, async (url,) => {
+			const opts = { env: cliEnv(url,), };
+			const args = [
+				"sql",
+				"query",
+				"SELECT 1",
+				"--connection",
+				"sqlite_mem",
+				"--project-key",
+				"TEST",
+			];
+			for (
+				const [flags, message,] of [
+					[["--preview=-1",], "--preview must be a non-negative integer",],
+					[["--preview=1.5",], "--preview must be a non-negative integer",],
+					[["--start-retries", "0",], "--start-retries must be a positive integer",],
+					[["--start-retries=1.5",], "--start-retries must be a positive integer",],
+				] as const
+			) {
+				const run = await dssFailure([...args, ...flags,], opts,);
+				const plan = await dssFailure([...args, ...flags, "--plan",], opts,);
+				expect(run.code,).toBe(1,);
+				expect(JSON.parse(run.stdout,).error,).toContain(message,);
+				expect(plan,).toEqual(run,);
+			}
+
+			const valid = [
+				...args,
+				"--preview=0",
+				"--start-retries=1",
+				"--request-timeout=5000",
+				"--retries=0",
+			];
+			const plan = await dss([...valid, "--plan",], opts,);
+			const { payload, } = JSON.parse(plan.stdout,);
+			expect(payload,).toEqual({
+				query: "SELECT 1",
+				connection: "sqlite_mem",
+				projectKey: "TEST",
+				type: "sql",
+			},);
+			expect(requests,).toEqual([],);
+			const result = await dss(valid, opts,);
+			expect(JSON.parse(result.stdout,),).toMatchObject({
+				queryId: "q-parity",
+				rowCount: 1,
+				preview: [],
+			},);
+			expect(startBody,).toEqual(payload,);
+			expect(requests,).toEqual([
+				"POST /public/api/sql/queries/",
+				"GET /public/api/sql/queries/q-parity/stream?format=json",
+				"GET /public/api/sql/queries/q-parity/finish-streaming",
+			],);
+		},);
+	});
+
+	it("shows one clear DSS finish validation error and leaves output files untouched", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "dss-cli-sql-finish-",),);
+		const existing = join(dir, "existing.json",);
+		const missing = join(dir, "missing.json",);
+		try {
+			writeFileSync(existing, "previous results\n",);
+			await withCliServer(
+				sqlPreviewServer("q-overflow", [[1,],], "integer overflow",),
+				async (url,) => {
+					for (const output of [existing, missing,]) {
+						const failure = await dssFailure(
+							["sql", "query", "SELECT 1", "--connection", "sqlite_mem", "--output", output,],
+							{ env: cliEnv(url,), },
+						);
+						expect(failure.code,).toBe(2,);
+						expect(JSON.parse(failure.stdout,),).toMatchObject({
+							status: 200,
+							category: "dss",
+							code: "validation_failed",
+							exitCode: 2,
+							retryable: false,
+							error: "200 HTTP Error: SQL query failed in DSS (q-overflow): integer overflow",
+							hint: expect.stringContaining("Fix the query or its inputs",),
+						},);
+						expect(failure.stdout.match(/integer overflow/g,),).toHaveLength(1,);
+					}
+				},
+			);
+			expect(readFileSync(existing, "utf-8",),).toBe("previous results\n",);
+			expect(readFileExists(missing,),).toBe(false,);
+		} finally {
+			rmSync(dir, { recursive: true, force: true, },);
+		}
 	});
 
 	it("includes a default 5-row preview in the --output summary", async () => {

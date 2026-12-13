@@ -1217,17 +1217,23 @@ export class DataikuClient {
 	 * When the response exceeds the cap the stream is cancelled, only the
 	 * collected prefix is returned and `truncated` is true. The read runs
 	 * under the request deadline: a stalled body throws a DataikuError.
+	 * `options` bounds the call like {@link DataikuClient.get}: `timeoutMs` is a
+	 * total budget covering attempts and the body read, `noRetry` issues one attempt.
 	 */
 	async getTextLimited(
 		path: string,
 		maxBytes: number,
+		options?: Pick<DataikuGetOptions, "timeoutMs" | "noRetry">,
 	): Promise<{ text: string; truncated: boolean; }> {
 		const limit = Math.max(0, Math.floor(maxBytes,),);
-		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
-			method: "GET",
-			headers: this.getAnyHeaders(),
-		},);
-		return this.readBoundedBodyText(res, limit,);
+		const deadlineAt = resolveGetDeadlineAt(options,);
+		const res = await this.fetchWithRetry(
+			`${this.baseUrl}${path}`,
+			{ method: "GET", headers: this.getAnyHeaders(), },
+			options?.noRetry === true ? 1 : undefined,
+			deadlineAt,
+		);
+		return this.readBoundedBodyText(res, limit, deadlineAt,);
 	}
 
 	/**
@@ -1257,7 +1263,12 @@ export class DataikuClient {
 	async post<T = unknown,>(
 		path: string,
 		body?: unknown,
-		options?: { retryMaxAttempts?: number; headers?: Record<string, string>; },
+		options?: {
+			retryMaxAttempts?: number;
+			headers?: Record<string, string>;
+			/** A resource can rule out a retry when a nominally transient HTTP response is a rejection. */
+			isDefiniteFailure?: (error: DataikuError,) => boolean;
+		},
 	): Promise<T> {
 		const retryMaxAttempts = options?.retryMaxAttempts;
 		if (
@@ -1266,11 +1277,17 @@ export class DataikuClient {
 		) {
 			throw new ClientValidationError("retryMaxAttempts must be a positive integer.",);
 		}
-		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
-			method: "POST",
-			headers: { ...this.getHeaders(body !== undefined,), ...options?.headers, },
-			body: body !== undefined ? JSON.stringify(body,) : undefined,
-		}, retryMaxAttempts,);
+		const res = await this.fetchWithRetry(
+			`${this.baseUrl}${path}`,
+			{
+				method: "POST",
+				headers: { ...this.getHeaders(body !== undefined,), ...options?.headers, },
+				body: body !== undefined ? JSON.stringify(body,) : undefined,
+			},
+			retryMaxAttempts,
+			undefined,
+			options?.isDefiniteFailure,
+		);
 		return this.parseJsonResponse<T>(res,);
 	}
 
@@ -1926,6 +1943,7 @@ export class DataikuClient {
 		init: RequestInit,
 		retryMaxAttempts?: number,
 		deadlineAt?: number,
+		isDefiniteFailure?: (error: DataikuError,) => boolean,
 	): Promise<Response> {
 		const method = (init.method ?? "GET").toUpperCase();
 		const retryEnabled = shouldRetryMethod(method,) || retryMaxAttempts !== undefined;
@@ -2010,7 +2028,16 @@ export class DataikuClient {
 						if (bodyError instanceof DataikuError && bodyError.status !== 0) throw bodyError;
 						text = `(response body not received within ${attemptTimeoutMs}ms)`;
 					}
-					const canRetry = retryEnabled && attempt < maxAttempts && isTransientError(res.status, text,);
+					const failure = new DataikuError(
+						res.status,
+						res.statusText,
+						text,
+						buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, false,),
+						this.requestIdFromHeaders(res.headers,),
+						truncated ? { bodyTruncated: true, } : undefined,
+					);
+					const canRetry = retryEnabled && attempt < maxAttempts && failure.retryable
+						&& !isDefiniteFailure?.(failure,);
 					const serverDelayMs = canRetry ? retryAfterDelayMs(res.headers.get("retry-after",),) : 0;
 					// A longer server wait declines automatic retry; never clamp it into an early request.
 					if (canRetry && serverDelayMs <= MAX_BACKOFF_DELAY_MS) {
@@ -2029,14 +2056,7 @@ export class DataikuClient {
 							buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, true,),
 						);
 					}
-					throw new DataikuError(
-						res.status,
-						res.statusText,
-						text,
-						buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, false,),
-						this.requestIdFromHeaders(res.headers,),
-						truncated ? { bodyTruncated: true, } : undefined,
-					);
+					throw failure;
 				}
 				return res;
 			} catch (error) {

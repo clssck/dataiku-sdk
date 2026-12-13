@@ -2028,6 +2028,27 @@ async function main(): Promise<void> {
 			: ambientProjectKey(),
 	},);
 	setOutputFile(takeGlobalOutputPath(flags, declaresOutputFlag(resource, positional[1],),),);
+	const requestTimeoutMs = num(flags["request-timeout"], "--request-timeout",);
+	const retryMaxAttempts = num(flags["retries"], "--retries",);
+
+	// Validate before offline planning or any client can dispatch a write. Node
+	// clamps out-of-range timer delays to 1 ms, not to the maximum delay.
+	if (
+		requestTimeoutMs !== undefined
+		&& (!Number.isInteger(requestTimeoutMs,) || requestTimeoutMs < 1
+			|| requestTimeoutMs > 2_147_483_647)
+	) {
+		throw new UsageError(
+			"--request-timeout must be a positive integer no greater than 2147483647 ms.",
+			"invalid_flag_value",
+		);
+	}
+	if (
+		retryMaxAttempts !== undefined
+		&& (!Number.isSafeInteger(retryMaxAttempts,) || retryMaxAttempts < 0)
+	) {
+		throw new UsageError("--retries must be a non-negative integer.", "invalid_flag_value",);
+	}
 
 	const metaCommand = await runMetaCommand(resource, positional[1], flags,);
 	if (metaCommand) {
@@ -2092,9 +2113,6 @@ async function main(): Promise<void> {
 			{ requiredFlags: ["api-key",], env: ["DATAIKU_API_KEY",], },
 		);
 	}
-
-	const requestTimeoutMs = num(flags["request-timeout"], "--request-timeout",);
-	const retryMaxAttempts = num(flags["retries"], "--retries",);
 
 	const { DataikuClient, } = await import("./client.js");
 	const client = new DataikuClient({

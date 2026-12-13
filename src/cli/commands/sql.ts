@@ -2,7 +2,7 @@ import { readFileSync, } from "node:fs";
 import { mkdir, } from "node:fs/promises";
 import { dirname, resolve, } from "node:path";
 import { writeResponseToFile, } from "../../utils/response-file.js";
-import { readStdinText, stripUtf8Bom, } from "../coerce.js";
+import { readStdinText, rejectEmptyFlagValues, stripUtf8Bom, } from "../coerce.js";
 import { enqueueCliWarning, } from "../output.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
@@ -26,7 +26,7 @@ function parseSqlPreviewCount(value: string | boolean | undefined,): number {
 	}
 	const trimmed = value.trim();
 	const parsed = Number(trimmed,);
-	if (trimmed.length === 0 || !Number.isInteger(parsed,) || parsed < 0) {
+	if (trimmed.length === 0 || !Number.isSafeInteger(parsed,) || parsed < 0) {
 		throw new UsageError(
 			`--preview must be a non-negative integer (got "${value}"). Usage: ${SQL_QUERY_USAGE}`,
 			"validation_failed",
@@ -45,7 +45,7 @@ function parseSqlStartRetries(value: string | boolean | undefined,): number | un
 	}
 	const trimmed = value.trim();
 	const parsed = Number(trimmed,);
-	if (trimmed.length === 0 || !Number.isInteger(parsed,) || parsed < 1) {
+	if (trimmed.length === 0 || !Number.isSafeInteger(parsed,) || parsed < 1) {
 		throw new UsageError(
 			`--start-retries must be a positive integer (got "${value}"). Usage: ${SQL_QUERY_USAGE}`,
 			"validation_failed",
@@ -113,18 +113,38 @@ export function resolveSqlQueryInvocation(
 	flags: Record<string, string | boolean>,
 	projectKeyOverride?: string,
 ): SqlQueryInvocation {
+	return resolveSqlQueryOptions(args, flags, projectKeyOverride,).invocation;
+}
+
+function resolveSqlQueryOptions(
+	args: string[],
+	flags: Record<string, string | boolean>,
+	projectKeyOverride?: string,
+): { invocation: SqlQueryInvocation; previewCount?: number; retryMaxAttempts?: number; } {
+	rejectEmptyFlagValues(flags, ["connection", "dataset", "database", "output", "output-file",],);
+	if (flags["output"] !== undefined && flags["output-file"] !== undefined) {
+		throw new UsageError("Pass --output or --output-file, not both.", "invalid_flag_value",);
+	}
 	const connection = flags["connection"] as string | undefined;
 	const datasetFullName = flags["dataset"] as string | undefined;
 	if ((connection ? 1 : 0) + (datasetFullName ? 1 : 0) !== 1) {
 		throw new UsageError(`Pass exactly one of --connection or --dataset. Usage: ${SQL_QUERY_USAGE}`,);
 	}
+	const previewCount = flags["preview"] === undefined
+		? undefined
+		: parseSqlPreviewCount(flags["preview"],);
+	const retryMaxAttempts = parseSqlStartRetries(flags["start-retries"],);
 	return {
-		query: resolveSqlInput(args, flags,),
-		connection,
-		datasetFullName,
-		database: flags["database"] as string | undefined,
-		projectKey: projectKeyOverride ?? flags["project-key"] as string | undefined,
-		type: "sql",
+		invocation: {
+			query: resolveSqlInput(args, flags,),
+			connection,
+			datasetFullName,
+			database: flags["database"] as string | undefined,
+			projectKey: projectKeyOverride ?? flags["project-key"] as string | undefined,
+			type: "sql",
+		},
+		previewCount,
+		retryMaxAttempts,
 	};
 }
 
@@ -133,15 +153,10 @@ export const sqlCommands: Record<string, CommandMeta> = withUsage("sql", {
 		handler: async (c, a, f,) => {
 			const outputFile = (f["output"] as string | undefined)
 				?? (f["output-file"] as string | undefined);
-			const previewProvided = f["preview"] !== undefined;
-			const previewCount = previewProvided
-				? parseSqlPreviewCount(f["preview"],)
-				: DEFAULT_SQL_PREVIEW_ROWS;
-			const result = await c.sql.query({
-				...resolveSqlQueryInvocation(a, f,),
-				retryMaxAttempts: parseSqlStartRetries(f["start-retries"],),
-			},);
-			if (!outputFile && !previewProvided) return result;
+			const { invocation, previewCount: preview, retryMaxAttempts, } = resolveSqlQueryOptions(a, f,);
+			const result = await c.sql.query({ ...invocation, retryMaxAttempts, },);
+			if (!outputFile && preview === undefined) return result;
+			const previewCount = preview ?? DEFAULT_SQL_PREVIEW_ROWS;
 			if (!outputFile) {
 				const truncated = result.rows.length > previewCount;
 				if (truncated) {

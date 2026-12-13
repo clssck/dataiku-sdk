@@ -354,6 +354,7 @@ async function withSqlDataikuServer(
 	handler: (req: IncomingMessage, res: ServerResponse,) => Promise<void> | void,
 	run: (sql: SqlResource,) => Promise<void>,
 	maxResponseBodyBytes = 512,
+	requestTimeoutMs?: number,
 ): Promise<void> {
 	const server = createServer((req, res,) => {
 		void Promise.resolve(handler(req, res,),).catch(() => {
@@ -377,6 +378,7 @@ async function withSqlDataikuServer(
 		apiKey: "test",
 		projectKey: "TEST",
 		maxResponseBodyBytes,
+		requestTimeoutMs,
 	},);
 	const sql = new SqlResource(client,);
 	try {
@@ -390,6 +392,7 @@ async function withSqlDataikuServer(
 				}
 				resolvePromise();
 			},);
+			server.closeAllConnections();
 		},);
 	}
 }
@@ -452,4 +455,257 @@ describe("SqlResource bounded bodies", () => {
 			expect((failure as DataikuError).status,).toBe(200,);
 		},);
 	});
+});
+
+describe("SqlResource query lifecycle", () => {
+	const startPath = "/public/api/sql/queries/";
+	const streamPath = `${startPath}q-started/stream?format=json`;
+	const finishPath = `${startPath}q-started/finish-streaming`;
+	const query = { query: "SELECT 1", datasetFullName: "TEST.orders", };
+	const calls = [`POST ${startPath}`, `GET ${streamPath}`, `GET ${finishPath}`,];
+
+	function queryServer(
+		requests: string[],
+		stream: (res: ServerResponse,) => void,
+		finish: (res: ServerResponse,) => void,
+	) {
+		return (req: IncomingMessage, res: ServerResponse,): void => {
+			requests.push(`${req.method} ${req.url}`,);
+			switch (req.url) {
+				case startPath:
+					res.end(JSON.stringify({ queryId: "q-started", schema: [], },),);
+					break;
+				case streamPath:
+					stream(res,);
+					break;
+				case finishPath:
+					finish(res,);
+					break;
+				default:
+					// Make fallback possible so a replay after start cannot pass unnoticed.
+					res.end(JSON.stringify({ params: { connection: "CONN", }, },),);
+			}
+		};
+	}
+
+	for (
+		const [body, statusText, message,] of [
+			["[[", "Invalid JSON response", "Expected JSON response body",],
+			[
+				'[[1],{"id":2}]',
+				"Unexpected Response",
+				"Expected SQL stream results as an array of rows",
+			],
+			[
+				JSON.stringify([["x".repeat(1_000,),],],),
+				"Response Too Large",
+				"exceeded the 512-byte response limit",
+			],
+		] as const
+	) {
+		it(`finishes once after a stream failure: ${message}`, async () => {
+			const requests: string[] = [];
+			await withSqlDataikuServer(
+				queryServer(
+					requests,
+					(res,) => res.end(body,),
+					(res,) => res.end(),
+				),
+				async (sql,) => {
+					await expect(sql.query(query,),).rejects.toMatchObject({
+						statusText,
+						message: expect.stringContaining(message,),
+					},);
+				},
+			);
+			expect(requests,).toEqual(calls,);
+		});
+	}
+
+	for (
+		const [status, body,] of [
+			[502, "Bad Gateway",],
+			[504, "SYNTAX_ERROR: gateway could not parse the query service response",],
+			[500, "Query service overloaded",],
+			[500, "GATEWAY_ERROR: upstream failed while loading table metadata",],
+			[503, JSON.stringify({ message: "SQL service unavailable", },),],
+			[
+				500,
+				JSON.stringify({ message: "Upstream failure", details: { message: "Column service busy", }, },),
+			],
+			[500, JSON.stringify({ errorType: "SqlGatewayException", message: "Athena offline", },),],
+			[
+				500,
+				JSON.stringify({ errorType: "java.sql.SQLException", message: "Query gateway timeout", },),
+			],
+		] as const
+	) {
+		it(`keeps an unconfirmed start transient and one-shot: ${status} ${body}`, async () => {
+			const requests: string[] = [];
+			await withSqlDataikuServer((req, res,) => {
+				requests.push(`${req.method} ${req.url}`,);
+				res.statusCode = status;
+				res.end(body,);
+			}, async (sql,) => {
+				await expect(sql.query(query,),).rejects.toMatchObject({
+					status,
+					category: "transient",
+					retryable: true,
+					body,
+					retry: { attempts: 1, enabled: false, },
+				},);
+			},);
+			expect(requests,).toEqual([`POST ${startPath}`,],);
+		});
+	}
+
+	it("retries a recoverable SQL start but stops on a database rejection", async () => {
+		const requests: string[] = [];
+		const rejection = 'ERROR: function "missing_fn"(integer) does not exist';
+		await withSqlDataikuServer((req, res,) => {
+			requests.push(`${req.method} ${req.url}`,);
+			res.statusCode = 500;
+			res.end(JSON.stringify(
+				requests.length === 1
+					? { errorType: "java.sql.SQLRecoverableException", message: "SQL connection lost", }
+					: { message: rejection, },
+			),);
+		}, async (sql,) => {
+			await expect(sql.query({ ...query, retryMaxAttempts: 3, },),).rejects.toMatchObject({
+				category: "validation",
+				definiteFailure: true,
+				retryable: false,
+				retry: { attempts: 2, },
+				message: expect.stringContaining(rejection,),
+			},);
+		},);
+		expect(requests,).toEqual([`POST ${startPath}`, `POST ${startPath}`,],);
+	});
+
+	it("does not stream or finish without a query id", async () => {
+		const requests: string[] = [];
+		await withSqlDataikuServer((req, res,) => {
+			requests.push(`${req.method} ${req.url}`,);
+			res.end(JSON.stringify({ queryId: " ", },),);
+		}, async (sql,) => {
+			await expect(sql.query(query,),).rejects.toMatchObject({
+				category: "unexpected_response",
+				retryable: false,
+			},);
+		},);
+		expect(requests,).toEqual([`POST ${startPath}`,],);
+	});
+
+	it("reports a stream SQL rejection once, without retrying or masking it with a finish error", async () => {
+		const requests: string[] = [];
+		await withSqlDataikuServer(
+			queryServer(
+				requests,
+				(res,) => {
+					res.statusCode = 500;
+					res.end("SQL syntax error near SELECT",);
+				},
+				(res,) => res.end("cursor not available",),
+			),
+			async (sql,) => {
+				await expect(sql.query(query,),).rejects.toMatchObject({
+					status: 500,
+					message: "500 Internal Server Error: SQL query failed: SQL syntax error near SELECT",
+					category: "validation",
+					retryable: false,
+				},);
+			},
+		);
+		expect(requests,).toEqual(calls,);
+	});
+
+	it("does not fallback when an invalid SQL start response merely mentions the unsupported dataset error", async () => {
+		const requests: string[] = [];
+		await withSqlDataikuServer((req, res,) => {
+			requests.push(`${req.method} ${req.url}`,);
+			res.end("Connection is neither of SQL nor HDFS type",);
+		}, async (sql,) => {
+			await expect(sql.query(query,),).rejects.toMatchObject({
+				category: "unexpected_response",
+				status: 200,
+			},);
+		},);
+		expect(requests,).toEqual([`POST ${startPath}`,],);
+	});
+
+	it("does not retry a failing finish or replay a started dataset query", async () => {
+		const requests: string[] = [];
+		await withSqlDataikuServer(
+			queryServer(
+				requests,
+				(res,) => res.end("[[1]]",),
+				(res,) => {
+					res.statusCode = 500;
+					res.setHeader("x-request-id", "req-finish",);
+					res.end(JSON.stringify({
+						message: "Connection is neither of SQL nor HDFS type",
+						errorType: "java.sql.SQLException",
+					},),);
+				},
+			),
+			async (sql,) => {
+				await expect(sql.query(query,),).rejects.toMatchObject({
+					status: 500,
+					requestId: "req-finish",
+					category: "validation",
+					retry: { attempts: 1, },
+					body: expect.stringContaining("java.sql.SQLException",),
+					message: expect.stringContaining("Connection is neither of SQL nor HDFS type",),
+				},);
+			},
+		);
+		expect(requests,).toEqual(calls,);
+	});
+
+	it("keeps the original stream read timeout when finish also fails", async () => {
+		const requests: string[] = [];
+		await withSqlDataikuServer(
+			queryServer(
+				requests,
+				(res,) => res.write("[[",),
+				(res,) => {
+					res.statusCode = 503;
+					res.end("Finish endpoint unavailable",);
+				},
+			),
+			async (sql,) => {
+				await expect(sql.query(query,),).rejects.toMatchObject({
+					status: 0,
+					statusText: "Request Timeout",
+					message: expect.stringContaining("while reading the response body",),
+				},);
+			},
+			512,
+			300,
+		);
+		expect(requests,).toEqual(calls,);
+	});
+
+	it("bounds cleanup even when the finish response body stalls", async () => {
+		const requests: string[] = [];
+		// Exercise the real transport deadline: the finish body never ends.
+		await withSqlDataikuServer(
+			queryServer(
+				requests,
+				(res,) => res.end("[[",),
+				(res,) => res.write("partial status",),
+			),
+			async (sql,) => {
+				const start = performance.now();
+				await expect(sql.query(query,),).rejects.toMatchObject({
+					statusText: "Invalid JSON response",
+					message: expect.stringContaining("Expected JSON response body",),
+				},);
+				expect(performance.now() - start,).toBeLessThan(9_000,);
+			},
+			512,
+			10_000,
+		);
+		expect(requests,).toEqual(calls,);
+	}, 15_000,);
 });

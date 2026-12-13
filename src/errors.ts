@@ -474,6 +474,21 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		};
 	}
 
+	// A parse failure is definitive even when the JDBC driver reports HTTP 500.
+	// Classify it before the transport decides whether to reissue the statement.
+	if (
+		status >= 400 && (lowerBody.includes("sqlsyntaxerrorexception",)
+			|| lowerBody.includes("sql syntax error",)
+			|| lowerBody.includes("sql compilation error",)
+			|| (lowerBody.includes("sqlite_error",) && lowerBody.includes("syntax error",)))
+	) {
+		return {
+			category: "validation",
+			retryable: false,
+			retryHint: "The SQL engine rejected the statement. Check its syntax before retrying.",
+		};
+	}
+
 	const isSqlEngineValidation = status >= 400
 		&& (lowerBody.includes("column_not_found",)
 			|| lowerBody.includes("table_not_found",)
