@@ -88,7 +88,7 @@ export function inspectXlsx(bytes: Uint8Array, datasetName: string,): XlsxInspec
 		throw invalidInput(
 			`The workbook has ${sheets} worksheets; import-file loads a single-sheet workbook.`,
 			datasetName,
-			"Export the sheet you need to its own workbook, or to CSV.",
+			"Import it natively and pick the sheet (dss dataset import-file NAME FILE --native --sheet SHEET), or export the sheet to its own workbook or to CSV.",
 		);
 	}
 	return { sheets, };

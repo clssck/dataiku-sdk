@@ -92,10 +92,17 @@ describe("format resolution", () => {
 
 	it("lists exactly the supported formats in the output schema", () => {
 		const schema = typeBoxCommandOutputSchemas()["dataset.import-file"] as {
-			anyOf: Array<{ properties: { format: { enum: string[]; }; }; }>;
+			anyOf: Array<{ properties: { format?: { enum: string[]; }; mode?: { const: string; }; }; }>;
 		};
-		for (const variant of schema.anyOf) {
-			expect(variant.properties.format.enum,).toEqual([...IMPORT_FORMATS,],);
+		const canonical = schema.anyOf.filter((variant,) => variant.properties.mode === undefined,);
+		expect(canonical.length,).toBe(2,);
+		for (const variant of canonical) {
+			expect(variant.properties.format?.enum,).toEqual([...IMPORT_FORMATS,],);
+		}
+		// Native results report DSS's formatType instead of a local format.
+		for (const variant of schema.anyOf.filter((v,) => v.properties.mode !== undefined,)) {
+			expect(variant.properties.format,).toBeUndefined();
+			expect(variant.properties.mode,).toEqual({ const: "native", },);
 		}
 	});
 

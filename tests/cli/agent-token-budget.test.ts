@@ -25,7 +25,8 @@ const TOKEN_BUDGETS = {
 	// turn is worth far more than its tokens (each turn re-reads the agent's ~17k-token context).
 	// +25 tokens: the Notifications reference row (scenario mail alerts, messaging channels, test reports).
 	// +19 tokens: compact discovery entries (non-default facts only) and dry-run `changes`.
-	skill: { baseline: 934, maxTokens: 945, },
+	// +13 tokens: the Visual recipes reference link (recipe types, payload fields) and data quality rules.
+	skill: { baseline: 947, maxTokens: 960, },
 	// Intentional contract expansion: the 113-action resource surface (plugin,
 	// saved-model, user, data-collection, connection, project-folder, scenario,
 	// dataset, recipe, project, llm, knowledge-bank, group, macro additions)
@@ -116,6 +117,8 @@ describe("agent-facing token budgets", () => {
 			"flow-maps": 159,
 			coding: 418,
 			troubleshooting: 1_328,
+			// recipe list-types, payload checks, pivot/split/fuzzy create flags.
+			"visual-recipes": 472,
 		};
 		const bundle = join(SDK_ROOT, "skills", "dataiku-dss",);
 		const references = readdirSync(join(bundle, "references",),).filter(name =>
@@ -416,12 +419,13 @@ describe("agent-facing token budgets", () => {
 	});
 
 	/**
-	 * `recipe create` builds join, fuzzy-join, grouping, and prepare payloads
-	 * from flags, so its usage line carries every builder flag: one line
+	 * `recipe create` builds join, fuzzy-join, grouping, pivot, and prepare
+	 * payloads from flags, so its usage line carries every builder flag: one line
 	 * replaces hand-written payload JSON. `--build [--timeout MS]` adds the build
-	 * that otherwise takes a second call.
+	 * that otherwise takes a second call; the pivot value-limit forms and every
+	 * fuzzy distance DSS stores keep agents from guessing enum values.
 	 */
-	const LONG_USAGE_BUDGETS: Record<string, number> = { "recipe.create": 230, };
+	const LONG_USAGE_BUDGETS: Record<string, number> = { "recipe.create": 280, };
 
 	it("keeps every command description concise without dropping recovery context", async () => {
 		const exportDir = join(tmpdir(), `dss-token-budget-registry-desc-${Date.now()}`,);

@@ -2,7 +2,45 @@ import { ClientValidationError, unexpectedResponseError, } from "../errors.js";
 import type { InsightDetails, InsightSummary, } from "../schemas.js";
 import { InsightDetailsSchema, InsightSummaryArraySchema, } from "../schemas.js";
 import { deepMerge, } from "../utils/deep-merge.js";
+import { isRecord, } from "../utils/records.js";
 import { BaseResource, } from "./base.js";
+
+/** Minimal chart insight params DSS completes into a full chart definition (verified on DSS 15). */
+export const CHART_INSIGHT_PARAMS_EXAMPLE = {
+	datasetSmartName: "orders",
+	refreshableSelection: { selection: { samplingMethod: "FULL", partitionSelectionMethod: "ALL", }, },
+	def: {
+		type: "grouped_columns",
+		variant: "normal",
+		genericDimension0: [{ column: "region", type: "ALPHANUM", },],
+		genericMeasures: [{ column: "amount", function: "SUM", type: "NUMERICAL", },],
+	},
+};
+
+/**
+ * DSS saves a chart insight whatever its params hold: without a dataset or a
+ * `def.type` it stores a chart that cannot render. Reject those before any
+ * request; DSS fills every other `def` field with its defaults.
+ */
+export function validateChartInsightPrototype(prototype: Record<string, unknown>,): void {
+	if (prototype.type !== "chart") return;
+	const params = prototype.params;
+	const def = isRecord(params,) ? params.def : undefined;
+	const dataset = isRecord(params,) ? params.datasetSmartName : undefined;
+	if (
+		typeof dataset === "string" && dataset.trim() !== "" && isRecord(def,)
+		&& typeof def.type === "string" && def.type.trim() !== ""
+	) {
+		return;
+	}
+	throw new ClientValidationError(
+		"A chart insight needs params.datasetSmartName and a params.def object with a type.",
+		"validation_failed",
+		`Minimal chart params; DSS fills every other def field: ${
+			JSON.stringify(CHART_INSIGHT_PARAMS_EXAMPLE,)
+		}`,
+	);
+}
 
 export interface InsightCreateOptions {
 	name?: string;
@@ -72,6 +110,7 @@ export class InsightsResource extends BaseResource {
 				"validation_failed",
 			);
 		}
+		validateChartInsightPrototype(prototype,);
 		if (prototype.projectKey === undefined) prototype.projectKey = pk;
 		const created = await this.client.post<{ id: string; }>(
 			`/public/api/projects/${encodeURIComponent(pk,)}/insights/`,

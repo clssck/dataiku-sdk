@@ -33,23 +33,27 @@ function createClient(url: string,): DataikuClient {
 	},);
 }
 
-async function recordRequests(run: (url: string,) => Promise<void>,): Promise<RecordedRequest[]> {
+async function recordRequests(
+	run: (url: string,) => Promise<void>,
+	respond: (request: RecordedRequest,) => unknown = () => ({ ok: true, }),
+): Promise<RecordedRequest[]> {
 	const requests: RecordedRequest[] = [];
 	const server = createServer((req, res,) => {
 		void (async () => {
 			const url = new URL(req.url ?? "/", "http://localhost",);
 			const text = await readBody(req,);
-			requests.push({
+			const request: RecordedRequest = {
 				method: req.method ?? "GET",
 				path: `${url.pathname}${url.search}`,
 				...(text.length > 0 ? { body: JSON.parse(text,), } : {}),
-			},);
+			};
+			requests.push(request,);
 			if (req.method === "DELETE") {
 				res.statusCode = 204;
 				res.end();
 				return;
 			}
-			sendJson(res, { ok: true, },);
+			sendJson(res, respond(request,),);
 		})().catch((error: unknown,) => {
 			res.statusCode = 500;
 			res.end(error instanceof Error ? error.message : String(error,),);
@@ -213,18 +217,25 @@ describe("Visual ML SDK endpoints", () => {
 	});
 
 	it("composes saved-model and version action endpoints", async () => {
+		const savedModelsPath = "/public/api/projects/PROJECT%20KEY/savedmodels/";
 		const requests = await recordRequests(async (url,) => {
 			const resource = new SavedModelsResource(createClient(url,),);
-			await resource.list("PROJECT KEY",);
+			// DSS lists versionsCount 0 for trained models; list counts the versions.
+			expect(await resource.list("PROJECT KEY",),).toEqual([{ id: "saved/1", versionsCount: 1, },],);
 			await resource.get("saved/1", "PROJECT KEY",);
 			await resource.listVersions("saved/1", "PROJECT KEY",);
 			await resource.versionDetails("saved/1", "v 1", "PROJECT KEY",);
 			await resource.setActiveVersion("saved/1", "v 1", "PROJECT KEY",);
 			await resource.delete("saved/1", "PROJECT KEY",);
+		}, ({ path, },) => {
+			if (path === savedModelsPath) return [{ id: "saved/1", versionsCount: 0, },];
+			if (path === `${savedModelsPath}saved%2F1/versions`) return [{ id: "v 1", },];
+			return { ok: true, };
 		},);
 
 		expect(requests,).toEqual([
-			{ method: "GET", path: "/public/api/projects/PROJECT%20KEY/savedmodels/", },
+			{ method: "GET", path: savedModelsPath, },
+			{ method: "GET", path: `${savedModelsPath}saved%2F1/versions`, },
 			{ method: "GET", path: "/public/api/projects/PROJECT%20KEY/savedmodels/saved%2F1", },
 			{
 				method: "GET",

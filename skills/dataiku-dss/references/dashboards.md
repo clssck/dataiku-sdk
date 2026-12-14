@@ -46,3 +46,7 @@ dss dashboard get "$D" --project-key "$P" --fields id,pages |
 ```
 
 **Evidence:** `true` verifies saved page/grid metadata, not visual rendering, row contents, or viewer permissions. Report the project key and dashboard ID.
+
+## Chart tiles
+
+Create a chart insight from `insight.create`'s `examplePayload`; DSS fills the rest of `def`, saving unknown values as `null`.

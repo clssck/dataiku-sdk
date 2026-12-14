@@ -219,9 +219,11 @@ export function comparisonDefinitions(
 					modelTaskTypeFilter(f, commandUsage(resource, "list",),),
 				);
 			},
-			description: isModel
-				? "List model comparisons in a project."
-				: "List evaluation comparisons in a project; without --model-task-type DSS omits AGENT comparisons.",
+			description: `${
+				isModel
+					? "List model comparisons in a project."
+					: "List evaluation comparisons in a project; without --model-task-type DSS omits AGENT comparisons."
+			} DSS stores model and evaluation comparisons together, so model-comparison list and evaluation-comparison list return the same records; tell them apart by the comparedModels[].refId prefix (S- saved-model versions, A- lab models, ME- model evaluations).`,
 			examples: [
 				`dss ${resource} list --project-key PROJECT`,
 				...(isModel ? [] : [

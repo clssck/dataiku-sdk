@@ -371,3 +371,76 @@ describe("SavedModelsResource", () => {
 		],);
 	});
 });
+
+describe("SavedModelsResource.list", () => {
+	it("counts versions DSS reports as 0 and drops its placeholder zero timestamps", async () => {
+		const requests: string[] = [];
+		// DSS 15's project list answers 0 for every count and timestamp, even for trained models.
+		const listed = [
+			{
+				id: "SM1",
+				name: "gbt",
+				projectKey: "TEST",
+				versionsCount: 0,
+				createdOn: 0,
+				lastModifiedOn: 0,
+			},
+			{
+				id: "SM2",
+				name: "fresh",
+				projectKey: "TEST",
+				versionsCount: 0,
+				createdOn: 0,
+				lastModifiedOn: 0,
+			},
+			{ id: "SM3", name: "shared", projectKey: "OTHER", versionsCount: 0, },
+			{
+				id: "SM4",
+				name: "counted",
+				projectKey: "TEST",
+				versionsCount: 2,
+				createdOn: 1_700_000_000_000,
+			},
+		];
+		const versions: Record<string, unknown[]> = {
+			"/public/api/projects/TEST/savedmodels/SM1/versions": [
+				{ id: "v1", active: false, },
+				{ id: "v2", active: false, },
+				{ id: "v3", active: true, },
+			],
+			"/public/api/projects/TEST/savedmodels/SM2/versions": [],
+			"/public/api/projects/OTHER/savedmodels/SM3/versions": [{ id: "v1", active: true, },],
+		};
+		await withServer((req, res,) => {
+			const path = req.url ?? "";
+			requests.push(`${req.method ?? ""} ${path}`,);
+			if (path === "/public/api/projects/TEST/savedmodels/") {
+				sendJson(res, listed,);
+				return;
+			}
+			const answer = versions[path];
+			if (answer) sendJson(res, answer,);
+			else sendJson(res, { message: `unexpected ${path}`, }, 404,);
+		}, async (url,) => {
+			await expect(new SavedModelsResource(createClient(url,),).list(),).resolves.toEqual([
+				{ id: "SM1", name: "gbt", projectKey: "TEST", versionsCount: 3, },
+				{ id: "SM2", name: "fresh", projectKey: "TEST", versionsCount: 0, },
+				{ id: "SM3", name: "shared", projectKey: "OTHER", versionsCount: 1, },
+				{
+					id: "SM4",
+					name: "counted",
+					projectKey: "TEST",
+					versionsCount: 2,
+					createdOn: 1_700_000_000_000,
+				},
+			],);
+		},);
+
+		expect(requests.sort(),).toEqual([
+			"GET /public/api/projects/OTHER/savedmodels/SM3/versions",
+			"GET /public/api/projects/TEST/savedmodels/",
+			"GET /public/api/projects/TEST/savedmodels/SM1/versions",
+			"GET /public/api/projects/TEST/savedmodels/SM2/versions",
+		],);
+	});
+});

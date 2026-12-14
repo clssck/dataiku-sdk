@@ -51,13 +51,13 @@ Discover syntax; never guess flags, endpoints or UI operations.
 
 - [Authentication](references/authentication.md): credentials, TLS, shell setup
 - [Discovery](references/discovery.md): fields, output, files
-- [Mutations](references/mutations.md): batching and cleanup
+- [Mutations](references/mutations.md): batching, cleanup, data quality rules
 - [Edit templates](references/app-development.md): includes verification; read only this guide for template-only work
 - [Create templates](references/app-setup.md) · [Test instances](references/app-testing.md) (separate permission)
 - [App releases](references/app-releases.md): successors and permissions
 - [Visual ML](references/visual-ml.md): edit settings and compare models
 - [Dashboards](references/dashboards.md): live dataset insights
 - [Flow maps](references/flow-maps.md): zones
-- [Coding](references/coding.md): recipes, notebooks, Git, code envs
+- [Coding](references/coding.md): recipes, notebooks, Git, code envs · [Visual recipes](references/visual-recipes.md)
 - [Troubleshooting](references/troubleshooting.md): logs, downloads, SQL, schemas
 - [Notifications](references/notifications.md): scenario alerts, test reports

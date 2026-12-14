@@ -2,13 +2,28 @@ import { join, } from "node:path";
 import type { DataikuClient, } from "../../client.js";
 import { ClientValidationError, DataikuError, } from "../../errors.js";
 import {
+	FUZZY_DISTANCE_OPTIONS,
 	recipeCreateWarnings,
 	recipeOutputSchemaIsComputable,
 	schemaUpdateComputableId,
 	schemaUpdateIsPending,
 } from "../../resources/recipe-create.js";
+import {
+	canonicalRecipeType,
+	type DroppedRecipeField,
+	droppedRecipeFields,
+	DSS_RECIPE_TYPES,
+	jsonObjectPayload,
+	newRecipeIssues,
+	RECIPE_PAYLOAD_SHAPES,
+	recipeDefinitionIssues,
+	recipeIssuesError,
+	type RecipePayloadIssue,
+	recipePayloadIssues,
+} from "../../resources/recipe-payload-checks.js";
 import { buildRecipeUpdate, } from "../../resources/recipes.js";
 import type { BuildMode, } from "../../schemas.js";
+import { asRecord, } from "../../utils/records.js";
 import {
 	jobLogFilterFromFlag,
 	jsonInput,
@@ -185,10 +200,16 @@ async function writeKeepingDerivedOutputSchemas(
 	recipeType: unknown,
 	projectKey: string | undefined,
 	write: () => Promise<void>,
-): Promise<{ outputSchemaUpdated?: string[]; }> {
+): Promise<{ outputSchemaUpdated?: string[]; outputSchemaComputedAtBuild?: boolean; }> {
 	if (typeof recipeType !== "string" || !recipeOutputSchemaIsComputable(recipeType,)) {
 		await write();
 		return {};
+	}
+	if (recipeType === "pivot") {
+		// Pivot output columns come from the pivoted values read at build time:
+		// DSS refuses to compute them from the settings alone.
+		await write();
+		return { outputSchemaComputedAtBuild: true, };
 	}
 	const derivedOutputs = await c.recipes.computeSchemaUpdates(recipeName, projectKey,).then(
 		(before,) =>
@@ -224,6 +245,81 @@ async function writeKeepingDerivedOutputSchemas(
 		},);
 		return {};
 	}
+}
+
+/**
+ * Payload and definition fields a write would introduce that DSS ignores or
+ * fails on at build time (DSS stores visual payloads verbatim, so the write
+ * itself never reports them). Issues the current recipe already has do not
+ * block an unrelated edit. Throws before any write unless `force`.
+ */
+function checkedRecipeIssues(
+	recipeName: string,
+	next: { recipe: Record<string, unknown>; payload?: string; },
+	current: { recipe: Record<string, unknown>; payload?: string; },
+	force: boolean,
+): RecipePayloadIssue[] {
+	const issues = newRecipeIssues(recipeIssues(next,), recipeIssues(current,),);
+	if (issues.length > 0 && !force) throw recipeIssuesError(recipeName, issues,);
+	return issues;
+}
+
+function recipeIssues(
+	recipe: { recipe: Record<string, unknown>; payload?: string; },
+): RecipePayloadIssue[] {
+	return [
+		...recipePayloadIssues(
+			typeof recipe.recipe.type === "string" ? recipe.recipe.type : "",
+			recipe.payload,
+			recipe.recipe,
+		),
+		...recipeDefinitionIssues(recipe.recipe,),
+	];
+}
+
+/** Server-maintained recipe fields a write is expected to change. */
+const READBACK_IGNORED_PATHS: ReadonlySet<string> = new Set([
+	"recipe.versionTag",
+	"recipe.creationTag",
+],);
+
+/**
+ * Read the recipe back after a write and report the sent definition fields,
+ * top-level document fields (DSS keeps only `recipe` and `payload`), and JSON
+ * payload fields DSS dropped or changed: DSS discards unknown fields without an error.
+ */
+async function recipeFieldsDropped(
+	c: DataikuClient,
+	recipeName: string,
+	projectKey: string | undefined,
+	sent: Record<string, unknown>,
+): Promise<Array<Pick<DroppedRecipeField, "path" | "change"> & { sent?: unknown; }>> {
+	const stored = await c.recipes.get(recipeName, { projectKey, includePayload: true, },);
+	const sentPayload = jsonObjectPayload(sent.payload,);
+	const storedPayload = jsonObjectPayload(stored.payload,);
+	const sentTopLevel = Object.fromEntries(
+		Object.entries(sent,).filter(([key,],) => key !== "recipe" && key !== "payload",),
+	);
+	const dropped = [
+		...droppedRecipeFields(sentTopLevel, stored,),
+		...droppedRecipeFields(sent.recipe, stored.recipe, READBACK_IGNORED_PATHS, "recipe",),
+		...(sentPayload
+			? droppedRecipeFields(sentPayload, storedPayload ?? {}, new Set(), "payload",)
+			: []),
+	].map(({ path, change, sent: value, },) => {
+		const text = JSON.stringify(value,);
+		return { path, change, ...(text !== undefined && text.length <= 200 ? { sent: value, } : {}), };
+	},);
+	if (dropped.length > 0) {
+		enqueueCliWarning({
+			code: "recipe_fields_dropped",
+			recipe: recipeName,
+			fields: dropped.slice(0, 20,).map(({ path, change, },) => ({ path, change, }),),
+			hint:
+				"DSS did not keep these fields as sent: check their names and shapes (`dss recipe list-types` lists the per-type fields), then write them again.",
+		},);
+	}
+	return dropped;
 }
 
 function formatLineDiff(
@@ -285,29 +381,60 @@ export function enqueueRecipeCreateWarnings(
 }
 
 /**
- * `recipe create --build`: build the new recipe's output and wait, recursively
- * so the outputs of recipes created just before are built too. The recipe
- * exists by now, so a build that cannot be started or followed is reported in
- * the result (`success: false`, `error`) rather than thrown.
+ * Why a shell recipe's run left `output` without columns: stdout is not piped
+ * to it (pipeOut), or it is but autoInferSchema is off and the output has no
+ * schema (DSS's default for a new shell recipe). Undefined for other recipes.
  */
-async function buildCreatedOutput(
-	c: DataikuClient,
+function shellEmptyOutputHint(
+	recipeName: string,
 	output: string,
+	recipe: Record<string, unknown> | undefined,
+): string | undefined {
+	if (recipe?.type !== "shell") return undefined;
+	const params = asRecord(recipe.params,) ?? {};
+	const commandSafe = isCommandSafeId(recipeName,) && isCommandSafeId(output,);
+	if (params.pipeOut !== output) {
+		const piped = typeof params.pipeOut === "string" && params.pipeOut !== "";
+		return `The run succeeded but ${output} has no columns: shell recipe ${recipeName} does not pipe its stdout to it (recipe.params.pipeOut is ${
+			piped ? `"${String(params.pipeOut,)}"` : "unset"
+		}).${
+			commandSafe && !piped
+				? ` Set it: dss recipe update ${recipeName} --data '{"recipe":{"params":{"pipeOut":"${output}"}}}', then run again.`
+				: ""
+		}`;
+	}
+	if (params.autoInferSchema === true) return undefined;
+	return `The run succeeded but ${output} has no columns: shell recipe ${recipeName} has autoInferSchema false and ${output} has no schema, so DSS wrote no data.${
+		commandSafe
+			? ` Infer it from stdout: dss recipe update ${recipeName} --data '{"recipe":{"params":{"autoInferSchema":true}}}' (or set the ${output} schema), then run again.`
+			: " Set recipe.params.autoInferSchema to true (or set the output schema), then run again."
+	}`;
+}
+
+/**
+ * `recipe create --build`: build every output of the new recipe in one job and
+ * wait, recursively so the outputs of recipes created just before are built
+ * too. The recipe exists by now, so a build that cannot be started or followed
+ * is reported in the result (`success: false`, `error`) rather than thrown.
+ */
+async function buildCreatedOutputs(
+	c: DataikuClient,
+	outputs: string[],
 	timeoutMs: number | undefined,
 	projectKey: string | undefined,
 ) {
 	try {
 		const result = withWaitResume(
-			await c.jobs.buildAndWait(output, {
-				buildMode: "RECURSIVE_BUILD",
-				summary: true,
-				timeoutMs,
-				projectKey,
-			},),
+			await c.jobs.buildAndWaitOutputs(
+				outputs.map((id,) => ({ id, type: "DATASET" as const, }),),
+				{ buildMode: "RECURSIVE_BUILD", summary: true, timeoutMs, projectKey, },
+			),
 			projectKey,
 		);
-		await warnIfBuiltDatasetHasNoColumns(c, output, "DATASET", result.success, projectKey,);
-		return result;
+		for (const output of outputs) {
+			await warnIfBuiltDatasetHasNoColumns(c, output, "DATASET", result.success, projectKey,);
+		}
+		return outputs.length > 1 ? { ...result, outputs, } : result;
 	} catch (error) {
 		if (!(error instanceof DataikuError || error instanceof ClientValidationError)) throw error;
 		return { success: false, error: error.message.split("\n",)[0], };
@@ -322,7 +449,11 @@ export function recipeCreateOptionsFromFlags(f: Record<string, string | boolean>
 			`--type is required. Usage: ${commandUsage("recipe", "create",)}`,
 		);
 	}
-	const outputDataset = f["output"] as string | undefined;
+	// Unknown types fail before any request (and before --dry-run/--if-not-exists reads).
+	canonicalRecipeType(type,);
+	const [outputDataset, ...extraOutputDatasets] = typeof f["output"] === "string"
+		? splitCsvFlag(f["output"],)
+		: [];
 	const outputFolder = f["output-folder"] as string | undefined;
 	if (outputDataset && outputFolder) {
 		throw new UsageError("--output and --output-folder are mutually exclusive.",);
@@ -352,18 +483,11 @@ export function recipeCreateOptionsFromFlags(f: Record<string, string | boolean>
 	let fuzzyDistance: string | undefined;
 	if (typeof rawFuzzyDistance === "string") {
 		const normalized = rawFuzzyDistance.trim().toUpperCase();
-		if (
-			![
-				"DAMERAU_LEVENSHTEIN",
-				"HAMMING",
-				"JACCARD",
-				"COSINE",
-				"EUCLIDEAN",
-			].includes(normalized,)
-		) {
+		if (!(FUZZY_DISTANCE_OPTIONS as readonly string[]).includes(normalized,)) {
 			throw new UsageError(
-				"--fuzzy-distance must be one of DAMERAU_LEVENSHTEIN, HAMMING, JACCARD, COSINE, or EUCLIDEAN.",
+				`--fuzzy-distance must be one of ${FUZZY_DISTANCE_OPTIONS.join(", ",)}.`,
 				"invalid_enum",
+				"DSS stores DAMERAU_LEVENSHTEIN as LEVENSHTEIN (its only edit distance, labeled Damerau-Levenshtein in the UI).",
 			);
 		}
 		fuzzyDistance = normalized;
@@ -379,6 +503,7 @@ export function recipeCreateOptionsFromFlags(f: Record<string, string | boolean>
 		name,
 		inputDatasets,
 		outputDataset,
+		...(extraOutputDatasets.length > 0 ? { extraOutputDatasets, } : {}),
 		outputFolder,
 		outputConnection: f["output-connection"] as string | undefined,
 		...(joinColumns.length > 0 ? { joinOn: joinColumns, } : {}),
@@ -388,6 +513,8 @@ export function recipeCreateOptionsFromFlags(f: Record<string, string | boolean>
 		...(fuzzyThreshold !== undefined ? { fuzzyThreshold, } : {}),
 		fuzzyNormalize: f["normalize"] === true,
 		...csvOption("groupBy", f["group-by"],),
+		...csvOption("pivotOn", f["pivot-on"],),
+		...(typeof f["pivot-values"] === "string" ? { pivotValues: f["pivot-values"], } : {}),
 		...csvOption("aggregate", f["aggregate"],),
 		...(typeof f["order-by"] === "string" ? { orderBy: f["order-by"], } : {}),
 		...csvOption("rename", f["rename"],),
@@ -410,11 +537,27 @@ function csvOption<K extends string,>(
 	return items.length > 0 ? { [key]: items, } as Partial<Record<K, string[]>> : {};
 }
 
+/** Recipe types and payload field shapes: static, so `list-types` never needs DSS or credentials. */
+function listRecipeTypes() {
+	return {
+		types: ["prepare", ...DSS_RECIPE_TYPES,],
+		pluginTypes: "CustomCode_<pluginRecipeId>",
+		payloadShapes: RECIPE_PAYLOAD_SHAPES,
+	};
+}
+
 export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 	list: {
 		handler: (c, _a, f,) => c.recipes.list(f["project-key"] as string | undefined,),
 		description: "List all recipes in a project.",
 		examples: ["dss recipe list",],
+	},
+	"list-types": {
+		handler: async () => listRecipeTypes(),
+		localHandler: async () => listRecipeTypes(),
+		description:
+			"List the recipe types recipe create accepts (no DSS request) and the payload fields DSS reads for window, topn, grouping, pivot, split, join/fuzzyjoin and shell.",
+		examples: ["dss recipe list-types",],
 	},
 	metadata: {
 		handler: (c, a, f,) => {
@@ -511,7 +654,31 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					method: "POST",
 				};
 			}
-			return c.recipes.run(a[0], options,);
+			const result = await c.recipes.run(a[0], options,);
+			if ("success" in result) {
+				// Read the recipe only when an output came out empty, once.
+				let definition: Promise<Record<string, unknown> | undefined> | undefined;
+				for (const output of result.outputs) {
+					await warnIfBuiltDatasetHasNoColumns(
+						c,
+						output.id,
+						output.type ?? "DATASET",
+						result.success,
+						output.projectKey ?? pk,
+						async () => {
+							definition ??= c.recipes.get(a[0], { projectKey: pk, },).then(
+								(stored,) => stored.recipe,
+								(error: unknown,) => {
+									if (error instanceof DataikuError) return undefined;
+									throw error;
+								},
+							);
+							return shellEmptyOutputHint(a[0], output.id, await definition,);
+						},
+					);
+				}
+			}
+			return result;
 		},
 		description:
 			"Run a recipe by resolving its outputs and submitting the correct dataset or managed-folder build job. --timeout defaults to 120000 ms and --poll-interval to 2000 ms. --summary adds logSummary; log `lines` only when the job did not succeed.",
@@ -575,8 +742,19 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 			const name = payload.name;
 			const pk = payload.projectKey;
 			const buildTimeoutMs = num(f["timeout"], "--timeout",);
+			const outputDatasets = payload.outputDataset
+				? [payload.outputDataset, ...(payload.extraOutputDatasets ?? []),]
+				: [];
 			const buildPreview = f["build"] === true
-				? { build: { target: payload.outputDataset, buildMode: "RECURSIVE_BUILD", wait: true, }, }
+				? {
+					build: {
+						...(outputDatasets.length > 1
+							? { targets: outputDatasets, }
+							: { target: payload.outputDataset, }),
+						buildMode: "RECURSIVE_BUILD",
+						wait: true,
+					},
+				}
 				: {};
 			const zoneId = await resolveFlowZoneIdFromFlags(c, f, pk,);
 			const zoneMove = zoneId && name
@@ -648,36 +826,64 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 						: {}),
 				},);
 			}
+			if (created.buildable === false) {
+				enqueueCliWarning({
+					code: "recipe_not_buildable",
+					recipe: createdName,
+					issues: created.payloadIssues,
+					...(isCommandSafeId(createdName,)
+						? {
+							hint:
+								`The recipe was created, but a build would fail: set the listed payload fields with dss recipe set-payload ${createdName} (dss commands run --fields recipe.set-payload shows the shapes).`,
+						}
+						: {}),
+				},);
+			}
 			// A visual recipe whose payload came from flags is ready to run: build it now with
 			// --build, else point at the build (recursive, so outputs of recipes created just
-			// before are built too).
-			const output = f["output"];
+			// before are built too). A multi-output recipe (split) builds all its outputs in
+			// one job: `recipe run` does that.
 			const result = { created: createdName, resource: "recipe", ...created, ...moved, };
-			if (typeof output !== "string") return result;
-			const buildArgv = [
-				"dss",
-				"job",
-				"build-and-wait",
-				output,
-				"--build-mode",
-				"RECURSIVE_BUILD",
-				"--summary",
-				...(pk ? ["--project-key", pk,] : []),
-			];
+			if (outputDatasets.length === 0) return result;
+			const projectArgv = pk ? ["--project-key", pk,] : [];
+			const buildArgv = outputDatasets.length > 1
+				? [
+					"dss",
+					"recipe",
+					"run",
+					createdName,
+					"--build-mode",
+					"RECURSIVE_BUILD",
+					"--wait",
+					"--summary",
+					...projectArgv,
+				]
+				: [
+					"dss",
+					"job",
+					"build-and-wait",
+					outputDatasets[0],
+					"--build-mode",
+					"RECURSIVE_BUILD",
+					"--summary",
+					...projectArgv,
+				];
 			if (f["build"] === true) {
-				const build = await buildCreatedOutput(c, output, buildTimeoutMs, pk,);
+				const build = await buildCreatedOutputs(c, outputDatasets, buildTimeoutMs, pk,);
 				return { ...result, build, ...("error" in build ? { next: [buildArgv,], } : {}), };
 			}
-			return created.payloadConfigured || created.joinConfigured
+			return created.buildable !== false
+					&& (created.payloadConfigured || created.joinConfigured || created.buildable === true)
 				? { ...result, next: [buildArgv,], }
 				: result;
 		},
 		description:
-			"Create a recipe; missing outputs become managed datasets on --output-connection. Join, grouping (--group-by/--aggregate: keys plus those aggregates, no implicit count) and prepare (--rename/--formula/--filter/...) payloads come from flags. --build then builds --output and waits; else `next` is the build. Visual outputs get the DSS-computed schema.",
+			"Create a recipe (types: recipe list-types); missing outputs become managed datasets on --output-connection. Join, grouping (keys plus given aggregates only), pivot and prepare payloads come from flags; split takes --output A,B. --build builds every output in one job and waits; else `next` is the build. buildable:false lists payloadIssues.",
 		examples: [
 			"dss recipe create --type python --input raw_orders,lookup --output orders_clean",
 			"dss recipe create --type grouping --input orders --output orders_by_cat --group-by category --aggregate amount:sum+avg,name:first --order-by day --build",
-			"dss recipe create --type prepare --input orders --output orders_prep --rename name=label --formula 'total=amount * 2' --filter 'amount > 0'",
+			"dss recipe create --type pivot --input orders --output orders_wide --pivot-on category --group-by region --aggregate amount:sum --pivot-values TOP_N:10",
+			"dss recipe create --type split --input orders --output orders_a,orders_b",
 		],
 	},
 	clone: {
@@ -814,16 +1020,40 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 				);
 			}
 			const pk = f["project-key"] as string | undefined;
+			const current = await c.recipes.get(a[0], { projectKey: pk, includePayload: true, },);
+			const next = buildRecipeUpdate(current, data,);
+			const payloadIssues = checkedRecipeIssues(
+				a[0],
+				{
+					recipe: asRecord(next.recipe,) ?? {},
+					payload: typeof next.payload === "string" ? next.payload : undefined,
+				},
+				current,
+				f["force"] === true,
+			);
+			const issuesField = payloadIssues.length > 0 ? { payloadIssues, } : {};
 			if (executionMode(f,).dryRun) {
-				const current = await c.recipes.get(a[0], { projectKey: pk, includePayload: true, },);
-				const next = buildRecipeUpdate(current, data,);
-				return { dryRun: true, action: "update", resource: "recipe", name: a[0], current, next, };
+				return {
+					dryRun: true,
+					action: "update",
+					resource: "recipe",
+					name: a[0],
+					current,
+					next,
+					...issuesField,
+				};
 			}
-			await c.recipes.update(a[0], data, pk,);
-			return { updated: a[0], resource: "recipe", };
+			const sent = await c.recipes.update(a[0], data, pk,);
+			const droppedFields = await recipeFieldsDropped(c, a[0], pk, sent,);
+			return {
+				updated: a[0],
+				resource: "recipe",
+				...issuesField,
+				...(droppedFields.length > 0 ? { droppedFields, } : {}),
+			};
 		},
 		description:
-			"Update recipe settings via JSON merge. Recipe definition fields must be nested under a top-level recipe key. recipe.params.envSelection, when present, replaces the existing envSelection object (include envMode; no stale envName is kept) and is only accepted under recipe.params.",
+			"Update recipe settings via JSON merge. Nest definition fields under a top-level recipe key; top-level keys other than recipe and payload are rejected (DSS drops them). recipe.params.envSelection, when present, replaces the existing envSelection object (include envMode; no stale envName is kept). Fields DSS would ignore fail first unless --force; fields DSS dropped on write: droppedFields.",
 		examples: [
 			"dss recipe update compute_orders --data-file settings.json --dry-run",
 			'dss recipe update compute_orders --data \'{"recipe":{"params":{"envSelection":{"envMode":"EXPLICIT_ENV","envName":"py311_env"}}}}\'',
@@ -985,6 +1215,13 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 			const { content, origin, } = "file" in source
 				? { content: source.content, origin: { file: source.file, }, }
 				: replacePayloadText(a[0], current.payload ?? "", source,);
+			const payloadIssues = checkedRecipeIssues(
+				a[0],
+				{ recipe: current.recipe, payload: content, },
+				current,
+				f["force"] === true,
+			);
+			const issuesField = payloadIssues.length > 0 ? { payloadIssues, } : {};
 			if (executionMode(f,).dryRun) {
 				return {
 					dryRun: true,
@@ -995,6 +1232,7 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					current,
 					next: { ...current, payload: content, },
 					...(backupPath ? { backupPath, } : {}),
+					...issuesField,
 				};
 			}
 			if (backupDir && backupPath) {
@@ -1004,13 +1242,18 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					`${JSON.stringify(recipeBackupDocument(a[0], pk, current,), null, 2,)}\n`,
 				);
 			}
+			const next = { ...current, payload: content, };
 			const schema = await writeKeepingDerivedOutputSchemas(
 				c,
 				a[0],
 				current.recipe.type,
 				pk,
-				() => c.recipes.replace(a[0], { ...current, payload: content, }, pk,),
+				() => c.recipes.replace(a[0], next, pk,),
 			);
+			// DSS keeps visual payloads verbatim today; the readback proves it for JSON payloads.
+			const droppedFields = jsonObjectPayload(content,)
+				? await recipeFieldsDropped(c, a[0], pk, next,)
+				: [];
 			return {
 				updated: a[0],
 				resource: "recipe",
@@ -1018,10 +1261,12 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 				backupCreated: backupPath !== undefined,
 				...(backupPath ? { backupPath, } : {}),
 				...schema,
+				...issuesField,
+				...(droppedFields.length > 0 ? { droppedFields, } : {}),
 			};
 		},
 		description:
-			"Replace recipe code from --file, or edit the current payload in one call: --old TEXT --new TEXT (must occur once; --all: every occurrence). Backs up the recipe by default. Visual and SQL query recipes: outputs with an empty or DSS-computed schema get the new computed schema (outputSchemaUpdated); hand-edited ones are kept (recipe_output_schema_outdated warning).",
+			"Replace recipe code from --file, or edit it in one call: --old TEXT --new TEXT (must occur once; --all: every occurrence). Backs up the recipe. Visual and SQL query recipes: outputs with an empty or DSS-computed schema get the computed schema (outputSchemaUpdated); hand-edited ones are kept (warning). Visual fields DSS ignores fail unless --force.",
 		examples: [
 			"dss recipe set-payload compute_orders --old amount_euro --new amount_eur",
 			"dss recipe set-payload compute_orders --file code.py --dry-run",

@@ -1,3 +1,11 @@
+import {
+	DATA_QUALITY_COMMON_ENUMS,
+	DATA_QUALITY_CUSTOM_RULE_TYPE_PREFIX,
+	DATA_QUALITY_RULE_TYPES,
+	dataQualityRuleTypeSpec,
+	validateDataQualityRule,
+	validateDataQualityRulePatch,
+} from "../../resources/data-quality-rule-types.js";
 import { deepMerge, } from "../../utils/deep-merge.js";
 import { num, parseBooleanOption, requiredJsonInput, splitCsvFlag, } from "../coerce.js";
 import { executionMode, } from "../flags.js";
@@ -18,7 +26,41 @@ function resultReportsOk(result: { outcome?: string; status?: string; },): boole
 	return verdicts.length > 0 && verdicts.every((value,) => value === "OK",);
 }
 
+/** Offline catalog of DSS 15 rule types: all of them, or one with `--type`. */
+async function listRuleTypes(
+	_args: string[],
+	flags: Record<string, string | boolean>,
+): Promise<unknown> {
+	const type = flags["type"];
+	if (typeof type === "string") {
+		const spec = dataQualityRuleTypeSpec(type,);
+		if (spec) return spec;
+		// Same unknown-type error (with suggestions) as create-rule.
+		validateDataQualityRule({ type, },);
+		throw new UsageError(
+			`"${type}" is a plugin rule type; its fields are defined by the plugin, not by DSS.`,
+			"invalid_flag_value",
+		);
+	}
+	return {
+		ruleTypes: DATA_QUALITY_RULE_TYPES,
+		commonEnums: DATA_QUALITY_COMMON_ENUMS,
+		pluginRuleTypes:
+			`${DATA_QUALITY_CUSTOM_RULE_TYPE_PREFIX}<id>: plugin rules, fields defined by the plugin`,
+	};
+}
+
 export const dataQualityCommands: Record<string, CommandMeta> = withUsage("data-quality", {
+	"list-rule-types": {
+		handler: (_c, a, f,) => listRuleTypes(a, f,),
+		localHandler: listRuleTypes,
+		description:
+			"List DSS data quality rule types offline (never contacts DSS): each type's label, category, required fields, enum fields with accepted values, notes, and an example rule body for create-rule. --type TYPE returns one type.",
+		examples: [
+			"dss data-quality list-rule-types",
+			"dss data-quality list-rule-types --type ColumnNotEmptyRule",
+		],
+	},
 	rules: {
 		handler: (c, a, f,) => {
 			requireArgs(a, 1, commandUsage("data-quality", "rules",),);
@@ -92,6 +134,7 @@ export const dataQualityCommands: Record<string, CommandMeta> = withUsage("data-
 		handler: async (c, a, f,) => {
 			requireArgs(a, 1, commandUsage("data-quality", "create-rule",),);
 			const config = requiredJsonInput(f, "--data, --data-file, or --stdin is required.",);
+			validateDataQualityRule(config,);
 			const pk = f["project-key"] as string | undefined;
 			const identity = typeof config.id === "string"
 				? config.id
@@ -135,15 +178,18 @@ export const dataQualityCommands: Record<string, CommandMeta> = withUsage("data-
 				...created,
 			};
 		},
-		description: "Create a data quality rule from raw rule config.",
+		description:
+			"Create a data quality rule from rule JSON and return the rule as DSS stored it. The type, its required fields, and enum values (e.g. thresholdType) are validated before any request; `dss data-quality list-rule-types` lists types, required fields, and examples.",
 		examples: [
 			'dss data-quality create-rule orders --data \'{"type":"RecordCountInRangeRule","softMinimum":1,"softMinimumEnabled":true,"displayName":"Has rows"}\' --dry-run',
+			'dss data-quality create-rule orders --data \'{"type":"ColumnNotEmptyRule","columns":["customer_id"],"thresholdType":"ENTIRE_COLUMN_NOT_EMPTY"}\'',
 		],
 	},
 	"update-rule": {
 		handler: async (c, a, f,) => {
 			requireArgs(a, 2, commandUsage("data-quality", "update-rule",),);
 			const data = requiredJsonInput(f, "--data, --data-file, or --stdin is required.",);
+			validateDataQualityRulePatch(data,);
 			if (executionMode(f,).dryRun) {
 				const current = await c.dataQuality.getRule(
 					a[0],
@@ -151,6 +197,7 @@ export const dataQualityCommands: Record<string, CommandMeta> = withUsage("data-
 					f["project-key"] as string | undefined,
 				);
 				const next = deepMerge(current, data,);
+				validateDataQualityRule(next,);
 				return {
 					dryRun: true,
 					action: "update-rule",
@@ -166,7 +213,8 @@ export const dataQualityCommands: Record<string, CommandMeta> = withUsage("data-
 				projectKey: f["project-key"] as string | undefined,
 			},);
 		},
-		description: "Update a data quality rule via GET-before-PUT merge.",
+		description:
+			"Update a data quality rule via GET-before-PUT merge, then return the rule as DSS stored it (DSS drops fields and enum values it does not know). The merged rule is validated like create-rule before the PUT.",
 		examples: [
 			"dss data-quality update-rule orders RULE_ID --data '{\"enabled\":false}' --dry-run",
 		],

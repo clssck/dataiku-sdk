@@ -1253,6 +1253,12 @@ function inferAsyncKind(resource: string, action: string,): CommandAsyncKind {
 	if (resource === "code" && action === "run") return "future";
 	if (resource === "webapp" && action === "restart-backend") return "future";
 	if (
+		resource === "statistics"
+		&& ["run-worksheet", "run-card", "run-computation",].includes(action,)
+	) {
+		return "future";
+	}
+	if (
 		resource === "flow" && (action === "propagate-schema" || action === "generate-documentation")
 	) {
 		return "future";

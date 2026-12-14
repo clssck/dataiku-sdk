@@ -17,6 +17,8 @@ Prefer `dss batch` for portable multi-step writes: JSON array of argv arrays, fa
 
 Never pipe mutations into fixed-string printers or stderr-merging helpers: their exit can mask failure. Branch on exits or stdout JSON acks, not hardcoded labels.
 
+Data quality rule types: `dss data-quality list-rule-types` (offline).
+
 ## Workflows
 
 ```text

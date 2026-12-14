@@ -112,6 +112,8 @@ export const BOOLEAN_FLAGS = new Set([
 	"plain-text",
 	"single-message",
 	"build",
+	"native",
+	"merge",
 ],);
 
 export const SHORT_FLAGS: Record<string, string> = {
@@ -190,6 +192,8 @@ export const VALUE_FLAGS = new Set([
 	"install-core-packages",
 	"fuzzy-on",
 	"fuzzy-distance",
+	"pivot-on",
+	"pivot-values",
 	"guess-policy",
 	"fuzzy-threshold",
 	"folder",
@@ -319,6 +323,10 @@ export const VALUE_FLAGS = new Set([
 	"max-bytes",
 	"type-option-id",
 	"format-option-id",
+	"format-type",
+	"format-params",
+	"sheet",
+	"root-path",
 	"copy-partitioning-from",
 	"creation-mode",
 	"max-dataset-count",

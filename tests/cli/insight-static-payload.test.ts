@@ -164,7 +164,11 @@ describe("insight static-file payload encoding", () => {
 
 	it("--data keeps the raw prototype and sends no payload", async () => {
 		await withInsightServer(async (url, seen,) => {
-			const prototype = { name: "Raw", type: "chart", params: { dataset: "orders", }, };
+			const prototype = {
+				name: "Raw",
+				type: "chart",
+				params: { datasetSmartName: "orders", def: { type: "pie", }, },
+			};
 			await dss(["insight", "create", "--data", JSON.stringify(prototype,),], {
 				env: cliEnv(url,),
 			},);

@@ -90,6 +90,7 @@ export function resolveImportFormat(
 			throw invalidInput(
 				`Unsupported import format "${requested}"; expected one of ${IMPORT_FORMATS.join(", ",)}.`,
 				datasetName,
+				"--format names the local decoders. For any other format drop --format and pass --native (DSS detects the format), optionally with --format-type and --format-params.",
 			);
 		}
 		return { format, inferred: false, };
@@ -104,7 +105,7 @@ export function resolveImportFormat(
 			datasetName,
 			`Pass --format with one of ${
 				IMPORT_FORMATS.join(", ",)
-			}. Other formats (XLS, Avro, ORC, XML, fixed width, compressed files) are not supported.`,
+			}, or import the file natively (dss dataset import-file NAME FILE --native; SDK: datasets.importFileNative) and let DSS detect its format (XLS, Avro, XML, fixed width, gzip, and more).`,
 		);
 	}
 	return { format, inferred: true, };
@@ -393,9 +394,16 @@ function recoveryHint(
 	datasetName: string,
 	remaining: readonly ImportStage[],
 	formatSettings: Record<string, unknown> | undefined,
+	native: boolean,
 ): string {
 	const rerun = `or delete it (dss dataset delete ${datasetName}) and rerun import-file`;
 	const left = remaining.join(", ",);
+	if (native && stage === "detect") {
+		return `The upload is confirmed; DSS could not read the file with the detected or requested format. Delete the dataset (dss dataset delete ${datasetName}) and rerun import-file --native with --format-type and --format-params (XML: --root-path; Excel: --sheet), or set the format in place with dss dataset update ${datasetName} --data '{"formatType":...,"formatParams":{...}}' and store its schema with dss dataset refresh-schema.`;
+	}
+	if (native && stage === "verify") {
+		return `Every write was confirmed, but the read-back failed: inspect dss dataset get ${datasetName} and dss dataset preview ${datasetName}. Fix the format with dss dataset update ${datasetName}, or delete it (dss dataset delete ${datasetName}) and rerun import-file --native with --format-type and --format-params.`;
+	}
 	switch (stage) {
 		case "create":
 			return `Check whether the dataset exists (dss dataset get ${datasetName}); if it does, delete it (dss dataset delete ${datasetName}) before rerunning import-file, which refuses an existing name.`;
@@ -434,6 +442,7 @@ export function importStageError(
 	projectKey: string,
 	stages: readonly ImportStage[],
 	formatSettings?: Record<string, unknown>,
+	native = false,
 ): Error {
 	const datasetCreated: boolean | "unknown" = stage === "create"
 		? isIndeterminateMutation(error,) ? "unknown" : false
@@ -471,7 +480,7 @@ export function importStageError(
 	return new ClientValidationError(
 		`dataset import-file stopped at stage ${stage}; dataset ${datasetName} ${where} in project ${projectKey} (${reason}).`,
 		"ambiguous_outcome",
-		recoveryHint(stage, datasetName, details.remainingStages, formatSettings,),
+		recoveryHint(stage, datasetName, details.remainingStages, formatSettings, native,),
 		{
 			...(known ? error.details : undefined),
 			...details,

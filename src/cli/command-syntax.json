@@ -4208,6 +4208,21 @@
 				]
 			}
 		],
+		"data-quality.list-rule-types": [
+			"dss",
+			"data-quality",
+			"list-rule-types",
+			{
+				"optional": [
+					[
+						{
+							"flag": "type",
+							"value": "TYPE"
+						}
+					]
+				]
+			}
+		],
 		"data-quality.partitions-status": [
 			"dss",
 			"data-quality",
@@ -4989,6 +5004,55 @@
 				"optional": [
 					[
 						{
+							"flag": "native"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "format-type",
+							"value": "TYPE"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "format-params",
+							"value": "JSON"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "sheet",
+							"value": "NAME"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "root-path",
+							"value": "PATH"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
 							"flag": "dry-run"
 						}
 					]
@@ -5140,6 +5204,15 @@
 					]
 				],
 				"sep": " | "
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "merge"
+						}
+					]
+				]
 			},
 			{
 				"optional": [
@@ -15420,7 +15493,7 @@
 					[
 						{
 							"flag": "output",
-							"value": "DS"
+							"value": "DS[,DS2]"
 						}
 					],
 					[
@@ -15510,7 +15583,7 @@
 					[
 						{
 							"flag": "join-on",
-							"value": "COL|LEFT=RIGHT[,...]"
+							"value": "COL|LEFT_COL=RIGHT_COL[,...]"
 						}
 					]
 				]
@@ -15535,7 +15608,7 @@
 					[
 						{
 							"flag": "fuzzy-on",
-							"value": "COL|LEFT=RIGHT[,...]"
+							"value": "COL|LEFT_COL=RIGHT_COL[,...]"
 						}
 					]
 				]
@@ -15547,11 +15620,33 @@
 							"flag": "fuzzy-distance",
 							"values": [
 								"DAMERAU_LEVENSHTEIN",
+								"LEVENSHTEIN",
 								"HAMMING",
 								"JACCARD",
 								"COSINE",
-								"EUCLIDEAN"
+								"EUCLIDEAN",
+								"EXACT"
 							]
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "pivot-on",
+							"value": "COLS"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "pivot-values",
+							"value": "TOP_N[:N]|AT_LEAST_N_OCC:N|NO_LIMIT|EXPLICIT:V1,V2"
 						}
 					]
 				]
@@ -15903,6 +15998,11 @@
 				]
 			}
 		],
+		"recipe.list-types": [
+			"dss",
+			"recipe",
+			"list-types"
+		],
 		"recipe.metadata": [
 			"dss",
 			"recipe",
@@ -16237,6 +16337,15 @@
 				"optional": [
 					[
 						{
+							"flag": "force"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
 							"flag": "dry-run"
 						}
 					]
@@ -16259,6 +16368,15 @@
 			"update",
 			{
 				"arg": "name"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "force"
+						}
+					]
+				]
 			},
 			{
 				"oneOf": [
@@ -18889,6 +19007,35 @@
 				"optional": [
 					[
 						{
+							"flag": "wait"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "timeout",
+							"value": "MS"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "poll-interval",
+							"value": "MS"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
 							"flag": "dry-run"
 						}
 					]
@@ -18940,6 +19087,35 @@
 				"optional": [
 					[
 						{
+							"flag": "wait"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "timeout",
+							"value": "MS"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "poll-interval",
+							"value": "MS"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
 							"flag": "dry-run"
 						}
 					]
@@ -18965,6 +19141,35 @@
 			},
 			{
 				"arg": "worksheetId"
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "wait"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "timeout",
+							"value": "MS"
+						}
+					]
+				]
+			},
+			{
+				"optional": [
+					[
+						{
+							"flag": "poll-interval",
+							"value": "MS"
+						}
+					]
+				]
 			},
 			{
 				"optional": [

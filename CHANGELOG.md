@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `dataset import-file --native` uploads the original file and lets DSS detect its format and schema (JSON, JSON lines, Avro, XML with `--root-path`, Excel with `--sheet`, xls, gzip CSV, fixed width with `--format-type`/`--format-params`). Unknown extensions use native mode; Parquet and ORC are refused before anything is created (use `--format parquet`). `dataset update` restores the previous format when DSS would store an unknown `formatType` without parameters.
+- `data-quality list-rule-types` lists the DSS 15 rule types offline with required fields, enum values and examples. `create-rule` and `update-rule` reject unknown types and missing or invalid fields such as `thresholdType` before any request, and return the rule as DSS stored it.
+- `statistics run-card`, `run-computation` and `run-worksheet` accept `--wait`; a card DSS cannot compute reports DSS's error instead of "No future by that id". Worksheet cards are wrapped in `worksheet_root` automatically. `insight create --type chart` documents a working chart and rejects one without a dataset or chart type. `saved-model list` reports real version counts instead of DSS's 0.
+- `recipe create --type pivot` (`--pivot-on`, `--pivot-values`) and `--type split --output A,B` create buildable recipes. `recipe list-types` lists recipe types and the payload fields DSS reads; unknown types are rejected with suggestions. `set-payload` and `update` refuse known wrong fields and report `droppedFields` DSS did not keep. A failed create removes the objects it created; failed job results carry top-level `jobId` and `state`. `dataset metadata-set --merge` applies partial metadata.
+- `recipe update` rejects top-level fields DSS would drop (use `{"recipe":{...}}`). `recipe create --build` builds every output of a split or multi-output recipe, and its `--plan` lists the output datasets it creates. Shell recipes are created with `pipeIn`/`pipeOut` set and schema inference on when the output has no schema; `recipe run --wait` warns when a built output has no columns.
+
 ## 4.4.0
 
 - `scenario run` and `scenario run-and-wait` distinguish `triggerRunId` from the actual `runId`. Pending and cancelled triggers have no `runId`; use `scenario get-run-for-trigger` to check a trigger. `scenario get-run` returns `not_found` for an unknown run. Compact failures now show the child scenario or notebook exception without the raw log.

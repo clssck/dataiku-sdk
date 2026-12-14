@@ -303,6 +303,8 @@ export const RecipeCreateOptionsSchema = Type.Object({
 	name: Type.Optional(Type.String(),),
 	inputDatasets: Type.Optional(Type.Array(Type.String(),),),
 	outputDataset: Type.Optional(Type.String(),),
+	/** More `main` outputs after `outputDataset` (split and other multi-output recipes). */
+	extraOutputDatasets: Type.Optional(Type.Array(Type.String(),),),
 	inputs: Type.Optional(Type.Record(Type.String(), Type.Unknown(),),),
 	outputs: Type.Optional(Type.Record(Type.String(), Type.Unknown(),),),
 	payload: Type.Optional(Type.String(),),
@@ -315,8 +317,15 @@ export const RecipeCreateOptionsSchema = Type.Object({
 	fuzzyNormalize: Type.Optional(Type.Boolean(),),
 	projectKey: Type.Optional(Type.String(),),
 	outputFolder: Type.Optional(Type.String(),),
-	/** Grouping: key columns. */
+	/** Grouping: key columns. Pivot: row identifier columns (explicitIdentifiers). */
 	groupBy: Type.Optional(Type.Array(Type.String(),),),
+	/** Pivot: the column(s) whose values become output columns (pivots[0].keyColumns). */
+	pivotOn: Type.Optional(Type.Array(Type.String(),),),
+	/**
+	 * Pivot: which key values become columns: `TOP_N[:N]` (default, 20), `AT_LEAST_N_OCC:N`,
+	 * `NO_LIMIT`, or `EXPLICIT:V1,V2` (one key column).
+	 */
+	pivotValues: Type.Optional(Type.String(),),
 	/** Grouping: `COL:FN[+FN]` specs (count, countDistinct, sum, avg, min, max, median, stddev, first, last, concat, ...). */
 	aggregate: Type.Optional(Type.Array(Type.String(),),),
 	/** Grouping: ordering column for first/last aggregates. */
@@ -351,6 +360,15 @@ export const RecipeCreateResultSchema = Type.Object({
 	joinConfigured: Type.Boolean(),
 	/** Grouping keys/aggregates or prepare steps from flags were written to the payload. */
 	payloadConfigured: Type.Optional(Type.Boolean(),),
+	/**
+	 * Shell: the params set on the new recipe: `pipeIn`/`pipeOut` (the sole input
+	 * and output dataset) and `autoInferSchema` when the output has no schema.
+	 */
+	shellParams: Type.Optional(Type.Object({
+		pipeIn: Type.Optional(Type.String(),),
+		pipeOut: Type.Optional(Type.String(),),
+		autoInferSchema: Type.Optional(Type.Boolean(),),
+	},),),
 	outputProvisioningFallbackUsed: Type.Boolean(),
 	outputFolder: Type.Optional(Type.String(),),
 	temporaryOutputDataset: Type.Optional(Type.String(),),
@@ -359,6 +377,18 @@ export const RecipeCreateResultSchema = Type.Object({
 	outputSchemaUpdated: Type.Optional(Type.Array(Type.String(),),),
 	/** Why DSS could not compute the output schema; the recipe itself was created. */
 	outputSchemaUpdateError: Type.Optional(Type.String(),),
+	/** Pivot: DSS computes the output columns from the data when the recipe is built. */
+	outputSchemaComputedAtBuild: Type.Optional(Type.Boolean(),),
+	/** False when the created payload still lacks settings a build needs (see `payloadIssues`). */
+	buildable: Type.Optional(Type.Boolean(),),
+	/** Payload fields a build would fail on or ignore, with the fix for each. */
+	payloadIssues: Type.Optional(Type.Array(Type.Object({
+		path: Type.String(),
+		code: Type.String(),
+		message: Type.String(),
+	},),),),
+	/** DSS's stored fuzzyMatchDesc.distanceType (LEVENSHTEIN is DSS's Damerau-Levenshtein). */
+	fuzzyDistanceType: Type.Optional(Type.String(),),
 },);
 export type RecipeCreateResult = Static<typeof RecipeCreateResultSchema>;
 

@@ -28,13 +28,69 @@ import { BaseResource, } from "./base.js";
 import type { JobBuildTarget, JobBuildTargetType, JobLogFilter, JobLogSummary, } from "./jobs.js";
 import {
 	applyGroupingPayload,
+	applyPivotPayload,
+	applySplitPayload,
 	asString,
 	buildRecipeCreateRequest,
+	type GroupingPayloadConfig,
+	type JoinKeyPair,
+	type JoinType,
+	type PivotPayloadConfig,
 	recipeInputItems,
 	recipeOutputSchemaIsComputable,
 	schemaUpdateComputableId,
 	schemaUpdateIsPending,
 } from "./recipe-create.js";
+import {
+	recipeHasCodePayload,
+	recipeMainOutputCount,
+	type RecipePayloadIssue,
+	recipePayloadIssues,
+} from "./recipe-payload-checks.js";
+
+/**
+ * The error for a recipe without payload text. Visual recipes such as sync
+ * keep their settings in the recipe definition, not in a payload.
+ */
+function missingPayloadError(recipeName: string, recipeType: unknown,): ClientValidationError {
+	if (recipeHasCodePayload(recipeType,)) {
+		return new ClientValidationError(
+			`Recipe "${recipeName}" has no code payload.`,
+			"validation_failed",
+		);
+	}
+	return new ClientValidationError(
+		`Recipe "${recipeName}" is a visual ${
+			String(recipeType,)
+		} recipe with an empty payload: its settings are in the recipe definition (recipe.params), not in a payload.`,
+		"validation_failed",
+		`Read the settings with dss recipe get ${recipeName}; change them with dss recipe update ${recipeName} --data '{"recipe":{"params":{...}}}'.`,
+		{ recipeType, },
+	);
+}
+
+/** What `create` hands to the configuration steps that run once the recipe exists. */
+interface CreatedRecipeContext {
+	createdDatasets: string[];
+	fuzzyDistance?: string;
+	fuzzyKeys?: JoinKeyPair[];
+	fuzzyThreshold: number;
+	grouping?: GroupingPayloadConfig;
+	inputDatasets?: string[];
+	inputs: Record<string, unknown>;
+	joinKeys?: JoinKeyPair[];
+	normalizedJoinType?: JoinType;
+	opts: RecipeCreateOptions;
+	outputCount: number;
+	outputFolder?: string;
+	outputs: Record<string, unknown>;
+	pivot?: PivotPayloadConfig;
+	pk: string;
+	prepareStepList: Record<string, unknown>[];
+	temporaryOutputDataset?: string;
+	type: string;
+	usedOutputProvisioningFallback: boolean;
+}
 
 // ---------------------------------------------------------------------------
 // Helpers: type narrowing
@@ -68,7 +124,6 @@ function recipeVirtualInputs(
 	}
 	return virtualInputs;
 }
-const RECIPE_DEFINITION_FIELDS = new Set(["params", "inputs", "outputs", "scriptSettings",],);
 
 export interface RecipeRunOutput extends JobBuildTarget {
 	ref: string;
@@ -137,16 +192,13 @@ export interface RecipeCloneResult {
 	copiedOutputDatasets: string[];
 }
 
-function rootRecipeDefinitionFields(data: Record<string, unknown>,): string[] {
-	return Object.keys(data,).filter((key,) => RECIPE_DEFINITION_FIELDS.has(key,),);
-}
-
 /**
  * Validate an update patch against the current recipe document and return the
  * document to PUT. `recipe` is deep-merged, except `recipe.params.envSelection`,
  * which the patch replaces wholesale so no stale `envName` survives an
  * EXPLICIT_ENV to INHERIT switch. `envSelection` outside `recipe.params` is
- * rejected: neither DSS nor the CLI reads it there.
+ * rejected: neither DSS nor the CLI reads it there. Top-level keys other than
+ * `recipe` and `payload` are rejected too: DSS drops them without an error.
  */
 export function buildRecipeUpdate(
 	current: Record<string, unknown>,
@@ -166,13 +218,27 @@ export function buildRecipeUpdate(
 			"validation_failed",
 		);
 	}
-	const misplacedRecipeFields = rootRecipeDefinitionFields(data,);
+	// Keys outside the recipe document (`recipe`, `payload`, or another key the
+	// current document has): DSS drops them on PUT without an error, so
+	// `{"description":...}` would report success and store nothing.
+	const misplacedRecipeFields = Object.keys(data,).filter((key,) =>
+		key !== "recipe" && key !== "payload" && !Object.hasOwn(current, key,),
+	);
 	if (misplacedRecipeFields.length > 0) {
+		const nested = JSON.stringify({
+			recipe: Object.fromEntries(misplacedRecipeFields.map((key,) => [key, data[key],],),),
+		},);
 		throw new ClientValidationError(
-			`Recipe fields ${
+			`Top-level field(s) ${
 				misplacedRecipeFields.join(", ",)
-			} must be nested under "recipe". Example: {"recipe":{"outputs":{...},"params":{...}}}`,
+			} are not part of the recipe document (only "recipe" and "payload" are); DSS would drop them. Recipe definition fields must be nested under "recipe". Example: ${
+				nested.length <= 200
+					? nested
+					: `{"recipe":{${misplacedRecipeFields.map((key,) => `"${key}":...`,).join(",",)}}}`
+			}`,
 			"validation_failed",
+			'Nothing was written. Move the fields under "recipe" (or put the code/visual settings in "payload").',
+			{ fields: misplacedRecipeFields, },
 		);
 	}
 	const mergedRecipe = deepMerge(currentRecipe, recipePatch,);
@@ -742,12 +808,18 @@ export class RecipesResource extends BaseResource {
 			normalizedJoinType,
 			outputFolder,
 			outputs,
+			pivot,
 			prepareSteps: prepareStepList,
 			rawConnection,
 			recipePrototype,
 			temporaryOutputDataset,
 			type,
 		} = buildRecipeCreateRequest(opts, pk,);
+		const outputCount = recipeMainOutputCount({ outputs, },) ?? 1;
+		// DSS answers a split (or any multi-output) create whose outputs do not
+		// exist yet with a bare 404 "Dataiku instance not found": create the
+		// outputs first.
+		const outputsNeededFirst = type === "split" || outputCount > 1;
 
 		const createRecipe = () =>
 			this.client.post<Record<string, unknown>>(`/public/api/projects/${enc}/recipes/`, {
@@ -776,10 +848,26 @@ export class RecipesResource extends BaseResource {
 				}
 			}
 
-			if (!outputConnection) return;
-
 			const existingNames = new Set([...existingDs.map((d,) => d.name,), ...createdDatasets,],);
 			const outputRoles = outputs as Record<string, { items?: Array<{ ref?: string; }>; }>;
+			if (!outputConnection) {
+				const missing = Object.values(outputRoles,).flatMap((role,) =>
+					(role.items ?? []).flatMap((item,) =>
+						item.ref && !existingNames.has(item.ref,) ? [item.ref,] : [],
+					),
+				);
+				if (outputsNeededFirst && missing.length > 0) {
+					throw new ClientValidationError(
+						`Output datasets ${
+							missing.join(", ",)
+						} do not exist and no managed dataset in the project names a connection to create them on.`,
+						"missing_required_flag",
+						"Pass --output-connection CONN (dss connection list), or create the outputs first with dss dataset create-managed.",
+						{ missingOutputs: missing, },
+					);
+				}
+				return;
+			}
 			for (const role of Object.values(outputRoles,)) {
 				for (const item of role.items ?? []) {
 					if (!item.ref || existingNames.has(item.ref,)) continue;
@@ -858,7 +946,7 @@ export class RecipesResource extends BaseResource {
 
 		try {
 			try {
-				if (rawConnection) await provisionOutputDatasets();
+				if (rawConnection || outputsNeededFirst) await provisionOutputDatasets();
 				finalRecipeName = requireRecipeName(await createRecipe(),);
 			} catch (error) {
 				if (!shouldRetryRecipeCreateWithOutputProvisioning(error,)) {
@@ -871,6 +959,81 @@ export class RecipesResource extends BaseResource {
 		} catch (error) {
 			await rollbackProvisionedDatasets(error,);
 		}
+
+		// A failure while configuring the new recipe must not leave a half-made
+		// recipe whose outputs block a retry ("Output ... is already used"): the
+		// recipe this call created is deleted, then the datasets it provisioned.
+		try {
+			return await this.configureCreatedRecipe(finalRecipeName, {
+				createdDatasets,
+				fuzzyDistance,
+				fuzzyKeys,
+				fuzzyThreshold,
+				grouping,
+				inputDatasets,
+				inputs,
+				joinKeys,
+				normalizedJoinType,
+				opts,
+				outputCount,
+				outputFolder,
+				outputs,
+				pivot,
+				pk,
+				prepareStepList,
+				temporaryOutputDataset,
+				type,
+				usedOutputProvisioningFallback,
+			},);
+		} catch (error) {
+			let recipeDeleted = false;
+			let recipeDeleteError: string | undefined;
+			try {
+				await this.delete(finalRecipeName, pk,);
+				recipeDeleted = true;
+			} catch (deleteError) {
+				recipeDeleteError = deleteError instanceof Error ? deleteError.message : String(deleteError,);
+			}
+			if (error instanceof DataikuError || error instanceof ClientValidationError) {
+				error.details = {
+					...error.details,
+					createdRecipe: finalRecipeName,
+					createdRecipeDeleted: recipeDeleted,
+					...(recipeDeleteError ? { createdRecipeDeleteError: recipeDeleteError, } : {}),
+				};
+			}
+			if (createdDatasets.length === 0) throw error;
+			return rollbackProvisionedDatasets(error,);
+		}
+	}
+
+	/** Configure a just-created recipe from the create options (payload settings, folder output, schema). */
+	private async configureCreatedRecipe(
+		finalRecipeName: string,
+		ctx: CreatedRecipeContext,
+	): Promise<RecipeCreateResult> {
+		const {
+			createdDatasets,
+			fuzzyDistance,
+			fuzzyKeys,
+			fuzzyThreshold,
+			grouping,
+			inputDatasets,
+			inputs,
+			joinKeys,
+			normalizedJoinType,
+			opts,
+			outputCount,
+			outputFolder,
+			outputs,
+			pivot,
+			pk,
+			prepareStepList,
+			temporaryOutputDataset,
+			type,
+			usedOutputProvisioningFallback,
+		} = ctx;
+		const enc = encodeURIComponent(pk,);
 
 		// For join recipes: configure join conditions after creation
 		let joinConfigured = false;
@@ -964,9 +1127,12 @@ export class RecipesResource extends BaseResource {
 			joinConfigured = true;
 		}
 
-		// Grouping keys/aggregates and prepare steps edit the payload DSS created.
+		// Grouping keys/aggregates, pivot settings and prepare steps edit the
+		// payload DSS created; pivot and split payloads always need fixing up
+		// (DSS creates them without a value limit or a split mode).
 		let payloadConfigured = false;
-		if (grouping || prepareStepList.length > 0) {
+		let payloadIssues: RecipePayloadIssue[] | undefined;
+		if (grouping || prepareStepList.length > 0 || type === "pivot" || type === "split") {
 			const rnEnc = encodeURIComponent(finalRecipeName,);
 			const full = await this.client.get<{ recipe: Record<string, unknown>; payload?: string; }>(
 				`/public/api/projects/${enc}/recipes/${rnEnc}`,
@@ -974,15 +1140,66 @@ export class RecipesResource extends BaseResource {
 			const created = parseRecipePayload(full.payload,);
 			const configured = grouping
 				? applyGroupingPayload(created, grouping,)
+				: type === "pivot"
+				? applyPivotPayload(created, pivot,)
+				: type === "split"
+				? applySplitPayload(created, outputCount,)
 				: {
 					...created,
 					steps: [...(Array.isArray(created.steps,) ? created.steps : []), ...prepareStepList,],
 				};
+			const configuredPayload = JSON.stringify(configured,);
 			await this.client.put(`/public/api/projects/${enc}/recipes/${rnEnc}`, {
 				...full,
-				payload: JSON.stringify(configured,),
+				payload: configuredPayload,
 			},);
-			payloadConfigured = true;
+			payloadConfigured = grouping !== undefined || prepareStepList.length > 0 || pivot !== undefined;
+			if (type === "pivot" || type === "split") {
+				payloadIssues = recipePayloadIssues(type, configuredPayload, { outputs, },);
+			}
+		}
+
+		// DSS creates a shell recipe with no pipes, so its stdin is empty and its
+		// stdout is discarded: pipe the sole input and output dataset. It also
+		// creates it with autoInferSchema false, and with an output that has no
+		// schema the run then ends DONE having written no columns: infer the
+		// schema from stdout in that case.
+		let shellParams: Record<string, string | boolean> | undefined;
+		const shellInputRefs = type === "shell"
+			? recipeInputItems({ inputs, },).map((item,) => item.ref,)
+			: [];
+		const shellOutputRefs = type === "shell" && !outputFolder
+			? recipeOutputItems({ outputs, },).map((item,) => item.ref,)
+			: [];
+		if (shellInputRefs.length === 1 || shellOutputRefs.length === 1) {
+			const rnEnc = encodeURIComponent(finalRecipeName,);
+			const full = await this.client.get<{ recipe: Record<string, unknown>; payload?: string; }>(
+				`/public/api/projects/${enc}/recipes/${rnEnc}`,
+			);
+			const params = asRecord(full.recipe.params,) ?? {};
+			const pipeIn = shellInputRefs.length === 1 && !params.pipeIn ? shellInputRefs[0] : undefined;
+			const pipeOut = shellOutputRefs.length === 1 && !params.pipeOut
+				? shellOutputRefs[0]
+				: undefined;
+			const set: Record<string, string | boolean> = {
+				...(pipeIn ? { pipeIn, } : {}),
+				...(pipeOut ? { pipeOut, } : {}),
+			};
+			if (pipeOut && params.autoInferSchema !== true) {
+				try {
+					const schema = await this.client.datasets.schema(pipeOut, pk,);
+					if (schema.columns.length === 0) set.autoInferSchema = true;
+				} catch (error) {
+					if (!(error instanceof DataikuError)) throw error;
+				}
+			}
+			if (Object.keys(set,).length > 0) {
+				await this.client.put(`/public/api/projects/${enc}/recipes/${rnEnc}`, {
+					...full,
+					recipe: { ...full.recipe, params: { ...params, ...set, }, },
+				},);
+				shellParams = set;
+			}
 		}
 
 		let temporaryOutputDatasetDeleted: boolean | undefined;
@@ -1018,7 +1235,12 @@ export class RecipesResource extends BaseResource {
 		// are written: an existing schema is never replaced implicitly.
 		let outputSchemaUpdated: string[] | undefined;
 		let outputSchemaUpdateError: string | undefined;
-		if (!outputFolder && recipeOutputSchemaIsComputable(type,)) {
+		// DSS derives pivot output columns from the pivoted values it reads at
+		// build time (schemaComputation ONLY_IF_NO_METADATA); before a first
+		// build, schema-update answers 500 "Modality lists stored in output
+		// schema are not up-to-date".
+		const outputSchemaComputedAtBuild = type === "pivot";
+		if (!outputFolder && !outputSchemaComputedAtBuild && recipeOutputSchemaIsComputable(type,)) {
 			try {
 				const created = new Set(createdDatasets,);
 				const { updated, } = await this.applySchemaUpdates(
@@ -1043,9 +1265,18 @@ export class RecipesResource extends BaseResource {
 			createdDatasets,
 			joinConfigured,
 			...(payloadConfigured ? { payloadConfigured, } : {}),
+			...(shellParams ? { shellParams, } : {}),
 			outputProvisioningFallbackUsed: usedOutputProvisioningFallback,
 			...(outputSchemaUpdated ? { outputSchemaUpdated, } : {}),
 			...(outputSchemaUpdateError ? { outputSchemaUpdateError, } : {}),
+			...(outputSchemaComputedAtBuild && !outputFolder ? { outputSchemaComputedAtBuild, } : {}),
+			...(payloadIssues
+				? {
+					buildable: payloadIssues.length === 0,
+					...(payloadIssues.length > 0 ? { payloadIssues, } : {}),
+				}
+				: {}),
+			...(fuzzyKeys?.length ? { fuzzyDistanceType: fuzzyDistance ?? "LEVENSHTEIN", } : {}),
 			...(outputFolder ? { outputFolder, } : {}),
 			...(temporaryOutputDataset ? { temporaryOutputDataset, } : {}),
 			...(temporaryOutputDatasetDeleted !== undefined ? { temporaryOutputDatasetDeleted, } : {}),
@@ -1163,12 +1394,13 @@ export class RecipesResource extends BaseResource {
 	 * `recipe.params.envSelection`: when the patch provides it, the whole object
 	 * is replaced (not merged), so switching EXPLICIT_ENV to INHERIT cannot leave
 	 * a stale `envName` behind. `envSelection` outside `recipe.params` is rejected.
+	 * Returns the document sent, to compare with a readback.
 	 */
 	async update(
 		recipeName: string,
 		data: Record<string, unknown>,
 		projectKey?: string,
-	): Promise<void> {
+	): Promise<Record<string, unknown>> {
 		const enc = this.enc(projectKey,);
 		const rnEnc = encodeURIComponent(recipeName,);
 		const current = await this.client.get<Record<string, unknown>>(
@@ -1185,6 +1417,7 @@ export class RecipesResource extends BaseResource {
 			`/public/api/projects/${enc}/recipes/${rnEnc}`,
 			merged,
 		);
+		return merged;
 	}
 
 	/** Replace a full recipe API document. */
@@ -1291,12 +1524,7 @@ export class RecipesResource extends BaseResource {
 			includePayload: true,
 			projectKey: opts?.projectKey,
 		},);
-		if (!result.payload) {
-			throw new ClientValidationError(
-				`Recipe "${recipeName}" has no code payload.`,
-				"validation_failed",
-			);
-		}
+		if (!result.payload) throw missingPayloadError(recipeName, result.recipe.type,);
 		const safeRecipeName = sanitizeFileName(recipeName, "recipe",);
 		const filePath = opts?.outputPath ?? resolve(
 			process.cwd(),
@@ -1315,12 +1543,7 @@ export class RecipesResource extends BaseResource {
 			includePayload: true,
 			projectKey: opts?.projectKey,
 		},);
-		if (!result.payload) {
-			throw new ClientValidationError(
-				`Recipe "${recipeName}" has no code payload.`,
-				"validation_failed",
-			);
-		}
+		if (!result.payload) throw missingPayloadError(recipeName, result.recipe.type,);
 		return result.payload;
 	}
 

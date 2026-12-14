@@ -1,22 +1,32 @@
+import { DataikuError, } from "../../errors.js";
 import {
 	assertDatasetTypeCreatable,
 	buildDatasetCreateBody,
 } from "../../resources/dataset-create.js";
 import {
 	assertImportDatasetName,
+	IMPORT_STAGES,
 	importCollisionError,
 	importStageError,
 	importStagesFor,
 	loadImportInput,
 	readImportSchemaFile,
 } from "../../resources/dataset-file-import.js";
+import {
+	inspectNativeImportInput,
+	KNOWN_DSS_FORMAT_TYPES,
+} from "../../resources/dataset-native-import.js";
 import type { DatasetDataSelection, } from "../../resources/datasets.js";
 import { deepMerge, } from "../../utils/deep-merge.js";
 import { isRecord, } from "../../utils/records.js";
 import { compareStrings, stableHash, } from "../../utils/stable-hash.js";
 import { jsonInput, num, schemaColumnsInput, splitCsvFlag, unknownJsonInput, } from "../coerce.js";
 import { executionMode, } from "../flags.js";
-import { datasetSourceSummary, datasetSqlSourceFromFlags, } from "../helpers/dataset.js";
+import {
+	datasetSourceSummary,
+	datasetSqlSourceFromFlags,
+	nativeImportFromFlags,
+} from "../helpers/dataset.js";
 import { moveCreatedItemsToZone, resolveFlowZoneIdFromFlags, } from "../helpers/flow-zone.js";
 import { enqueueCliWarning, readIfExists, skipResult, } from "../output.js";
 import { commandUsage, withUsage, } from "../syntax.js";
@@ -424,25 +434,44 @@ export const datasetCommands: Record<string, CommandMeta> = withUsage("dataset",
 				);
 			}
 			const pk = f["project-key"] as string | undefined;
+			const merge = f["merge"] === true;
+			if (merge && (metadata === null || typeof metadata !== "object" || Array.isArray(metadata,))) {
+				throw new UsageError("--merge needs a JSON object.", "validation_failed",);
+			}
+			// --merge: the given top-level keys replace the current ones; the rest
+			// (checklists, custom, tags DSS requires) is sent back as read.
+			const next = merge
+				? { ...await c.datasets.metadata(a[0], pk,), ...metadata, }
+				: metadata;
 			if (executionMode(f,).dryRun) {
-				// Zero HTTP: the replacement JSON is validated and echoed as-is;
-				// current server state is intentionally not fetched (faithful
-				// replace means the PUT body is exactly this object).
+				// Without --merge, zero HTTP: the replacement JSON is validated and
+				// echoed as-is (faithful replace means the PUT body is exactly this object).
 				return {
 					dryRun: true,
 					action: "metadata-set",
 					resource: "dataset",
 					name: a[0],
-					next: metadata,
+					...(merge ? { merge, } : {}),
+					next,
 				};
 			}
-			const updated = await c.datasets.updateMetadata(a[0], metadata, pk,);
-			return { updated: a[0], resource: "dataset", metadata: updated, };
+			try {
+				const updated = await c.datasets.updateMetadata(a[0], next, pk,);
+				return { updated: a[0], resource: "dataset", metadata: updated, };
+			} catch (error) {
+				// DSS rejects a partial object ("checklists are missing"): point at --merge.
+				if (!merge && error instanceof DataikuError && error.status === 400) {
+					error.retryHint =
+						"metadata-set replaces the whole object. Pass --merge to change only the given fields, or send the full object from dss dataset metadata with your edits.";
+				}
+				throw error;
+			}
 		},
 		description:
-			"Replace dataset-level metadata with the given JSON object (faithful PUT: GET, edit, PUT full object; no merge).",
+			"Replace dataset-level metadata with the given JSON object (faithful PUT: GET, edit, PUT full object). --merge sends the current metadata with the given top-level fields replaced (e.g. only description).",
 		examples: [
 			`dss dataset metadata-set orders --data '{"label":"Orders","tags":["prod"]}' --dry-run`,
+			`dss dataset metadata-set orders --data '{"description":"Cleaned orders"}' --merge`,
 			'echo \'{"label":"Orders"}\' | dss dataset metadata-set orders --stdin',
 		],
 	},
@@ -614,6 +643,57 @@ export const datasetCommands: Record<string, CommandMeta> = withUsage("dataset",
 			const schemaFile = f["schema-file"] as string | undefined;
 			const requestedFormat = f["format"] as string | undefined;
 			assertImportDatasetName(name,);
+			const native = nativeImportFromFlags(f, localPath,);
+			if (native) {
+				if (executionMode(f,).dryRun) {
+					const input = inspectNativeImportInput(localPath, name, native,);
+					const projectKey = c.resolveProjectKey(pk,);
+					try {
+						const existing = (await c.datasets.list(projectKey,)).find((d,) => d.name === name,);
+						if (existing) throw importCollisionError(name, projectKey,);
+					} catch (error) {
+						throw importStageError(
+							error,
+							"check",
+							["validate",],
+							false,
+							name,
+							projectKey,
+							IMPORT_STAGES,
+							undefined,
+							true,
+						);
+					}
+					return {
+						dryRun: true,
+						action: "import-file",
+						resource: "dataset",
+						name,
+						projectKey,
+						mode: "native",
+						fileName: input.fileName,
+						bytes: input.bytes,
+						formatType: input.formatType ?? null,
+						formatParams: input.formatParams ?? null,
+						plannedStages: [...IMPORT_STAGES,],
+					};
+				}
+				const imported = await c.datasets.importFileNative(name, localPath, {
+					projectKey: pk,
+					...native,
+				},);
+				if (imported.rows === 0) {
+					enqueueCliWarning({
+						code: "dataset_import_no_rows",
+						message:
+							`DSS reads no rows from '${name}' with format ${imported.formatType}. If the file holds data, set the format: dss dataset update ${name} --data '{"formatParams":{...}}' (XML: rootPath; Excel: sheets), or delete it and rerun import-file with --format-type/--format-params.`,
+						dataset: name,
+						formatType: imported.formatType,
+					},);
+				}
+				const { datasetName: nativeName, ...nativeRest } = imported;
+				return { imported: nativeName, resource: "dataset", ...nativeRest, };
+			}
 			const columns = schemaFile === undefined ? undefined : readImportSchemaFile(schemaFile, name,);
 			if (executionMode(f,).dryRun) {
 				// Same local validation and name check as the real run; nothing is written.
@@ -661,11 +741,13 @@ export const datasetCommands: Record<string, CommandMeta> = withUsage("dataset",
 			return { imported: datasetName, resource: "dataset", ...rest, };
 		},
 		description:
-			"Create a new UploadedFiles dataset from a local file: csv, tsv, csv-semicolon, json (array of objects), jsonl, xlsx, parquet (--format, else the extension). Validates locally, refuses an existing name; --schema-file types columns (not xlsx). A mutation is never replayed; errors name lastConfirmedStage and failedStage. README has limits.",
+			"New UploadedFiles dataset from a local file; refuses existing names. Canonical (--format, or .csv/.tsv/.tab/.json/.jsonl/.ndjson/.xlsx/.parquet): decoded locally. Native (--native, other files): uploaded as is, DSS detects format and schema, rows are read back. Errors name failedStage.",
 		examples: [
 			"dss dataset import-file customers ./customers.csv",
 			"dss dataset import-file events ./events.jsonl --schema-file ./events.schema.json --project-key MYPROJ",
 			"dss dataset import-file orders ./export.txt --format csv-semicolon",
+			"dss dataset import-file budget ./budget.xlsx --native --sheet Q3",
+			'dss dataset import-file stock ./stock.txt --format-type fixed --format-params \'{"offsets":"0,5,15"}\'',
 		],
 	},
 	info: {
@@ -821,12 +903,27 @@ export const datasetCommands: Record<string, CommandMeta> = withUsage("dataset",
 			if (executionMode(f,).dryRun) {
 				const current = await c.datasets.get(a[0], pk,);
 				const next = deepMerge(current, data,);
+				const formatType = data["formatType"];
+				if (
+					typeof formatType === "string"
+					&& !(KNOWN_DSS_FORMAT_TYPES as readonly string[]).includes(formatType,)
+				) {
+					enqueueCliWarning({
+						code: "dataset_update_unknown_format_type",
+						message: `formatType "${formatType}" is not a built-in DSS format (${
+							KNOWN_DSS_FORMAT_TYPES.join(", ",)
+						}); unless a plugin provides it, the update will fail and be written back.`,
+						dataset: a[0],
+						formatType,
+					},);
+				}
 				return { dryRun: true, action: "update", resource: "dataset", name: a[0], current, next, };
 			}
 			await c.datasets.update(a[0], data, pk,);
 			return { updated: a[0], resource: "dataset", };
 		},
-		description: "Update dataset settings via JSON merge.",
+		description:
+			"Update dataset settings via JSON merge; an unknown formatType is reverted and fails.",
 		examples: [
 			'dss dataset update orders --data \'{"tags":["production"]}\' --dry-run',
 			"echo '{\"tags\":[]}' | dss dataset update orders --stdin",

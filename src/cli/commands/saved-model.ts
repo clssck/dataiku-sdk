@@ -95,7 +95,8 @@ export function savedModelDeleteVersionsInput(
 export const savedModelCommands: Record<string, CommandMeta> = withUsage("saved-model", {
 	list: {
 		handler: (c, _a, f,) => c.savedModels.list(f["project-key"] as string | undefined,),
-		description: "List saved models in a project.",
+		description:
+			"List saved models in a project. versionsCount is counted from each model's versions (DSS's list reports 0 even for trained models); DSS's placeholder createdOn/lastModifiedOn of 0 are omitted (saved-model get has creationTag and versionTag).",
 		examples: ["dss saved-model list --project-key PROJECT",],
 	},
 	"create-external": {

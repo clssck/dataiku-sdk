@@ -15,6 +15,7 @@ import { resolveAdminManagedStorageConnection, } from "./connections.js";
 import { buildDatasetCreateBody, } from "./dataset-create.js";
 import {
 	assertImportDatasetName,
+	IMPORT_STAGES,
 	importCollisionError,
 	type ImportColumn,
 	type ImportFormat,
@@ -24,6 +25,12 @@ import {
 	importStoredFormat,
 	loadImportInput,
 } from "./dataset-file-import.js";
+import {
+	inspectNativeImportInput,
+	KNOWN_DSS_FORMAT_TYPES,
+	NATIVE_IMPORT_COUNT_CAP,
+	type NativeImportOptions,
+} from "./dataset-native-import.js";
 import { dssTask, } from "./futures.js";
 
 import type {
@@ -174,6 +181,67 @@ export interface ImportDatasetFileResult {
 	schemaSource: "header" | "explicit" | "inferred" | "detected";
 	bomRemoved: boolean;
 	stages: ImportStage[];
+}
+
+export interface NativeImportDatasetFileOptions extends NativeImportOptions {
+	projectKey?: string;
+}
+
+export interface NativeImportDatasetFileResult {
+	datasetName: string;
+	projectKey: string;
+	mode: "native";
+	/** Name of the uploaded file: the local file's own name. */
+	fileName: string;
+	/** Bytes uploaded: the local file, unchanged. */
+	bytes: number;
+	/** The format DSS stored and reads the file with. */
+	formatType: string;
+	formatParams: Record<string, unknown>;
+	/** `detected`: DSS chose the format; `explicit`: the options forced the type or parameters. */
+	formatSource: "detected" | "explicit";
+	/** Rows DSS read back after the import; a lower bound when `rowsExact` is false. */
+	rows: number;
+	rowsExact: boolean;
+	columns: Array<{ name: string; type: string; }>;
+	schemaSource: "detected";
+	stages: ImportStage[];
+}
+
+/** What DSS's format detection (`testAndDetectSettings/fsLike`) reported. */
+interface FormatDetection {
+	ok: boolean;
+	type: string | undefined;
+	params: Record<string, unknown> | undefined;
+	columns: DatasetSchemaColumnInput[];
+	errorMessage: string | undefined;
+}
+
+/** DSS could not read the uploaded file: with the format it chose, or with the requested one. */
+function detectionFailure(
+	detection: FormatDetection,
+	fileName: string,
+	requestedType: string | undefined,
+): ClientValidationError {
+	const as = requestedType !== undefined
+		? `as ${requestedType}`
+		: detection.type !== undefined
+		? `(it detected ${detection.type})`
+		: "in any format it detects";
+	const reason = detection.errorMessage !== undefined
+		? `: ${detection.errorMessage}`
+		: detection.ok && detection.columns.length === 0
+		? ": it found no columns"
+		: "";
+	return new ClientValidationError(
+		`DSS could not read ${fileName} ${as}${reason}.`,
+		"validation_failed",
+		undefined,
+		{
+			...(detection.type !== undefined ? { detectedFormatType: detection.type, } : {}),
+			...(requestedType !== undefined ? { requestedFormatType: requestedType, } : {}),
+		},
+	);
 }
 // ---------------------------------------------------------------------------
 // Helpers: TSV → CSV streaming conversion
@@ -1774,24 +1842,184 @@ export class DatasetsResource extends BaseResource {
 	}
 
 	/**
-	 * Ask DSS to detect the format and schema of an UploadedFiles dataset's file
-	 * (`POST /actions/testAndDetectSettings/fsLike`, what dataikuapi's
-	 * `autodetect_settings` calls), wait for the future, and return what it
-	 * found. Anything but a usable Excel detection is refused.
+	 * Create a new UploadedFiles dataset holding one local file exactly as it
+	 * is, and let DSS read it: upload the file under its own name, detect the
+	 * format and schema (`POST /actions/testAndDetectSettings/fsLike`, what
+	 * dataikuapi's `autodetect_settings` calls), and, when the options force a
+	 * format type or parameters (`sheet`, `rootPath`, `formatParams`), store
+	 * them over the detected parameters of the same type and detect the schema
+	 * again under them. Then store the schema and format, read the settings
+	 * back, and count the rows DSS reads (up to {@link NATIVE_IMPORT_COUNT_CAP}).
+	 * Parquet and ORC files are refused before any request: DSS reads them only
+	 * from HDFS. As with {@link importFile}, an existing dataset is never
+	 * touched, no mutation is replayed or rolled back, and a failure reports the
+	 * last confirmed and the failed stage in `details`.
 	 */
-	private async detectUploadedFormat(
+	async importFileNative(
+		datasetName: string,
+		localPath: string,
+		opts: NativeImportDatasetFileOptions = {},
+	): Promise<NativeImportDatasetFileResult> {
+		const projectKey = this.resolveProjectKey(opts.projectKey,);
+		assertImportDatasetName(datasetName,);
+		const input = inspectNativeImportInput(localPath, datasetName, opts,);
+		const stages = IMPORT_STAGES;
+		const completed: ImportStage[] = ["validate",];
+		let stage: ImportStage = "check";
+		let created = false;
+		const base = `/public/api/projects/${encodeURIComponent(projectKey,)}/datasets/${
+			encodeURIComponent(datasetName,)
+		}`;
+		let format: { formatType: string; formatParams: Record<string, unknown>; } | undefined;
+		let columns: Array<{ name: string; type: string; }> = [];
+		let rows = 0;
+		let rowsExact = true;
+		try {
+			const existing = (await this.list(projectKey,)).find((dataset,) =>
+				dataset.name === datasetName,
+			);
+			if (existing) throw importCollisionError(datasetName, projectKey,);
+			completed.push("check",);
+			stage = "create";
+			await this.create({ datasetName, dsType: "UploadedFiles", projectKey, },);
+			created = true;
+			completed.push("create",);
+			stage = "upload";
+			await this.client.upload(`${base}/uploaded/files`, localPath, input.fileName,);
+			const stored = await this.listUploadedFiles(datasetName, projectKey,);
+			if (
+				stored.length !== 1 || stored[0].filename !== input.fileName
+				|| stored[0].length !== input.bytes
+			) {
+				throw new ClientValidationError(
+					`DSS did not verify upload of ${input.fileName} to dataset ${datasetName}.`,
+					"validation_failed",
+					undefined,
+					{ expectedBytes: input.bytes, storedFiles: stored.length, },
+				);
+			}
+			completed.push("upload",);
+			stage = "detect";
+			let detection = await this.detectFileFormat(datasetName, projectKey, true,);
+			if (input.formatParams !== undefined) {
+				const type = input.formatType ?? (detection.ok ? detection.type : undefined);
+				if (type === undefined) throw detectionFailure(detection, input.fileName, undefined,);
+				const formatParams = {
+					...(detection.ok && detection.type === type ? detection.params : undefined),
+					...input.formatParams,
+				};
+				await this.update(datasetName, { formatType: type, formatParams, }, projectKey,);
+				detection = await this.detectFileFormat(datasetName, projectKey, false,);
+				if (detection.ok && detection.type !== type) {
+					throw new ClientValidationError(
+						`DSS read ${input.fileName} as format "${detection.type}" instead of the requested "${type}".`,
+						"validation_failed",
+					);
+				}
+				if (!detection.ok) throw detectionFailure(detection, input.fileName, type,);
+			}
+			if (
+				!detection.ok || detection.type === undefined || detection.params === undefined
+				|| detection.columns.length === 0
+			) {
+				throw detectionFailure(detection, input.fileName, input.formatType,);
+			}
+			format = { formatType: detection.type, formatParams: detection.params, };
+			columns = detection.columns.map(({ name, type, },) => ({ name, type, }),);
+			const schemaColumns = detection.columns;
+			completed.push("detect",);
+			stage = "schema";
+			await this.updateSchema(datasetName, schemaColumns, projectKey,);
+			completed.push("schema",);
+			stage = "format";
+			await this.update(datasetName, format, projectKey,);
+			completed.push("format",);
+			stage = "verify";
+			const details = await this.get(datasetName, projectKey,);
+			const storedColumns = details.schema?.columns ?? [];
+			const storedParams: Record<string, unknown> = isRecord(details.formatParams,)
+				? details.formatParams
+				: {};
+			if (
+				details.type?.toLowerCase() !== "uploadedfiles"
+				|| details.formatType !== format.formatType
+				|| !isRecord(details.formatParams,)
+				|| Object.entries(input.formatParams ?? {},).some(([key, value,],) =>
+					JSON.stringify(storedParams[key],) !== JSON.stringify(value,),
+				)
+				|| storedColumns.length !== columns.length
+				|| storedColumns.some((column, index,) =>
+					column.name !== columns[index].name || column.type !== columns[index].type,
+				)
+			) {
+				throw new ClientValidationError(
+					`DSS did not store the expected schema or format for dataset ${datasetName}.`,
+					"validation_failed",
+				);
+			}
+			const { res, readSessionId, } = await this.dataStream(
+				datasetName,
+				NATIVE_IMPORT_COUNT_CAP + 1,
+				projectKey,
+				undefined,
+			);
+			if (res.body) {
+				const counted = await collectTsvRowCount(
+					res.body,
+					NATIVE_IMPORT_COUNT_CAP + 1,
+					Math.max(1, this.client.getRequestTimeoutMs(),),
+				);
+				rows = counted.count;
+				rowsExact = !counted.bounded;
+				if (rowsExact) await this.verifyStreamComplete(datasetName, projectKey, readSessionId,);
+			}
+			completed.push("verify",);
+		} catch (error) {
+			throw importStageError(
+				error,
+				stage,
+				completed,
+				created,
+				datasetName,
+				projectKey,
+				stages,
+				format ? { ...format, } : undefined,
+				true,
+			);
+		}
+		return {
+			datasetName,
+			projectKey,
+			mode: "native",
+			fileName: input.fileName,
+			bytes: input.bytes,
+			formatType: format.formatType,
+			formatParams: format.formatParams,
+			formatSource: input.formatParams === undefined ? "detected" : "explicit",
+			rows,
+			rowsExact,
+			columns,
+			schemaSource: "detected",
+			stages: [...stages,],
+		};
+	}
+
+	/**
+	 * Ask DSS to read an UploadedFiles dataset's files
+	 * (`POST /actions/testAndDetectSettings/fsLike`) and wait for the future.
+	 * `detectPossibleFormats: true` lets DSS choose the format; `false` keeps
+	 * the stored format and detects only the schema under it.
+	 */
+	private async detectFileFormat(
 		datasetName: string,
 		projectKey: string,
-	): Promise<{
-		formatType: string;
-		formatParams: Record<string, unknown>;
-		columns: DatasetSchemaColumnInput[];
-	}> {
+		detectPossibleFormats: boolean,
+	): Promise<FormatDetection> {
 		const endpoint = `/public/api/projects/${encodeURIComponent(projectKey,)}/datasets/${
 			encodeURIComponent(datasetName,)
 		}/actions/testAndDetectSettings/fsLike`;
 		const task = dssTask(
-			await this.client.post(endpoint, { detectPossibleFormats: true, inferStorageTypes: true, },),
+			await this.client.post(endpoint, { detectPossibleFormats, inferStorageTypes: true, },),
 			"Format detection",
 		);
 		const settled = await this.client.futures.waitTask(task, { timeoutMs: 120_000, },);
@@ -1806,28 +2034,56 @@ export class DatasetsResource extends BaseResource {
 		const detection = isRecord(format,) ? format["schemaDetection"] : undefined;
 		const newSchema = isRecord(detection,) ? detection["newSchema"] : undefined;
 		const rawColumns = isRecord(newSchema,) ? newSchema["columns"] : undefined;
+		const columns = Array.isArray(rawColumns,)
+				&& rawColumns.every((column,) =>
+					isRecord(column,) && typeof column["name"] === "string"
+					&& typeof column["type"] === "string",
+				)
+			? rawColumns as DatasetSchemaColumnInput[]
+			: [];
+		return {
+			ok: isRecord(format,) && format["ok"] === true,
+			type: isRecord(format,) && typeof format["type"] === "string" ? format["type"] : undefined,
+			params: isRecord(format,) && isRecord(format["params"],) ? format["params"] : undefined,
+			columns,
+			errorMessage: isRecord(format,) && typeof format["errorMessage"] === "string"
+				? format["errorMessage"]
+				: undefined,
+		};
+	}
+
+	/**
+	 * Detect the format and schema of an uploaded workbook. Anything but a
+	 * usable Excel detection is refused.
+	 */
+	private async detectUploadedFormat(
+		datasetName: string,
+		projectKey: string,
+	): Promise<{
+		formatType: string;
+		formatParams: Record<string, unknown>;
+		columns: DatasetSchemaColumnInput[];
+	}> {
+		const detection = await this.detectFileFormat(datasetName, projectKey, true,);
 		if (
-			!isRecord(format,) || format["ok"] !== true || typeof format["type"] !== "string"
-			|| !isRecord(format["params"],) || !Array.isArray(rawColumns,) || rawColumns.length === 0
-			|| !rawColumns.every((column,) =>
-				isRecord(column,) && typeof column["name"] === "string" && typeof column["type"] === "string",
-			)
+			!detection.ok || detection.type === undefined || detection.params === undefined
+			|| detection.columns.length === 0
 		) {
 			throw new ClientValidationError(
 				"DSS could not detect a format and schema for the uploaded workbook.",
 				"validation_failed",
 			);
 		}
-		if (format["type"] !== "excel") {
+		if (detection.type !== "excel") {
 			throw new ClientValidationError(
-				`DSS detected the uploaded workbook as format "${format["type"]}", not excel.`,
+				`DSS detected the uploaded workbook as format "${detection.type}", not excel.`,
 				"validation_failed",
 			);
 		}
 		return {
-			formatType: format["type"],
-			formatParams: format["params"],
-			columns: rawColumns as DatasetSchemaColumnInput[],
+			formatType: detection.type,
+			formatParams: detection.params,
+			columns: detection.columns,
 		};
 	}
 
@@ -1851,7 +2107,13 @@ export class DatasetsResource extends BaseResource {
 		return { source: sourceName, target: targetName, projectKey: pk, created, settings, };
 	}
 
-	/** Update a dataset by deep-merging a patch into the current definition. */
+	/**
+	 * Update a dataset by deep-merging a patch into the current definition.
+	 * A patch that sets `formatType` is read back: DSS stores an unknown format
+	 * type without `formatParams` (and the dataset then fails at its first
+	 * read), so in that case the previous settings are written back and the
+	 * update fails with the known format types.
+	 */
 	async update(
 		datasetName: string,
 		data: Record<string, unknown>,
@@ -1859,13 +2121,33 @@ export class DatasetsResource extends BaseResource {
 	): Promise<void> {
 		const dsEnc = encodeURIComponent(datasetName,);
 		const pkEnc = this.enc(projectKey,);
-		const current = await this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${pkEnc}/datasets/${dsEnc}`,
-		);
+		const endpoint = `/public/api/projects/${pkEnc}/datasets/${dsEnc}`;
+		const current = await this.client.get<Record<string, unknown>>(endpoint,);
 		const merged = deepMerge(current, data,);
-		await this.client.put<Record<string, unknown>>(
-			`/public/api/projects/${pkEnc}/datasets/${dsEnc}`,
-			merged,
+		await this.client.put<Record<string, unknown>>(endpoint, merged,);
+		const formatType = data["formatType"];
+		if (typeof formatType !== "string") return;
+		const after = await this.client.get<Record<string, unknown>>(endpoint,);
+		if (after["formatType"] === formatType && isRecord(after["formatParams"],)) return;
+		const knownFormatTypes = [...KNOWN_DSS_FORMAT_TYPES,];
+		const hint = `Use a formatType DSS knows (built in: ${
+			knownFormatTypes.join(", ",)
+		}; plugins can add more) with a formatParams object. To copy working settings, read formatType and formatParams from a dataset DSS detected (dss dataset get OTHER) or let dss dataset import-file --native detect them.`;
+		let restored = true;
+		try {
+			await this.client.put<Record<string, unknown>>(endpoint, current,);
+		} catch {
+			restored = false;
+		}
+		throw new ClientValidationError(
+			`DSS does not recognize formatType "${formatType}" for dataset ${datasetName}: it stored no format parameters. ${
+				restored
+					? "The previous settings were written back."
+					: `Writing the previous settings back failed, so the dataset keeps the unusable format; set a valid one with dss dataset update ${datasetName}.`
+			}`,
+			"validation_failed",
+			hint,
+			{ datasetName, formatType, knownFormatTypes, restored, },
 		);
 	}
 

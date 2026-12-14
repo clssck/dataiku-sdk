@@ -349,11 +349,19 @@ dss dataset upload-file uploaded_input ./new.csv --file-name new.csv --project-k
 dss dataset import-file customers ./customers.csv --project-key MYPROJ
 dss dataset import-file events ./events.jsonl --schema-file events.schema.json --project-key MYPROJ
 dss dataset import-file orders ./export.txt --format csv-semicolon --project-key MYPROJ
+dss dataset import-file budget ./budget.xlsx --native --sheet Q3 --project-key MYPROJ
+dss dataset import-file stock ./stock.txt --format-type fixed --format-params '{"offsets":"0,5,15"}' --project-key MYPROJ
 dss dataset assert-count jmp_doe_ready --expected 12 --project-key MYPROJ
 dss dataset assert-schema jmp_doe_ready --data-file expected-schema.json --project-key MYPROJ
+dss data-quality list-rule-types --type ColumnNotEmptyRule
+dss data-quality create-rule jmp_doe_ready --data '{"type":"ColumnNotEmptyRule","columns":["run_id"],"thresholdType":"ENTIRE_COLUMN_NOT_EMPTY"}' --project-key MYPROJ
 dss data-quality assert-results jmp_doe_ready --project-key MYPROJ
 dss recipe get-payload compute_orders --project-key MYPROJ
 dss recipe get-payload compute_orders --output code.py --project-key MYPROJ
+dss recipe list-types
+dss recipe create --type pivot --input orders --output orders_by_cat --pivot-on cat --group-by region --aggregate amount:sum --pivot-values TOP_N:20 --build --project-key MYPROJ
+dss recipe create --type split --input orders --output orders_a,orders_b --build --project-key MYPROJ
+dss dataset metadata-set orders --data '{"description":"Cleaned orders"}' --merge --project-key MYPROJ
 dss install-skill --dry-run
 dss ml-task settings-summary ANALYSIS_ID TASK_ID --project-key MYPROJ
 dss ml-task evaluate ANALYSIS_ID TASK_ID --model-ids ID1,ID2 --project-key MYPROJ
@@ -389,13 +397,21 @@ the command refuses an existing filename before POST instead of triggering DSS's
 For replacement, import a successor project archive containing the desired upload.
 
 `dataset import-file NAME FILE [--format FORMAT] [--schema-file PATH]` creates a new `UploadedFiles`
-dataset from one local file. `--format` is one of `csv`, `tsv`, `csv-semicolon`, `json`, `jsonl`
-(`ndjson` is accepted), `xlsx`, `parquet`; without it the format comes from the extension (`.csv`,
-`.tsv`, `.tab`, `.json`, `.jsonl`, `.ndjson`, `.xlsx`, `.parquet`). Any other extension, and a `.csv`
-whose header only splits on `;` or a tab, is refused until `--format` is given. Nothing else is
-supported: XLS, Avro, ORC, XML, fixed width, and compressed files are refused rather than guessed.
-The file is read once and validated locally before any DSS request; errors name lines, records, and
-columns, never cell values.
+dataset from one local file, in one of two modes:
+
+- **Canonical** (`--format`, or a `.csv`, `.tsv`, `.tab`, `.json`, `.jsonl`, `.ndjson`, `.xlsx`,
+  `.parquet` file without `--native`): the CLI decodes and validates the file locally and uploads
+  it, or for JSON and Parquet a CSV built from it, with a format it sets itself. Output and
+  limits are described below.
+- **Native** (`--native`, any of `--format-type`, `--format-params`, `--sheet`, `--root-path`, or a
+  file with any other extension): the file is uploaded unchanged under its own name and DSS
+  detects its format and schema, as the DSS UI does when you upload a file. See
+  [Native import](#native-import).
+
+`--format` is one of `csv`, `tsv`, `csv-semicolon`, `json`, `jsonl` (`ndjson` is accepted), `xlsx`,
+`parquet`; it cannot be combined with the native options. A `.csv` whose header only splits on `;`
+or a tab is refused until `--format` is given. In canonical mode the file is read once and validated
+locally before any DSS request; errors name lines, records, and columns, never cell values.
 
 | Format | Input limit | What DSS stores |
 | --- | --- | --- |
@@ -433,6 +449,42 @@ to repeat a write that was confirmed. `--plan` validates the local file offline 
 (for Parquet it stops at the file's metadata; JSON, CSV, and XLSX are checked in full); `--dry-run`
 decodes everything and also checks the name against the project.
 
+### Native import
+
+A native import runs the same stages, with `detect` after the upload: DSS's format detection
+(`testAndDetectSettings/fsLike`, what the official Python client's `autodetect_settings` calls)
+chooses the format type and parameters and the schema. DSS reads, among others, JSON arrays and
+JSON Lines (`json`), Avro (`avro`), XML (`xml`), XLS and XLSX workbooks (`excel`), gzip-compressed
+CSV (`csv`; the `.gz` extension tells DSS to decompress), and fixed-width text (`fixed`). When
+detection needs help:
+
+- `--sheet NAME` reads that Excel worksheet (default: the first); it implies `--format-type excel`.
+- `--root-path /root/items/item` makes those XML elements the records; it implies `--format-type xml`.
+- `--format-type TYPE` forces the DSS format type (`csv`, `fixed`, `excel`, `json`, `xml`, `avro`,
+  `line`, `geojson`, `shapefile`, `sas`, `syslog`).
+- `--format-params JSON` sets DSS format parameters, for example fixed-width start offsets
+  `{"offsets":"0,5,15"}` or a CSV separator.
+
+Given any of these, the parameters are merged over what DSS detected for the same type (or used
+alone when DSS detected another type), stored, and DSS detects the schema again under them. The
+command then stores the schema and format, reads the settings back, and counts the rows DSS reads
+(`rows`, exact up to 1,000,000; past that `rowsExact` is `false`). A result with `rows: 0` comes
+with a `dataset_import_no_rows` warning. The result reports `mode: "native"`, `formatType`,
+`formatParams`, `formatSource` (`detected` or `explicit`), and the detected `columns`.
+`--schema-file` does not apply; change types afterwards with `dataset refresh-schema`.
+
+Parquet and ORC files (by extension or file signature) and `--format-type parquet` are refused
+before any request: DSS reads them only from HDFS datasets, and an `UploadedFiles` dataset is not
+one. Import Parquet in canonical mode instead. If detection fails after the upload, the error
+(`failedStage: detect`) says how to retry with explicit options. `--dry-run` checks the file and the
+name; `--plan` lists the requests offline.
+
+`dataset update` reads the dataset back after a patch that sets `formatType`. DSS accepts an
+unknown type such as `fixedWidth` and stores it without `formatParams`, so the dataset fails only
+when it is read. In that case the command writes the previous settings back and fails with
+`validation_failed`, listing the built-in format types. Plugins can add format types, so the list
+is not checked before the write.
+
 `dataset preview` returns `truncated` and `limit`; it probes one row past the requested cap instead
 of presenting a capped sample as an exact count. `dataset assert-count`, `dataset assert-schema`,
 and `data-quality assert-results` return `satisfied` and exit `4`/`assertion_failed` on a failed
@@ -462,6 +514,29 @@ For a focused review, `dss project diagnose --project-key KEY` combines health c
 bounded failure details, recipe code, input schemas, managed storage and environment evidence.
 Inspect reported gaps and limits. Follow `next` for missing facts. `optionalNext` is for
 deeper investigation, not a requirement to fetch logs when the failure is already explained.
+
+### Visual recipes
+
+`recipe list-types` lists the recipe types DSS accepts (`generate_features`, `extract_failed_rows`,
+`sampling`, `topn`, `vstack`, `fuzzyjoin`, ...) and, for window, topn, grouping, pivot, split,
+join/fuzzyjoin and shell, the payload fields DSS reads. `recipe create` refuses an unknown type
+before any request, with suggestions. It writes a buildable payload for pivot (`--pivot-on`, rows
+`--group-by`, `--aggregate`, `--pivot-values TOP_N[:N]|AT_LEAST_N_OCC:N|NO_LIMIT|EXPLICIT:V1,V2`)
+and split (`--output A,B` creates every output, `--build` builds them all; `mode` RANDOM), pipes a
+shell recipe's sole input and output (`pipeIn`/`pipeOut`), and reports `buildable: false` with
+`payloadIssues` otherwise. A pivot's output columns come from its first build, so DSS refuses
+`update-schema` before it (a non-retryable error). If configuring the new recipe fails, the recipe
+and the datasets the command created are deleted (`details.createdRecipeDeleted`,
+`createdDatasetsDeleted`) so a retry does not hit "Output ... is already used".
+
+DSS stores any visual payload but ignores unknown fields. `recipe set-payload` and `recipe update`
+refuse fields DSS would ignore or fail on (`payloadIssues`) unless `--force`, and after the write
+list in `droppedFields` any field the server readback does not keep. `recipe update` rejects
+top-level keys other than `recipe` and `payload` (DSS drops them): nest definition fields such as
+`description` under `recipe`.
+
+`dataset metadata-set` replaces the whole metadata object; `--merge` sends the current metadata
+with only the given top-level fields replaced.
 
 ### Models and dashboards
 

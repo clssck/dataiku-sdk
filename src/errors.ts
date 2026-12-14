@@ -427,7 +427,21 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 			category: "validation",
 			retryable: false,
 			retryHint:
-				"Dataset files are missing on storage. Build/materialize the dataset or upstream recipes before preview/download.",
+				"Dataset files are missing on storage: the dataset was never built. Build it first (dss job build-and-wait DATASET --build-mode RECURSIVE_BUILD), then preview, download, or create the recipe that reads it.",
+		};
+	}
+
+	// DSS declining to compute a recipe's output schema from its settings is
+	// the same answer on every attempt (e.g. a pivot before its first build).
+	const isSchemaComputationRefused = status >= 500
+		&& (lowerBody.includes("recipeschemacomputer$dontwanttocompute",)
+			|| lowerBody.includes("modality lists stored in output schema",));
+	if (isSchemaComputationRefused) {
+		return {
+			category: "validation",
+			retryable: false,
+			retryHint:
+				"DSS will not compute this output schema from the recipe settings; retrying cannot help. Pivot outputs get their columns from the data: build the recipe (dss recipe run NAME --wait), which writes the schema. Otherwise fix the recipe settings first.",
 		};
 	}
 
@@ -673,4 +687,45 @@ export class DataikuError extends Error {
 			}`,
 		};
 	}
+}
+
+/**
+ * The Java exception class DSS named in a JSON error body (`errorType`). Its
+ * presence proves DSS itself handled the request, unlike a proxy or transport
+ * failure.
+ */
+export function dssErrorType(error: DataikuError,): string | undefined {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(error.body,);
+	} catch {
+		return undefined;
+	}
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed,)) return undefined;
+	const type = (parsed as Record<string, unknown>).errorType;
+	return typeof type === "string" && type.trim() !== "" ? type : undefined;
+}
+
+/**
+ * The same DSS answer reclassified as a definite failure of the whole
+ * operation (not retryable, never an ambiguous mutation), with a hint naming
+ * the recovery.
+ */
+export function definiteDssFailure(error: DataikuError, retryHint: string,): DataikuError {
+	const failure = new DataikuError(
+		error.status,
+		error.statusText,
+		error.body,
+		error.retry,
+		error.requestId,
+		{
+			target: error.trustedTarget,
+			elapsedMs: error.trustedElapsedMs,
+			bodyTruncated: error.bodyTruncated,
+			definiteFailure: true,
+		},
+	);
+	failure.retryHint = retryHint;
+	if (error.details) failure.details = error.details;
+	return failure;
 }

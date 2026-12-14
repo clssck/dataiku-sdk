@@ -1,10 +1,105 @@
 import type { DataikuClient, } from "../../client.js";
+import type { FutureWaitOptions, } from "../../resources/futures.js";
+import {
+	type StatisticsFutureResponse,
+	statisticsWorksheetBody,
+} from "../../resources/statistics.js";
+import { validateWaitBudgetMs, } from "../../utils/polling.js";
 import { requiredJsonInput, } from "../coerce.js";
 import { executionMode, } from "../flags.js";
+import { taskWaitOptions, } from "../helpers/documentation.js";
 import { encodedProjectEndpoint, planResult, } from "../output.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
 import { requireArgs, } from "../usage.js";
+
+const continuousColumn = (name: string,) => ({ name, type: "CONTINUOUS", });
+const categoricalColumn = (name: string,) => ({ name, type: "CATEGORICAL", });
+
+/**
+ * A worksheet with one card of each common type, each with the fields DSS
+ * requires; DSS fills the rest when it saves the worksheet (verified on DSS 15).
+ */
+const WORKSHEET_EXAMPLE = {
+	name: "Customer stats",
+	dataSpec: {
+		inputDatasetSmartName: "customers",
+		datasetSelection: { partitionSelectionMethod: "ALL", maxRecords: 30000, samplingMethod: "FULL", },
+	},
+	rootCard: {
+		type: "worksheet_root",
+		cards: [
+			{
+				type: "univariate_header",
+				xColumns: [continuousColumn("age",), categoricalColumn("segment",),],
+				showSummary: true,
+				showHistogram: true,
+			},
+			{
+				type: "bivariate_header",
+				xColumns: [continuousColumn("age",),],
+				yColumn: continuousColumn("income",),
+				showScatterPlot: true,
+				showSummary: true,
+			},
+			{
+				type: "correlation_matrix",
+				columns: [continuousColumn("age",), continuousColumn("income",),],
+				metric: "PEARSON",
+				heatmapParams: {},
+			},
+			{
+				type: "fit_distribution",
+				column: continuousColumn("income",),
+				distributions: [{ distribution: { type: "normal", }, },],
+			},
+			{
+				type: "chi2_independence_test",
+				xColumn: categoricalColumn("segment",),
+				yColumn: categoricalColumn("region",),
+			},
+			{
+				type: "ttest_2samp",
+				xColumn: continuousColumn("income",),
+				yColumn: categoricalColumn("churned",),
+			},
+			{
+				type: "oneway_anova",
+				xColumn: continuousColumn("income",),
+				yColumn: categoricalColumn("region",),
+			},
+			{ type: "shapiro", column: continuousColumn("income",), },
+		],
+	},
+};
+
+const RUN_WAIT_NOTE =
+	"Returns the future with a `next` wait argv; --wait returns the computed result.";
+
+/** `--wait` budget, parsed and checked before DSS starts any computation. */
+function statisticsWaitOptions(
+	flags: Record<string, string | boolean>,
+): FutureWaitOptions | undefined {
+	if (flags["wait"] !== true) return undefined;
+	const options = taskWaitOptions(flags,);
+	validateWaitBudgetMs(options.timeoutMs,);
+	return options;
+}
+
+/**
+ * A started statistics run: with `--wait` its settled FutureWaitResult;
+ * otherwise the DSS response, plus a `next` argv when its future is pending.
+ */
+async function statisticsRunResult(
+	client: DataikuClient,
+	response: StatisticsFutureResponse,
+	wait: FutureWaitOptions | undefined,
+): Promise<unknown> {
+	const jobId = typeof response.jobId === "string" ? response.jobId : undefined;
+	if (jobId === undefined || response.hasResult === true) return response;
+	if (wait) return client.futures.wait(jobId, wait,);
+	return { ...response, next: [["dss", "future", "wait", jobId,],], };
+}
 
 const STATISTICS_PLAN_EXIT_CODES = { usage: 1, error: 2, transient: 3, };
 const STATISTICS_FUTURE_PLAN_EXIT_CODES = {
@@ -93,15 +188,18 @@ export const statisticsCommands: Record<string, CommandMeta> = withUsage("statis
 					method: "POST",
 					endpoint: statisticsWorksheetsEndpoint(c, a[0], projectKey,),
 					identifiers: { dataset: a[0], },
-					payload: body,
+					payload: statisticsWorksheetBody(body,),
 				},);
 			}
 			return c.statistics.createWorksheet(a[0], body, projectKey,);
 		},
-		description: "Create a statistics worksheet from a JSON definition.",
+		description:
+			'Create a statistics worksheet (dataSpec.datasetSelection is required). rootCard is {"type":"worksheet_root","cards":[...]}; a single card or card array is wrapped. examplePayload has the required fields of common card types; columns are {name, type: CONTINUOUS|CATEGORICAL}. DSS completes saved cards and names a missing field.',
 		examples: [
-			'dss statistics create-worksheet customers --data \'{"name":"Customer stats","dataSpec":{"inputDatasetSmartName":"customers","datasetSelection":{"partitionSelectionMethod":"ALL","maxRecords":30000,"samplingMethod":"FULL"}}}\'',
+			"dss statistics create-worksheet customers --data-file worksheet.json --dry-run",
+			"dss statistics create-worksheet customers --data-file worksheet.json",
 		],
+		examplePayload: WORKSHEET_EXAMPLE,
 	},
 	"update-worksheet": {
 		handler: async (c, a, f,) => {
@@ -120,12 +218,13 @@ export const statisticsCommands: Record<string, CommandMeta> = withUsage("statis
 					method: "PUT",
 					endpoint: statisticsWorksheetEndpoint(c, a[0], a[1], projectKey,),
 					identifiers: { dataset: a[0], worksheetId: a[1], },
-					payload: body,
+					payload: statisticsWorksheetBody(body,),
 				},);
 			}
 			return c.statistics.updateWorksheet(a[0], a[1], body, projectKey,);
 		},
-		description: "Replace a statistics worksheet definition.",
+		description:
+			"Replace a statistics worksheet definition (get-worksheet, edit, send back). A rootCard that is a single card or a card array is wrapped in worksheet_root; card fields as in create-worksheet's examplePayload.",
 		examples: ["dss statistics update-worksheet customers ws_1 --data-file ws.json",],
 	},
 	"delete-worksheet": {
@@ -165,10 +264,14 @@ export const statisticsCommands: Record<string, CommandMeta> = withUsage("statis
 					asyncKind: "future",
 				},);
 			}
-			return c.statistics.runWorksheet(a[0], a[1], projectKey,);
+			const wait = statisticsWaitOptions(f,);
+			return statisticsRunResult(c, await c.statistics.runWorksheet(a[0], a[1], projectKey,), wait,);
 		},
-		description: "Run a statistics worksheet and return the DSS future response.",
-		examples: ["dss statistics run-worksheet customers ws_1",],
+		description: `Run every card of a statistics worksheet (its saved root card). ${RUN_WAIT_NOTE}`,
+		examples: [
+			"dss statistics run-worksheet customers ws_1 --wait --timeout 300000",
+			"dss statistics run-worksheet customers ws_1",
+		],
 	},
 	"run-card": {
 		handler: async (c, a, f,) => {
@@ -191,10 +294,15 @@ export const statisticsCommands: Record<string, CommandMeta> = withUsage("statis
 					asyncKind: "future",
 				},);
 			}
-			return c.statistics.runCard(a[0], a[1], card, projectKey,);
+			const wait = statisticsWaitOptions(f,);
+			return statisticsRunResult(c, await c.statistics.runCard(a[0], a[1], card, projectKey,), wait,);
 		},
-		description: "Run a single card in a worksheet context.",
-		examples: ["dss statistics run-card customers ws_1 --data-file card.json",],
+		description:
+			`Run one card in a worksheet context. DSS runs it as sent, without the defaults a worksheet save adds: copy a complete card from get-worksheet, or save it and use run-worksheet. ${RUN_WAIT_NOTE}`,
+		examples: [
+			"dss statistics run-card customers ws_1 --data-file card.json --wait",
+			'dss statistics run-card customers ws_1 --data \'{"type":"correlation_matrix","columns":[{"name":"age","type":"CONTINUOUS"},{"name":"income","type":"CONTINUOUS"}],"metric":"PEARSON","heatmapParams":{}}\' --wait',
+		],
 	},
 	"run-computation": {
 		handler: async (c, a, f,) => {
@@ -217,14 +325,18 @@ export const statisticsCommands: Record<string, CommandMeta> = withUsage("statis
 					asyncKind: "future",
 				},);
 			}
-			return c.statistics.runComputation(
-				a[0],
-				a[1],
-				computation,
-				projectKey,
+			const wait = statisticsWaitOptions(f,);
+			return statisticsRunResult(
+				c,
+				await c.statistics.runComputation(a[0], a[1], computation, projectKey,),
+				wait,
 			);
 		},
-		description: "Run a single computation in a worksheet context.",
-		examples: ["dss statistics run-computation customers ws_1 --data-file comp.json",],
+		description:
+			`Run one computation (e.g. {"type":"count"}) in a worksheet context. ${RUN_WAIT_NOTE}`,
+		examples: [
+			'dss statistics run-computation customers ws_1 --data \'{"type":"count"}\' --wait',
+			"dss statistics run-computation customers ws_1 --data-file comp.json",
+		],
 	},
 },);

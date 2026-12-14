@@ -794,7 +794,14 @@ export async function resolveFlowZoneIdFromFlags(
 	if (!zone) return undefined;
 	const zones = await client.flowZones.list(projectKey,);
 	const match = zones.find((candidate,) => candidate.id === zone || candidate.name === zone,);
-	if (!match) throw new UsageError(`Flow zone not found: ${zone}`, "invalid_enum",);
+	if (!match) {
+		throw new UsageError(
+			`Flow zone "${zone}" does not exist in the project.`,
+			"not_found",
+			`Create it with dss flow-zone create --name "${zone}", or use an existing zone (dss flow-zone list), then retry.`,
+			{ zone, existingZones: zones.map((candidate,) => candidate.name ?? candidate.id,), },
+		);
+	}
 	return match.id;
 }
 

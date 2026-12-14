@@ -27,10 +27,12 @@ describe("agent contract accuracy", () => {
 
 		expect(flagByName("recipe", "create", "fuzzy-distance",)?.enumValues,).toEqual([
 			"DAMERAU_LEVENSHTEIN",
+			"LEVENSHTEIN",
 			"HAMMING",
 			"JACCARD",
 			"COSINE",
 			"EUCLIDEAN",
+			"EXACT",
 		],);
 		expect(flagByName("job", "build", "type",)?.enumValues,).toEqual([
 			"DATASET",

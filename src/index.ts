@@ -83,6 +83,11 @@ export {
 } from "./resources/data-collections.js";
 export { DataQualityResource, } from "./resources/data-quality.js";
 export {
+	KNOWN_DSS_FORMAT_TYPES,
+	NATIVE_IMPORT_FORMAT_TYPES,
+	type NativeImportOptions,
+} from "./resources/dataset-native-import.js";
+export {
 	type DatasetBuildValidationResult,
 	type DatasetCloneOptions,
 	type DatasetCloneResult,
@@ -92,6 +97,8 @@ export {
 	DatasetsResource,
 	type ImportDatasetFileOptions,
 	type ImportDatasetFileResult,
+	type NativeImportDatasetFileOptions,
+	type NativeImportDatasetFileResult,
 	type UploadDatasetFileOptions,
 	type UploadDatasetFileResult,
 	type UploadedFileMetadata,

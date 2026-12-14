@@ -2,6 +2,7 @@ import { describe, expect, it, } from "bun:test";
 import { createServer, type IncomingMessage, type ServerResponse, } from "node:http";
 import { type AddressInfo, } from "node:net";
 import { DataikuClient, } from "../src/client.js";
+import { DataikuError, } from "../src/errors.js";
 import { StatisticsResource, } from "../src/resources/statistics.js";
 
 async function readBody(req: IncomingMessage,): Promise<string> {
@@ -262,5 +263,148 @@ describe("StatisticsResource", () => {
 			runCardRequest,
 		],);
 		expect(observedBody,).toEqual({ type: "ks_test", columns: ["amount",], },);
+	});
+});
+
+async function savedBodies(
+	save: (resource: StatisticsResource,) => Promise<unknown>,
+): Promise<unknown[]> {
+	const bodies: unknown[] = [];
+	await withServer(async (req, res,) => {
+		bodies.push(JSON.parse(await readBody(req,),),);
+		sendJson(res, { id: "worksheet-1", },);
+	}, async (url,) => {
+		await save(new StatisticsResource(createClient(url,),),);
+	},);
+	return bodies;
+}
+
+describe("StatisticsResource worksheet root card", () => {
+	const dataSpec = {
+		inputDatasetSmartName: "orders",
+		datasetSelection: { partitionSelectionMethod: "ALL", maxRecords: 30000, samplingMethod: "FULL", },
+	};
+	const univariate = {
+		type: "univariate_header",
+		xColumns: [{ name: "amount", type: "CONTINUOUS", },],
+	};
+	const correlation = {
+		type: "correlation_matrix",
+		columns: [{ name: "amount", type: "CONTINUOUS", }, { name: "qty", type: "CONTINUOUS", },],
+		heatmapParams: {},
+	};
+
+	it("wraps a non-root card or a card array in the worksheet_root card DSS requires", async () => {
+		const bodies = await savedBodies(async (resource,) => {
+			await resource.createWorksheet("orders", { name: "One", dataSpec, rootCard: univariate, },);
+			await resource.createWorksheet("orders", {
+				name: "Many",
+				dataSpec,
+				rootCard: [univariate, correlation,],
+			},);
+			await resource.updateWorksheet("orders", "worksheet-1", {
+				id: "worksheet-1",
+				name: "Updated",
+				dataSpec,
+				rootCard: correlation,
+			},);
+		},);
+
+		expect(bodies,).toEqual([
+			{ name: "One", dataSpec, rootCard: { type: "worksheet_root", cards: [univariate,], }, },
+			{
+				name: "Many",
+				dataSpec,
+				rootCard: { type: "worksheet_root", cards: [univariate, correlation,], },
+			},
+			{
+				id: "worksheet-1",
+				name: "Updated",
+				dataSpec,
+				rootCard: { type: "worksheet_root", cards: [correlation,], },
+			},
+		],);
+	});
+
+	it("sends an existing worksheet_root card unchanged", async () => {
+		const rootCard = {
+			type: "worksheet_root",
+			id: "root-1",
+			confidenceLevel: 0.9,
+			cards: [correlation,],
+		};
+		const bodies = await savedBodies((resource,) =>
+			resource.createWorksheet("orders", { name: "Root", dataSpec, rootCard, },),
+		);
+		expect(bodies,).toEqual([{ name: "Root", dataSpec, rootCard, },],);
+	});
+
+	it("rejects a root card that is neither a card nor a card array before saving", async () => {
+		const bodies = await savedBodies(async (resource,) => {
+			await expect(
+				resource.createWorksheet("orders", {
+					name: "Bad",
+					dataSpec,
+					rootCard: "univariate_header" as unknown as Record<string, unknown>,
+				},),
+			).rejects.toMatchObject({
+				code: "validation_failed",
+				hint: expect.stringContaining("worksheet_root",),
+			},);
+		},);
+		expect(bodies,).toEqual([],);
+	});
+
+	it("reports DSS's null-checker rejection of a worksheet as a definite, non-retryable failure", async () => {
+		const requests: string[] = [];
+		await withServer((req, res,) => {
+			requests.push(`${req.method ?? ""} ${req.url ?? ""}`,);
+			sendJson(res, {
+				errorType: "com.dataiku.dip.utils.NullChecker$UnexpectedNullValue",
+				message:
+					"Unexpected null property: rootCard.cards.0.heatmapParams (com.dataiku.dip.eda.worksheets.cards.CorrelationMatrixCard)",
+			}, 500,);
+		}, async (url,) => {
+			const resource = new StatisticsResource(createClient(url,),);
+			const { heatmapParams: _omitted, ...incomplete } = correlation;
+			for (
+				const save of [
+					() => resource.createWorksheet("orders", { name: "Bad", dataSpec, rootCard: incomplete, },),
+					() =>
+						resource.updateWorksheet("orders", "worksheet-1", {
+							name: "Bad",
+							dataSpec,
+							rootCard: incomplete,
+						},),
+				]
+			) {
+				const error = await save().catch((caught: unknown,) => caught,);
+				expect(error,).toBeInstanceOf(DataikuError,);
+				expect(error,).toMatchObject({
+					status: 500,
+					definiteFailure: true,
+					retryable: false,
+					category: "validation",
+					message: expect.stringContaining("heatmapParams",),
+					retryHint: expect.stringContaining("CONTINUOUS or CATEGORICAL",),
+				},);
+			}
+		},);
+		expect(requests,).toEqual([
+			"POST /public/api/projects/TEST/datasets/orders/statistics/worksheets/",
+			"PUT /public/api/projects/TEST/datasets/orders/statistics/worksheets/worksheet-1",
+		],);
+	});
+
+	it("keeps other DSS failures of a worksheet save unchanged", async () => {
+		await withServer((_req, res,) => {
+			sendJson(res, { errorType: "java.lang.IllegalStateException", message: "boom", }, 500,);
+		}, async (url,) => {
+			const error = await new StatisticsResource(createClient(url,),)
+				.createWorksheet("orders", { name: "Any", dataSpec, },)
+				.catch((caught: unknown,) => caught,);
+			expect(error,).toMatchObject({ status: 500, category: "transient", retryable: true, },);
+			expect((error as DataikuError).definiteFailure,).toBeUndefined();
+		},);
 	});
 });

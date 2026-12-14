@@ -683,20 +683,18 @@ describe("dataset import-file", () => {
 			},);
 		});
 
-		it("refuses unsupported or unknown extensions without a request", async () => {
+		it("refuses an unknown --format without a request and points to the native import", async () => {
 			await withTempDir(async (dir,) => {
 				const file = path.join(dir, "data.txt",);
 				fs.writeFileSync(file, "a\n1\n",);
 				const fake = fakeDss();
 				await withCliServer(fake.handler, async (url,) => {
-					const failure = await dssFailure(["dataset", "import-file", "x", file,], {
-						env: cliEnv(url,),
-					},);
-					expect(errorOf(failure.stdout,).error,).toContain('extension ".txt"',);
 					const bad = await dssFailure(["dataset", "import-file", "x", file, "--format", "yaml",], {
 						env: cliEnv(url,),
 					},);
-					expect(errorOf(bad.stdout,).error,).toContain('Unsupported import format "yaml"',);
+					const error = errorOf(bad.stdout,);
+					expect(error.error,).toContain('Unsupported import format "yaml"',);
+					expect(error.hint,).toContain("--native",);
 				},);
 				expect(fake.requests,).toEqual([],);
 			},);

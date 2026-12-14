@@ -204,6 +204,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"instance-status",
 		"partitions-status",
 		"delete-history",
+		"list-rule-types",
 	],
 	"feature-store": ["list-feature-groups",],
 	future: ["get", "peek", "wait", "abort", "list",],
@@ -258,6 +259,7 @@ const EXPECTED_COMMANDS: Record<string, string[]> = {
 		"clone",
 		"restore",
 		"assert-unchanged",
+		"list-types",
 	],
 	job: [
 		"list",

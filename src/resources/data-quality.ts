@@ -1,3 +1,4 @@
+import { isDeepStrictEqual, } from "node:util";
 import { DataikuError, unexpectedResponseError, } from "../errors.js";
 import type {
 	DataQualityComputeResult,
@@ -25,6 +26,7 @@ import {
 } from "../schemas.js";
 import { deepMerge, } from "../utils/deep-merge.js";
 import { BaseResource, requirePathSegment, } from "./base.js";
+import { validateDataQualityRule, } from "./data-quality-rule-types.js";
 
 export interface DataQualityProjectOptions {
 	projectKey?: string;
@@ -101,6 +103,30 @@ function projectPath(projectKey: string,): string {
 	return `/public/api/projects/${encodeURIComponent(projectKey,)}/data-quality`;
 }
 
+/**
+ * DSS reports an unknown rule `type` (or a field of the wrong JSON shape) as
+ * "Could not parse a DataQualityRule ... unknown type ... possible type values
+ * are: external, valueSet, numericRange", which names only its legacy check
+ * types. A rule of a kind whose id DSS derives (numericRange, valueSet, python)
+ * created without an explicit id collides with the previous one.
+ */
+async function withRuleWriteHint<T,>(write: () => Promise<T>,): Promise<T> {
+	try {
+		return await write();
+	} catch (error) {
+		if (error instanceof DataikuError && error.status === 400) {
+			if (error.body.includes("Could not parse a DataQualityRule",)) {
+				error.retryHint =
+					"DSS could not parse the rule JSON: its type is not a DSS data quality rule type or a field has the wrong JSON shape (DSS's own message lists only its legacy types). Run `dss data-quality list-rule-types` for valid types, required fields, and examples.";
+			} else if (error.body.includes("A rule with the provided id already exists",)) {
+				error.retryHint =
+					'Rule ids are unique per dataset. numericRange, valueSet, and python rules without an explicit id get an id derived from their kind or metric, so a second one collides: set a unique "id" in the rule JSON.';
+			}
+		}
+		throw error;
+	}
+}
+
 export class DataQualityResource extends BaseResource {
 	async rules(datasetName: string, projectKey?: string,): Promise<DataQualityRules> {
 		const pk = this.resolveProjectKey(projectKey,);
@@ -118,10 +144,18 @@ export class DataQualityResource extends BaseResource {
 		opts: DataQualityRuleCreateOptions,
 	): Promise<DataQualityRule> {
 		const pk = this.resolveProjectKey(opts.projectKey,);
-		const raw = await this.client.post(
-			`${dataQualityPath(pk, datasetName,)}/rules`,
-			opts.config,
-		);
+		const path = `${dataQualityPath(pk, datasetName,)}/rules`;
+		validateDataQualityRule(opts.config,);
+		const raw = await withRuleWriteHint(() => this.client.post(path, opts.config,),);
+		if (raw && typeof raw === "object" && !("id" in raw && typeof raw.id === "string")) {
+			// numericRange, valueSet, and python rules created without an id get a
+			// server-derived id that the create response omits: read the stored rule back.
+			const stored = (await this.listRules(datasetName, pk,)).filter((rule,) => {
+				const { id: _id, ...fields } = rule;
+				return isDeepStrictEqual(fields, raw,);
+			},);
+			if (stored.length === 1) return stored[0];
+		}
 		return this.client.safeParse(DataQualityRuleSchema, raw, "dataQuality.createRule",);
 	}
 
@@ -135,12 +169,17 @@ export class DataQualityResource extends BaseResource {
 			current,
 			opts.data,
 		);
+		validateDataQualityRule(next,);
 		const pk = this.resolveProjectKey(opts.projectKey,);
-		await this.client.putVoid(
-			`${dataQualityPath(pk, datasetName,)}/rules/${encodeURIComponent(ruleId,)}`,
-			next,
+		await withRuleWriteHint(() =>
+			this.client.putVoid(
+				`${dataQualityPath(pk, datasetName,)}/rules/${encodeURIComponent(ruleId,)}`,
+				next,
+			),
 		);
-		return this.client.safeParse(DataQualityRuleSchema, next, "dataQuality.updateRule",);
+		// DSS drops fields and enum values it does not know and fills defaults:
+		// return the stored rule, not the merged request body.
+		return this.getRule(datasetName, typeof next.id === "string" ? next.id : ruleId, pk,);
 	}
 
 	async deleteRule(datasetName: string, ruleId: string, projectKey?: string,): Promise<void> {

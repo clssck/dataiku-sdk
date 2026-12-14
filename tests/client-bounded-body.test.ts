@@ -230,7 +230,7 @@ describe("DataikuClient bounded response bodies", () => {
 		await withDataikuServer((_req, res,) => {
 			res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", },);
 			res.flushHeaders();
-			setTimeout(() => res.end("late body",), 500,);
+			setTimeout(() => res.end("late body",), 3000,);
 		}, async (client,) => {
 			const started = Date.now();
 			const failure = await client.getText("/stalled",).catch((error: unknown,) => error,);
@@ -238,7 +238,8 @@ describe("DataikuClient bounded response bodies", () => {
 			expect(failure,).toBeInstanceOf(DataikuError,);
 			expect((failure as DataikuError).status,).toBe(0,);
 			expect((failure as Error).message,).toContain("timed out after 80ms",);
-			expect(elapsed,).toBeLessThan(400,);
+			// Well below the 3s body delay: the client gave up instead of waiting.
+			expect(elapsed,).toBeLessThan(1500,);
 		}, { requestTimeoutMs: 80, },);
 	});
 

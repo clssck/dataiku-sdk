@@ -4,6 +4,10 @@ import type { AppTileOperation, } from "../resources/app-tiles.js";
 import { APP_MANIFEST_CONCURRENCY_CONTROL, } from "../resources/applications.js";
 import { requirePathSegment, } from "../resources/base.js";
 import {
+	validateDataQualityRule,
+	validateDataQualityRulePatch,
+} from "../resources/data-quality-rule-types.js";
+import {
 	assertDatasetTypeCreatable,
 	buildDatasetCreateBody,
 } from "../resources/dataset-create.js";
@@ -13,7 +17,13 @@ import {
 	inspectImportInput,
 	readImportSchemaFile,
 } from "../resources/dataset-file-import.js";
+import {
+	inspectNativeImportInput,
+	NATIVE_IMPORT_COUNT_CAP,
+	type NativeImportOptions,
+} from "../resources/dataset-native-import.js";
 import { schemaPropagationBody, } from "../resources/flow.js";
+import { validateChartInsightPrototype, } from "../resources/insights.js";
 import { mlTaskCreateBody, mlTaskReguessQuery, mlTaskTrainBody, } from "../resources/ml-tasks.js";
 import {
 	deployRunQuery,
@@ -29,6 +39,7 @@ import {
 	validateLibraryPath,
 } from "../resources/project-library.js";
 import { buildRecipeCreateRequest, } from "../resources/recipe-create.js";
+import { statisticsWorksheetBody, } from "../resources/statistics.js";
 import { modelDiagnosticsBody, } from "../resources/trained-model.js";
 import { encodeGitReferencePath, validateGitReferencePath, } from "../utils/git-reference.js";
 import { sanitizeMessagingChannelSecrets, } from "../utils/messaging-channel-secrets.js";
@@ -99,7 +110,7 @@ import { buildRegistryEntry, type CommandRegistryEntry, splitPackageSpec, } from
 import { ambientProjectKey, } from "./env.js";
 import { executionMode, } from "./flags.js";
 import { comparisonPlanShape, type ComparisonResource, } from "./helpers/comparison.js";
-import { datasetSqlSourceFromFlags, } from "./helpers/dataset.js";
+import { datasetSqlSourceFromFlags, nativeImportFromFlags, } from "./helpers/dataset.js";
 import {
 	flowZoneColor,
 	flowZoneMoveItems,
@@ -473,6 +484,101 @@ function uploadPayload(filePath: string,): Record<string, unknown> {
 	};
 }
 
+/** Offline plan of a native `dataset import-file`: the file is checked locally, DSS reads it. */
+function nativeImportPlan(
+	name: string,
+	localPath: string,
+	options: NativeImportOptions,
+	projectKey: string,
+	projectEndpoint: (suffix: string,) => string,
+): Record<string, unknown> {
+	const input = inspectNativeImportInput(localPath, name, options,);
+	const datasetsEndpoint = projectEndpoint("/datasets/",);
+	const datasetEndpoint = projectEndpoint(`/datasets/${encodeURIComponent(name,)}`,);
+	const filesEndpoint = `${datasetEndpoint}/uploaded/files`;
+	const detectEndpoint = `${datasetEndpoint}/actions/testAndDetectSettings/fsLike`;
+	const create = {
+		method: "POST",
+		endpoint: datasetsEndpoint,
+		payload: buildDatasetCreateBody({ projectKey, datasetName: name, dsType: "UploadedFiles", },),
+	};
+	const detect = (detectPossibleFormats: boolean, note: string,) => ({
+		method: "POST",
+		endpoint: detectEndpoint,
+		payload: { detectPossibleFormats, inferStorageTypes: true, },
+		note,
+	});
+	const requests: Array<Record<string, unknown>> = [
+		{ method: "GET", endpoint: datasetsEndpoint, assert: { absent: name, }, },
+		create,
+		{
+			method: "POST",
+			endpoint: filesEndpoint,
+			payload: { ...uploadPayload(localPath,), bytes: input.bytes, },
+		},
+		{
+			method: "GET",
+			endpoint: filesEndpoint,
+			assert: { filename: input.fileName, length: input.bytes, },
+		},
+		detect(true, "returns a DSS future; DSS chooses the format and detects the schema",),
+		...(input.formatParams !== undefined
+			? [
+				{ method: "GET", endpoint: datasetEndpoint, },
+				{
+					method: "PUT",
+					endpoint: datasetEndpoint,
+					payload: "the settings from the preceding GET merged with the format",
+					format: {
+						formatType: input.formatType ?? "the detected format type",
+						formatParams: input.formatParams,
+						mergedOver: "the detected parameters when DSS detected the same type",
+					},
+				},
+				{ method: "GET", endpoint: datasetEndpoint, assert: { formatParams: "stored", }, },
+				detect(false, "returns a DSS future; the schema under the stored format",),
+			]
+			: []),
+		{ method: "PUT", endpoint: `${datasetEndpoint}/schema`, payload: "the schema DSS detected", },
+		{ method: "GET", endpoint: datasetEndpoint, },
+		{
+			method: "PUT",
+			endpoint: datasetEndpoint,
+			payload: "the settings from the preceding GET merged with the detected format",
+		},
+		{ method: "GET", endpoint: datasetEndpoint, assert: { formatParams: "stored", }, },
+		{
+			method: "GET",
+			endpoint: datasetEndpoint,
+			assert: {
+				type: "UploadedFiles",
+				formatType: input.formatType ?? "the detected format type",
+				schema: "the detected columns",
+			},
+		},
+		{
+			method: "GET",
+			endpoint: `${datasetEndpoint}/data/`,
+			query: { format: "tsv-excel-header", limit: NATIVE_IMPORT_COUNT_CAP + 1, },
+			note: "counts the rows DSS reads back",
+		},
+	];
+	return {
+		exact: false,
+		reason:
+			"The create retries with a discovered upload connection when DSS requires one; the format and schema come from DSS's detection of the uploaded file, so the stored settings are known only after apply.",
+		...create,
+		identifiers: {
+			datasetName: name,
+			localPath,
+			fileName: input.fileName,
+			mode: "native",
+			...(input.formatType !== undefined ? { formatType: input.formatType, } : {}),
+		},
+		requests: requests.map((request, index,) => ({ sequence: index + 1, ...request, }),),
+	};
+}
+
 export function commandPlanShape(
 	resource: string,
 	action: string,
@@ -706,6 +812,7 @@ export function commandPlanShape(
 			if (listed !== undefined) prototype.listed = listed;
 			const params = optionalJsonFlag(flags, "params",);
 			if (params !== undefined) prototype.params = params;
+			validateChartInsightPrototype(prototype,);
 			return {
 				method: "POST",
 				endpoint: projectEndpoint("/insights/",),
@@ -739,20 +846,26 @@ export function commandPlanShape(
 				endpoint: projectEndpoint(`/insights/${encodeURIComponent(id,)}/`,),
 				identifiers: { id, },
 			};
-		case "data-quality.create-rule":
+		case "data-quality.create-rule": {
+			const payload = requiredPlanJsonInput(flags, entry.usage,);
+			validateDataQualityRule(payload,);
 			return {
 				method: "POST",
 				endpoint: dataQualityEndpoint(projectKey!, args[0], "/rules",),
 				identifiers: { dataset: args[0], },
-				payload: requiredPlanJsonInput(flags, entry.usage,),
+				payload,
 			};
-		case "data-quality.update-rule":
+		}
+		case "data-quality.update-rule": {
+			const payload = requiredPlanJsonInput(flags, entry.usage,);
+			validateDataQualityRulePatch(payload,);
 			return {
 				method: "PUT",
 				endpoint: dataQualityEndpoint(projectKey!, args[0], `/rules/${encodeURIComponent(args[1],)}`,),
 				identifiers: { dataset: args[0], ruleId: args[1], },
-				payload: requiredPlanJsonInput(flags, entry.usage,),
+				payload,
 			};
+		}
 		case "data-quality.delete-rule":
 			return {
 				method: "DELETE",
@@ -1086,6 +1199,8 @@ export function commandPlanShape(
 		case "dataset.import-file": {
 			const name = args[0];
 			assertImportDatasetName(name,);
+			const native = nativeImportFromFlags(flags, args[1],);
+			if (native) return nativeImportPlan(name, args[1], native, projectKey!, projectEndpoint,);
 			const schemaFile = flags["schema-file"];
 			const requestedFormat = flags["format"];
 			const input = inspectImportInput(
@@ -1214,6 +1329,17 @@ export function commandPlanShape(
 				endpoint: projectEndpoint(`/datasets/${encodeURIComponent(id,)}/metadata`,),
 				identifiers: { name: id, },
 				payload: requiredPlanJsonInput(flags, entry.usage,),
+				...(flags["merge"] === true
+					? {
+						exact: false,
+						reason:
+							"--merge sends the current metadata with these top-level fields replaced; use --dry-run for the merged object.",
+						requests: [{
+							method: "GET",
+							endpoint: projectEndpoint(`/datasets/${encodeURIComponent(id,)}/metadata`,),
+						},],
+					}
+					: {}),
 			};
 		case "dataset.create-managed": {
 			const name = requiredPlanFlag(flags, "name", entry.usage,);
@@ -1322,12 +1448,22 @@ export function commandPlanShape(
 			// Same flag mapping and body construction as the handler and RecipesResource.create.
 			const createOptions = recipeCreateOptionsFromFlags(flags,);
 			enqueueRecipeCreateWarnings(createOptions,);
-			const { recipePrototype, creationSettings, grouping, prepareSteps, } = buildRecipeCreateRequest(
-				createOptions,
-				projectKey!,
-			);
+			const {
+				recipePrototype,
+				creationSettings,
+				grouping,
+				pivot,
+				prepareSteps,
+				temporaryOutputDataset,
+				type,
+			} = buildRecipeCreateRequest(createOptions, projectKey!,);
+			// Pivot and split payloads are always fixed up: DSS creates them unbuildable.
 			const edits = grouping
 				? { grouping, }
+				: type === "pivot"
+				? { pivot: pivot ?? { valueLimit: "TOP_N", topnLimit: 20, }, }
+				: type === "split"
+				? { split: { mode: "RANDOM", }, }
 				: prepareSteps.length > 0
 				? { steps: prepareSteps, }
 				: undefined;
@@ -1335,8 +1471,71 @@ export function commandPlanShape(
 				`/recipes/${encodeURIComponent(recipePrototype.name as string,)}`,
 			);
 			const create = { method: "POST", endpoint, payload: { recipePrototype, creationSettings, }, };
+			const builtOutputs = createOptions.outputDataset
+				? [createOptions.outputDataset, ...(createOptions.extraOutputDatasets ?? []),]
+				: [];
+			// An --output-folder recipe is created with a marker dataset output, deleted after.
+			const outputRefs = temporaryOutputDataset ? [temporaryOutputDataset,] : builtOutputs;
+			// Outputs that do not exist yet are created first as managed datasets: on
+			// --output-connection, else (split and multi-output recipes, which DSS
+			// cannot create without their outputs) on the connection of an existing
+			// managed dataset of the project.
+			const connection = createOptions.outputConnection;
+			const provision = connection || type === "split" || outputRefs.length > 1
+				? [
+					{
+						method: "GET",
+						endpoint: projectEndpoint("/datasets/",),
+						purpose: "list existing datasets",
+					},
+					...outputRefs.map((name,) => ({
+						method: "POST",
+						endpoint: projectEndpoint("/datasets/managed",),
+						condition: connection
+							? "dataset does not exist yet"
+							: "dataset does not exist yet; on the connection of an existing managed dataset",
+						payload: connection ? { name, creationSettings: { connectionId: connection, }, } : { name, },
+					}),),
+				]
+				: [];
+			// A shell recipe gets its sole input and output dataset as pipes, and
+			// autoInferSchema when that output has no schema.
+			const shellInput = type === "shell" && createOptions.inputDatasets?.length === 1
+				? createOptions.inputDatasets[0]
+				: undefined;
+			const shellOutput = type === "shell" && builtOutputs.length === 1
+				? builtOutputs[0]
+				: undefined;
+			const shellEdits = shellInput || shellOutput
+				? [
+					{ method: "GET", endpoint: recipePath, },
+					...(shellOutput
+						? [{
+							method: "GET",
+							endpoint: projectEndpoint(`/datasets/${encodeURIComponent(shellOutput,)}/schema`,),
+							purpose: "set autoInferSchema when the output has no columns",
+						},]
+						: []),
+					{
+						method: "PUT",
+						endpoint: recipePath,
+						condition: "pipes not already set",
+						payloadEdits: {
+							recipe: {
+								params: {
+									...(shellInput ? { pipeIn: shellInput, } : {}),
+									...(shellOutput ? { pipeOut: shellOutput, } : {}),
+								},
+							},
+						},
+					},
+				]
+				: [];
 			// Grouping keys/aggregates and prepare steps are written into the payload DSS creates;
-			// --build then starts the recursive build of the output and waits for it.
+			// --build then starts the recursive build of every output and waits for it.
+			const buildPayloads = builtOutputs.map((output,) =>
+				jobBuildPayload(output, projectKey!, { "build-mode": "RECURSIVE_BUILD", },),
+			);
 			const followUps = [
 				...(edits
 					? [
@@ -1344,22 +1543,25 @@ export function commandPlanShape(
 						{ method: "PUT", endpoint: recipePath, payloadEdits: edits, },
 					]
 					: []),
-				...(flags["build"] === true && outputDataset
+				...shellEdits,
+				...(flags["build"] === true && buildPayloads.length > 0
 					? [{
 						method: "POST",
 						endpoint: projectEndpoint("/jobs/",),
-						payload: jobBuildPayload(outputDataset, projectKey!, {
-							"build-mode": "RECURSIVE_BUILD",
-						},),
+						payload: {
+							...buildPayloads[0],
+							outputs: buildPayloads.flatMap((build,) => build.outputs as unknown[],),
+						},
 					},]
 					: []),
 			];
+			const requests = [...provision, create, ...followUps,];
 			return {
 				method: "POST",
 				endpoint,
 				identifiers: { name: recipePrototype.name as string, },
 				payload: create.payload,
-				...(followUps.length > 0 ? { requests: [create, ...followUps,], } : {}),
+				...(requests.length > 1 ? { requests, } : {}),
 				...(flags["build"] === true ? { wait: true, } : {}),
 			};
 		}
@@ -3371,14 +3573,14 @@ export function commandPlanShape(
 				method: "POST",
 				endpoint: statisticsWorksheetsEndpoint(args[0],),
 				identifiers: { dataset: args[0], },
-				payload: requiredPlanJsonInput(flags, entry.usage,),
+				payload: statisticsWorksheetBody(requiredPlanJsonInput(flags, entry.usage,),),
 			};
 		case "statistics.update-worksheet":
 			return {
 				method: "PUT",
 				endpoint: statisticsWorksheetEndpoint(args[0], args[1],),
 				identifiers: { dataset: args[0], worksheetId: args[1], },
-				payload: requiredPlanJsonInput(flags, entry.usage,),
+				payload: statisticsWorksheetBody(requiredPlanJsonInput(flags, entry.usage,),),
 			};
 		case "statistics.delete-worksheet":
 			return {

@@ -1526,6 +1526,9 @@ describe("recipe create --build", () => {
 			expect(failure.code,).toBe(4,);
 			expect(JSON.parse(failure.stdout,),).toMatchObject({
 				code: "long_running_failure",
+				// Addressed like a successful wait (`.jobId`, `.state`), not only under details.
+				jobId: "JOB1",
+				state: "FAILED",
 				details: {
 					result: { created: "py_out", build: { jobId: "JOB1", state: "FAILED", success: false, }, },
 				},

@@ -115,6 +115,20 @@ describe("classifyDataikuError", () => {
 			expect(result.retryable,).toBe(false,);
 		});
 
+		it("never retries DSS refusing to compute a recipe output schema (pivot before its first build)", () => {
+			for (
+				const body of [
+					'{"errorType":"com.dataiku.dip.recipes.RecipeSchemaComputer$DontWantToCompute","message":"Modality lists stored in output schema are not up-to-date"}',
+					"Modality lists stored in output schema are not up-to-date",
+				]
+			) {
+				const result = classifyDataikuError(500, body,);
+				expect(result.category,).toBe("validation",);
+				expect(result.retryable,).toBe(false,);
+				expect(result.retryHint,).toContain("dss recipe run",);
+			}
+		});
+
 		it("classifies 'Illegal argument for column type' as validation", () => {
 			const result = classifyDataikuError(500, "Illegal argument for column type",);
 			expect(result.category,).toBe("validation",);

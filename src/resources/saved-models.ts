@@ -3,6 +3,7 @@ import type { UploadFormPart, } from "../client.js";
 import { ClientValidationError, } from "../errors.js";
 import {
 	BaseResource,
+	requireArrayResponse,
 	requireNonEmpty,
 	requireNonEmptyArray,
 	requireObject,
@@ -15,6 +16,8 @@ export interface SavedModelListItem extends Record<string, unknown> {
 	name?: string;
 	projectKey?: string;
 	activeVersion?: string;
+	/** Number of versions, counted from the versions list when DSS reports 0. */
+	versionsCount?: number;
 }
 
 export interface SavedModel extends Record<string, unknown> {
@@ -85,6 +88,22 @@ export interface ExternalModelVersionEvaluateOptions extends Record<string, unkn
 	skipExpensiveReports?: boolean;
 }
 
+/** Saved models whose versions are counted in parallel by {@link SavedModelsResource.list}. */
+const VERSION_COUNT_CONCURRENCY = 4;
+
+/**
+ * The project saved-model list (GET /savedmodels/) answers `versionsCount: 0`,
+ * `createdOn: 0` and `lastModifiedOn: 0` for models that have versions and
+ * timestamps (seen on DSS 15). Placeholder timestamps are dropped; the
+ * creation and modification times are in `get`'s creationTag and versionTag.
+ */
+function withoutPlaceholderTimestamps(item: SavedModelListItem,): SavedModelListItem {
+	const listed = { ...item, };
+	if (listed.createdOn === 0) delete listed.createdOn;
+	if (listed.lastModifiedOn === 0) delete listed.lastModifiedOn;
+	return listed;
+}
+
 function boolQuery(value: boolean | undefined,): string {
 	return value === undefined ? "true" : String(value,);
 }
@@ -94,11 +113,30 @@ function numberQuery(value: number | undefined, fallback: number,): string {
 }
 
 export class SavedModelsResource extends BaseResource {
-	/** List saved models in a project. */
+	/**
+	 * List saved models in a project. DSS's list reports `versionsCount: 0`
+	 * even for trained models, so a zero count is replaced by the length of
+	 * the model's versions list; placeholder `createdOn`/`lastModifiedOn` zeros
+	 * are omitted (see `get`'s creationTag and versionTag).
+	 */
 	async list(projectKey?: string,): Promise<SavedModelListItem[]> {
-		return this.client.get<SavedModelListItem[]>(
-			`/public/api/projects/${this.enc(projectKey,)}/savedmodels/`,
-		);
+		const listed = requireArrayResponse<SavedModelListItem>(
+			await this.client.get(`/public/api/projects/${this.enc(projectKey,)}/savedmodels/`,),
+			"saved model list",
+		).map(withoutPlaceholderTimestamps,);
+		for (let offset = 0; offset < listed.length; offset += VERSION_COUNT_CONCURRENCY) {
+			await Promise.all(
+				listed.slice(offset, offset + VERSION_COUNT_CONCURRENCY,).map(async (item,) => {
+					if (item.versionsCount !== 0 || typeof item.id !== "string") return;
+					const versions = await this.listVersions(
+						item.id,
+						typeof item.projectKey === "string" ? item.projectKey : projectKey,
+					);
+					item.versionsCount = requireArrayResponse(versions, "saved model versions",).length;
+				},),
+			);
+		}
+		return listed;
 	}
 
 	/**

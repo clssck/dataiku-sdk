@@ -130,6 +130,11 @@ export interface DataikuGetOptions {
 	 * server once instead of failing before any transport attempt.
 	 */
 	noRetry?: boolean;
+	/**
+	 * Rule out a retry of an HTTP error response that a replay cannot fix, e.g.
+	 * a consuming read whose first attempt already removed the server state.
+	 */
+	isDefiniteFailure?: (error: DataikuError,) => boolean;
 	/** Extra request headers, e.g. `x-dku-mlflow-project-key` for the MLflow API. */
 	headers?: Record<string, string>;
 }
@@ -1071,6 +1076,7 @@ export class DataikuClient {
 			{ method: "GET", headers: { ...this.getHeaders(false,), ...options?.headers, }, },
 			options?.noRetry === true ? 1 : undefined,
 			deadlineAt,
+			options?.isDefiniteFailure,
 		);
 		return this.parseJsonResponse<T>(res, deadlineAt,);
 	}
@@ -1089,6 +1095,7 @@ export class DataikuClient {
 			{ method: "GET", headers: { ...this.getHeaders(false,), ...options?.headers, }, },
 			options?.noRetry === true ? 1 : undefined,
 			deadlineAt,
+			options?.isDefiniteFailure,
 		);
 		const data = await this.parseJsonResponse<T>(res, deadlineAt,);
 		return { data, meta: this.responseMeta(res.headers,), };

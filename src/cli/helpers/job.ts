@@ -31,7 +31,8 @@ export function withWaitResume<T extends { jobId: string; timedOut?: boolean; },
 /**
  * With an empty output schema DSS ends a dataset build DONE after writing no
  * columns and no rows, without an error. Flag that after a successful build so
- * it is not mistaken for real output.
+ * it is not mistaken for real output. `emptySchemaHint` replaces the generic
+ * hint (it runs only when the schema is empty), e.g. for the recipe that wrote it.
  */
 export async function warnIfBuiltDatasetHasNoColumns(
 	c: DataikuClient,
@@ -39,6 +40,7 @@ export async function warnIfBuiltDatasetHasNoColumns(
 	targetType: string,
 	success: boolean,
 	projectKey: string | undefined,
+	emptySchemaHint?: () => Promise<string | undefined>,
 ): Promise<void> {
 	if (!success || targetType !== "DATASET") return;
 	let schema: DatasetSchema;
@@ -58,7 +60,7 @@ export async function warnIfBuiltDatasetHasNoColumns(
 	enqueueCliWarning({
 		code: "built_dataset_has_no_columns",
 		dataset: target,
-		hint:
-			"The build succeeded but the dataset schema is empty, so no data was written. For a visual or SQL query recipe, run dss recipe update-schema RECIPE (or rebuild with --auto-update-schema).",
+		hint: await emptySchemaHint?.()
+			?? "The build succeeded but the dataset schema is empty, so no data was written. For a visual or SQL query recipe, run dss recipe update-schema RECIPE (or rebuild with --auto-update-schema).",
 	},);
 }

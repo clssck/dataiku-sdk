@@ -257,9 +257,13 @@ describe("CLI command behavioral smoke coverage", () => {
 				if (
 					req.method === "GET" && url.pathname === "/public/api/projects/TEST/recipes/compute_orders"
 				) {
-					sendJson(res, {
-						recipe: { name: "compute_orders", type: "python", params: { old: true, }, },
-					},);
+					// Persist writes so the post-update read-back sees what DSS stored.
+					sendJson(
+						res,
+						recipeUpdateBody ?? {
+							recipe: { name: "compute_orders", type: "python", params: { old: true, }, },
+						},
+					);
 					return;
 				}
 				if (
@@ -1422,9 +1426,20 @@ describe("CLI command behavioral smoke coverage", () => {
 				JSON.parse((await dss(["insight", "get", "insight-1",], { env: cliEnv(url,), },)).stdout,),
 			)
 				.toHaveProperty("type", "chart",);
+			const chartParams = { datasetSmartName: "orders", def: { type: "grouped_columns", }, };
 			const insightCreateDryRun = JSON.parse(
 				(
-					await dss(["insight", "create", "--name", "Dry insight", "--type", "chart", "--dry-run",], {
+					await dss([
+						"insight",
+						"create",
+						"--name",
+						"Dry insight",
+						"--type",
+						"chart",
+						"--params",
+						JSON.stringify(chartParams,),
+						"--dry-run",
+					], {
 						env: cliEnv(url,),
 					},)
 				).stdout,
@@ -1432,6 +1447,7 @@ describe("CLI command behavioral smoke coverage", () => {
 			expect(insightCreateDryRun.payload,).toMatchObject({
 				name: "Dry insight",
 				type: "chart",
+				params: chartParams,
 			},);
 			expect(JSON.parse(
 				(await dss([
@@ -1442,7 +1458,7 @@ describe("CLI command behavioral smoke coverage", () => {
 					"--type",
 					"chart",
 					"--params",
-					"{}",
+					JSON.stringify(chartParams,),
 				], {
 					env: cliEnv(url,),
 				},)).stdout,
@@ -1450,6 +1466,7 @@ describe("CLI command behavioral smoke coverage", () => {
 			expect(insightCreateBody?.insightPrototype,).toMatchObject({
 				name: "Created insight",
 				type: "chart",
+				params: chartParams,
 			},);
 
 			const insightUpdateDryRun = JSON.parse(

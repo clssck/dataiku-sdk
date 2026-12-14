@@ -1,4 +1,9 @@
-import { unexpectedResponseError, } from "../errors.js";
+import {
+	DataikuError,
+	definiteDssFailure,
+	dssErrorType,
+	unexpectedResponseError,
+} from "../errors.js";
 import type { FutureState, FutureWaitResult, } from "../schemas.js";
 import { FutureStateSchema, FutureWaitResultSchema, } from "../schemas.js";
 import {
@@ -39,6 +44,17 @@ export function dssTask(raw: unknown, operation: string,): DssTask {
 	return state;
 }
 
+/**
+ * A failed consuming read (`peek=false`) that DSS itself answered: DSS has
+ * already removed a finished future, so a replay only reports "No future by
+ * that id" and hides the real error (e.g. a statistics card missing a field).
+ */
+const CONSUMED_FUTURE_HINT =
+	"DSS failed while returning this future's result and has discarded the future; reading it again cannot succeed. Fix the request that started the task (the error names the problem, e.g. a missing card field) and start it again.";
+/** DSS answers 400 for a future id it does not hold. */
+const UNKNOWN_FUTURE_HINT =
+	"DSS holds no future with this id: its result was already retrieved (future get/wait consume it; future peek does not), it expired, or the id is wrong. Start the task again for a new id.";
+
 function sleep(ms: number,): Promise<void> {
 	return new Promise((resolve,) => setTimeout(resolve, ms,),);
 }
@@ -56,6 +72,11 @@ function waitState(state: FutureState,): string {
 	if (state.unknown === true) return "UNKNOWN";
 	if (state.alive === false) return "FAILED";
 	return "RUNNING";
+}
+
+/** An HTTP error DSS itself produced (a JSON body naming a Java errorType), not a proxy or transport fault. */
+function isDssAnswer(error: DataikuError,): boolean {
+	return error.status >= 400 && dssErrorType(error,) !== undefined;
 }
 
 export class FuturesResource extends BaseResource {
@@ -105,11 +126,24 @@ export class FuturesResource extends BaseResource {
 		opts: { peek?: boolean; timeoutMs?: number; noRetry?: boolean; } = {},
 	): Promise<FutureState> {
 		const params = new URLSearchParams();
-		params.set("peek", String(opts.peek === true,),);
-		const raw = await this.client.get(
-			`/public/api/futures/${encodeURIComponent(futureId,)}?${params.toString()}`,
-			{ timeoutMs: opts.timeoutMs, noRetry: opts.noRetry, },
-		);
+		const consuming = opts.peek !== true;
+		params.set("peek", String(!consuming,),);
+		let raw: unknown;
+		try {
+			raw = await this.client.get(
+				`/public/api/futures/${encodeURIComponent(futureId,)}?${params.toString()}`,
+				{
+					timeoutMs: opts.timeoutMs,
+					noRetry: opts.noRetry,
+					...(consuming ? { isDefiniteFailure: isDssAnswer, } : {}),
+				},
+			);
+		} catch (error) {
+			if (!(error instanceof DataikuError)) throw error;
+			if (error.status === 400) throw definiteDssFailure(error, UNKNOWN_FUTURE_HINT,);
+			if (consuming && isDssAnswer(error,)) throw definiteDssFailure(error, CONSUMED_FUTURE_HINT,);
+			throw error;
+		}
 		return this.client.safeParse(FutureStateSchema, raw, "futures.state",);
 	}
 

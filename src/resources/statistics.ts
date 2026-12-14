@@ -1,5 +1,10 @@
 import { UsageError, } from "../cli/usage.js";
-import { ClientValidationError, } from "../errors.js";
+import {
+	ClientValidationError,
+	DataikuError,
+	definiteDssFailure,
+	dssErrorType,
+} from "../errors.js";
 import { isRecord, } from "../utils/records.js";
 import { BaseResource, } from "./base.js";
 
@@ -23,7 +28,8 @@ export interface StatisticsWorksheetCreateRequest {
 	projectKey?: string;
 	name?: string;
 	dataSpec?: StatisticsWorksheetDataSpec;
-	rootCard?: StatisticsCardSettings;
+	/** The `worksheet_root` card; a single other card or a card array is wrapped in one. */
+	rootCard?: StatisticsCardSettings | StatisticsCardSettings[];
 	[key: string]: unknown;
 }
 
@@ -43,6 +49,54 @@ export interface StatisticsWorksheet {
 export interface StatisticsFutureResponse {
 	jobId?: string | null;
 	[key: string]: unknown;
+}
+
+/** The only card type DSS accepts as a worksheet's `rootCard`. */
+export const WORKSHEET_ROOT_CARD_TYPE = "worksheet_root";
+
+/**
+ * DSS validates a saved worksheet (null checker) before storing it and answers
+ * 500 `NullChecker$UnexpectedNullValue` naming the missing field; nothing is
+ * saved, so the write is a definite failure, not an ambiguous outcome.
+ */
+const NULL_CHECKER_ERROR_TYPE = /NullChecker\$UnexpectedNullValue$/;
+const INCOMPLETE_WORKSHEET_HINT =
+	"DSS rejected the worksheet before saving it: the field named in the error is missing or has an unknown value (variable types are CONTINUOUS or CATEGORICAL). See `dss commands run --fields statistics.create-worksheet` for card shapes; nothing was saved.";
+
+/**
+ * A worksheet body whose `rootCard` is the `worksheet_root` container DSS
+ * requires (DSS rejects any other card type there): a card array, or a single
+ * card of another type, is wrapped as the root's `cards`. Every other field,
+ * and a root card object without a type, passes through unchanged.
+ */
+export function statisticsWorksheetBody<T extends StatisticsWorksheetCreateRequest,>(body: T,): T {
+	if (!isRecord(body,) || body.rootCard === undefined || body.rootCard === null) return body;
+	const rootCard: unknown = body.rootCard;
+	if (Array.isArray(rootCard,)) {
+		return { ...body, rootCard: { type: WORKSHEET_ROOT_CARD_TYPE, cards: rootCard, }, };
+	}
+	if (isRecord(rootCard,)) {
+		return typeof rootCard.type !== "string" || rootCard.type === WORKSHEET_ROOT_CARD_TYPE
+			? body
+			: { ...body, rootCard: { type: WORKSHEET_ROOT_CARD_TYPE, cards: [rootCard,], }, };
+	}
+	throw new UsageError(
+		"statistics worksheet rootCard must be a card object with a type, or an array of cards.",
+		"validation_failed",
+		'Use "rootCard":{"type":"worksheet_root","cards":[CARD,...]}, or pass a card or card array to wrap; omit rootCard for an empty worksheet.',
+		{ field: "rootCard", },
+	);
+}
+
+/** A DSS null-checker rejection of a worksheet save, reclassified as a definite failure. */
+function worksheetSaveError(error: unknown,): unknown {
+	if (
+		error instanceof DataikuError
+		&& NULL_CHECKER_ERROR_TYPE.test(dssErrorType(error,) ?? "",)
+	) {
+		return definiteDssFailure(error, INCOMPLETE_WORKSHEET_HINT,);
+	}
+	return error;
 }
 
 function validateWorksheetCreateRequest(body: StatisticsWorksheetCreateRequest,): void {
@@ -84,10 +138,15 @@ export class StatisticsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<StatisticsWorksheet> {
 		validateWorksheetCreateRequest(body,);
-		return this.client.post<StatisticsWorksheet>(
-			this.worksheetsPath(datasetName, projectKey,),
-			body,
-		);
+		const worksheet = statisticsWorksheetBody(body,);
+		try {
+			return await this.client.post<StatisticsWorksheet>(
+				this.worksheetsPath(datasetName, projectKey,),
+				worksheet,
+			);
+		} catch (error) {
+			throw worksheetSaveError(error,);
+		}
 	}
 
 	/** Replace a statistics worksheet definition. */
@@ -97,10 +156,15 @@ export class StatisticsResource extends BaseResource {
 		body: StatisticsWorksheetUpdateRequest,
 		projectKey?: string,
 	): Promise<StatisticsWorksheet> {
-		return this.client.put<StatisticsWorksheet>(
-			this.worksheetPath(datasetName, worksheetId, projectKey,),
-			body,
-		);
+		const worksheet = statisticsWorksheetBody(body,);
+		try {
+			return await this.client.put<StatisticsWorksheet>(
+				this.worksheetPath(datasetName, worksheetId, projectKey,),
+				worksheet,
+			);
+		} catch (error) {
+			throw worksheetSaveError(error,);
+		}
 	}
 
 	/** Delete a statistics worksheet. */

@@ -1554,7 +1554,24 @@ interface ErrorReportEnvelope {
 	requestId?: string;
 	status?: number;
 	retryable?: boolean;
+	/** Failed job wait: the job id and final state, at the same top-level keys as a successful result. */
+	jobId?: string;
+	state?: string;
 	details?: Record<string, unknown>;
+}
+
+/**
+ * The job id and state of a failed job wait (or of `recipe create --build`'s
+ * `build`), lifted to the envelope's top level so they are addressed the same
+ * way as on success (`.jobId`, `.state`) even when `details.result` is truncated.
+ */
+function failedJobReceipt(result: unknown,): { jobId?: string; state?: string; } {
+	const item = resultRecord(result,);
+	const job = typeof item.jobId === "string" ? item : resultRecord(item.build,);
+	return {
+		...(typeof job.jobId === "string" ? { jobId: job.jobId, } : {}),
+		...(typeof job.jobId === "string" && typeof job.state === "string" ? { state: job.state, } : {}),
+	};
 }
 
 interface FailureSummary {
@@ -1892,6 +1909,7 @@ function buildErrorReport(
 			code: err.code,
 			category: "dss",
 			exitCode: err.exitCode,
+			...failedJobReceipt(err.result,),
 			details: boundedFailureResult(err.result,),
 			...scope,
 		};

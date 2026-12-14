@@ -1,3 +1,7 @@
+import {
+	CHART_INSIGHT_PARAMS_EXAMPLE,
+	validateChartInsightPrototype,
+} from "../../resources/insights.js";
 import { deepMerge, } from "../../utils/deep-merge.js";
 import {
 	base64PayloadInput,
@@ -11,6 +15,14 @@ import { readIfExists, skipResult, } from "../output.js";
 import { commandUsage, withUsage, } from "../syntax.js";
 import type { CommandMeta, } from "../types.js";
 import { requireArgs, UsageError, } from "../usage.js";
+
+/** A complete `--data` prototype for a grouped-columns chart insight (verified on DSS 15). */
+const CHART_INSIGHT_EXAMPLE = {
+	name: "Amount by region",
+	type: "chart",
+	listed: true,
+	params: CHART_INSIGHT_PARAMS_EXAMPLE,
+};
 
 export const insightCommands: Record<string, CommandMeta> = withUsage("insight", {
 	list: {
@@ -46,6 +58,7 @@ export const insightCommands: Record<string, CommandMeta> = withUsage("insight",
 			if (type !== undefined) prototype.type = type;
 			if (listed !== undefined) prototype.listed = listed;
 			if (params !== undefined) prototype.params = params;
+			validateChartInsightPrototype(prototype,);
 			const pk = f["project-key"] as string | undefined;
 			if (f["if-not-exists"] === true || executionMode(f,).dryRun) {
 				const existing = name
@@ -83,11 +96,13 @@ export const insightCommands: Record<string, CommandMeta> = withUsage("insight",
 			return { created: created.id, resource: "insight", ...created, };
 		},
 		description:
-			"Create an insight from a raw prototype or minimal name/type fields. Static-file bytes come from --content (UTF-8 text) or --file (raw bytes) with --content-type; the CLI base64-encodes them once, as DSS requires.",
+			"Create an insight from a raw prototype or minimal name/type fields. Static-file bytes come from --content (UTF-8 text) or --file (raw bytes) with --content-type; the CLI base64-encodes them once, as DSS requires. A chart needs params.datasetSmartName and params.def.type (e.g. grouped_columns, pie): see examplePayload.",
 		examples: [
 			"dss insight create --name 'Orders table' --type dataset_table --params '{\"datasetSmartName\":\"orders\"}' --listed=true --project-key ANALYTICS --dry-run",
 			"dss insight create --data-file insight-prototype.json --dry-run",
+			"dss insight create --data-file chart-insight.json --project-key ANALYTICS",
 		],
+		examplePayload: CHART_INSIGHT_EXAMPLE,
 	},
 	update: {
 		validate: (_a, f,) => rejectEmptyFlagValues(f, ["name", "content-type",],),
