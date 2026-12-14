@@ -54,14 +54,20 @@ a row check on every managed dataset. It stops with a non-zero exit code at the 
 A full deploy took about 7 minutes on a DSS 15 trial; creating the code env adds a few
 minutes, and slow Kubernetes compute can add more.
 
-To remove the project, delete the published report from the managed folder (`--drop-data`
-clears managed datasets, not output folders), then the project:
+To remove the project, first delete every file in the managed folder, then the project.
+`--drop-data` clears managed datasets but not managed folders; files left in the folder stay
+in storage and reappear in the folder of the next import under the same key.
 
 ```sh
 dss folder contents 8CKJUU9V --project-key AGENT_RETAIL_LAB
 dss folder delete-file 8CKJUU9V /retail-operating-brief.html --project-key AGENT_RETAIL_LAB
+dss folder delete-file 8CKJUU9V /retail-dashboard.pdf --project-key AGENT_RETAIL_LAB
+dss folder delete-file 8CKJUU9V /demand-model-review.pdf --project-key AGENT_RETAIL_LAB
+dss folder delete-file 8CKJUU9V /retail-flow-catalog.docx --project-key AGENT_RETAIL_LAB
 dss project delete AGENT_RETAIL_LAB --drop-data
 ```
+
+Delete any other path `folder contents` lists the same way.
 
 ## Not included
 
