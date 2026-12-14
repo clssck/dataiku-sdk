@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 4.5.0
+
 - `dataset import-file --native` uploads the original file and lets DSS detect its format and schema (JSON, JSON lines, Avro, XML with `--root-path`, Excel with `--sheet`, xls, gzip CSV, fixed width with `--format-type`/`--format-params`). Unknown extensions use native mode; Parquet and ORC are refused before anything is created (use `--format parquet`). `dataset update` restores the previous format when DSS would store an unknown `formatType` without parameters.
 - `data-quality list-rule-types` lists the DSS 15 rule types offline with required fields, enum values and examples. `create-rule` and `update-rule` reject unknown types and missing or invalid fields such as `thresholdType` before any request, and return the rule as DSS stored it.
 - `statistics run-card`, `run-computation` and `run-worksheet` accept `--wait`; a card DSS cannot compute reports DSS's error instead of "No future by that id". Worksheet cards are wrapped in `worksheet_root` automatically. `insight create --type chart` documents a working chart and rejects one without a dataset or chart type. `saved-model list` reports real version counts instead of DSS's 0.
