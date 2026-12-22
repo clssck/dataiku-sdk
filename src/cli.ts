@@ -71,6 +71,7 @@ import {
 	reserveCleanupLedgerDssUrl,
 } from "./utils/cleanup-ledger.js";
 import { canonicalDssUrl, } from "./utils/dss-url.js";
+import { projectIncarnationHash, } from "./utils/project-incarnation.js";
 import { sanitizeSecrets, } from "./utils/secret-sanitize.js";
 let contract: typeof import("./cli/contract.js");
 let commandRuntimeLoad: Promise<void> | undefined;
@@ -110,14 +111,29 @@ function loadPlanBuilders(): Promise<typeof import("./cli/plans.js")> {
 // Auth commands (run before client creation)
 // ---------------------------------------------------------------------------
 
-function findUnboundLifecycleCleanup(
-	entries: CleanupLedgerEntry[],
-): {
+interface ProjectScopedCleanupBinding {
 	index: number;
 	resource: string;
 	action: string;
-	reason: "missing" | "invalid";
-} | undefined {
+	projectKey: string;
+	expectedProjectIncarnationHash: string;
+}
+
+interface CleanupLifecycleViolation {
+	index: number;
+	resource: string;
+	action: string;
+	reason: "missing" | "invalid" | "mismatch" | "unverifiable";
+	field?: "project-key" | "project-incarnation";
+	projectKey?: string;
+	expectedProjectIncarnationHash?: string;
+	currentProjectIncarnationHash?: string;
+}
+
+function inspectCleanupLifecycle(
+	entries: CleanupLedgerEntry[],
+): { bindings: ProjectScopedCleanupBinding[]; violation?: CleanupLifecycleViolation; } {
+	const bindings: ProjectScopedCleanupBinding[] = [];
 	for (const [index, entry,] of entries.entries()) {
 		const parsed = parseArgs(entry.cleanup.argv,);
 		if (parsed.flags["help"] === true) {
@@ -127,15 +143,105 @@ function findUnboundLifecycleCleanup(
 		if (resource === "app" && action === "delete-instance") {
 			if (parsed.flags["unconfirmed-creation"] === true) continue;
 			const expected = parsed.flags["expect-project-incarnation"];
-			if (typeof expected !== "string") return { index, resource, action, reason: "missing", };
-			if (!/^[0-9a-f]{64}$/.test(expected,)) return { index, resource, action, reason: "invalid", };
+			if (typeof expected !== "string") {
+				return { bindings, violation: { index, resource, action, reason: "missing", }, };
+			}
+			if (!/^[0-9a-f]{64}$/.test(expected,)) {
+				return { bindings, violation: { index, resource, action, reason: "invalid", }, };
+			}
 			continue;
 		}
 		if (resource === "project" && action === "delete") {
 			const expected = parsed.flags["expect-project-incarnation"];
-			if (typeof expected !== "string") return { index, resource, action, reason: "missing", };
-			if (!/^[0-9a-f]{64}$/.test(expected,)) return { index, resource, action, reason: "invalid", };
+			if (typeof expected !== "string") {
+				return { bindings, violation: { index, resource, action, reason: "missing", }, };
+			}
+			if (!/^[0-9a-f]{64}$/.test(expected,)) {
+				return { bindings, violation: { index, resource, action, reason: "invalid", }, };
+			}
 			continue;
+		}
+		if (
+			!resource || !action || !contract.isAllowedCleanupAction(resource, action,)
+			|| !inferRequiresProject(resource, action,)
+		) continue;
+		const projectKey = parsed.flags["project-key"];
+		if (typeof projectKey !== "string" || projectKey.trim().length === 0) {
+			return {
+				bindings,
+				violation: {
+					index,
+					resource,
+					action,
+					reason: "missing",
+					field: "project-key",
+				},
+			};
+		}
+		const expected = entry.projectIncarnationHash;
+		if (typeof expected !== "string") {
+			return {
+				bindings,
+				violation: {
+					index,
+					resource,
+					action,
+					reason: "missing",
+					field: "project-incarnation",
+					projectKey,
+				},
+			};
+		}
+		if (!/^[0-9a-f]{64}$/.test(expected,)) {
+			return {
+				bindings,
+				violation: {
+					index,
+					resource,
+					action,
+					reason: "invalid",
+					field: "project-incarnation",
+					projectKey,
+				},
+			};
+		}
+		bindings.push({
+			index,
+			resource,
+			action,
+			projectKey,
+			expectedProjectIncarnationHash: expected,
+		},);
+	}
+	return { bindings, };
+}
+
+async function findProjectCleanupIncarnationViolation(
+	client: DataikuClient,
+	bindings: ProjectScopedCleanupBinding[],
+): Promise<CleanupLifecycleViolation | undefined> {
+	const currentHashes = new Map<string, string | undefined>();
+	for (const binding of bindings) {
+		let current = currentHashes.get(binding.projectKey,);
+		if (!currentHashes.has(binding.projectKey,)) {
+			try {
+				const details = await client.projects.get(binding.projectKey,);
+				current = projectIncarnationHash(binding.projectKey, details,);
+			} catch {
+				return { ...binding, reason: "unverifiable", field: "project-incarnation", };
+			}
+			currentHashes.set(binding.projectKey, current,);
+		}
+		if (current === undefined) {
+			return { ...binding, reason: "unverifiable", field: "project-incarnation", };
+		}
+		if (current !== binding.expectedProjectIncarnationHash) {
+			return {
+				...binding,
+				reason: "mismatch",
+				field: "project-incarnation",
+				currentProjectIncarnationHash: current,
+			};
 		}
 	}
 	return undefined;
@@ -167,6 +273,7 @@ async function runCleanup(flags: Record<string, string | boolean>,): Promise<{
 		name: entry.name,
 		path: entry.path,
 		projectKey: entry.projectKey,
+		projectIncarnationHash: entry.projectIncarnationHash,
 		dssUrl: typeof entry.dssUrl === "string" ? canonicalDssUrl(entry.dssUrl,) : null,
 		cleanup: entry.cleanup,
 	}),);
@@ -225,10 +332,12 @@ async function runCleanup(flags: Record<string, string | boolean>,): Promise<{
 	}
 
 	// Lifecycle binding is as load-bearing as server binding. Validate the whole
-	// reversed plan before step one so a later legacy app or project entry
-	// cannot leave an earlier cleanup applied and then fail on project-key
-	// reuse protection.
-	const lifecycleViolation = findUnboundLifecycleCleanup(ordered,);
+	// reversed plan before step one so a later legacy app, project, or
+	// project-scoped child entry cannot leave an earlier cleanup applied and then
+	// fail on project-key reuse protection.
+	const lifecycleInspection = inspectCleanupLifecycle(ordered,);
+	const lifecycleViolation = lifecycleInspection.violation
+		?? await findProjectCleanupIncarnationViolation(client, lifecycleInspection.bindings,);
 	if (lifecycleViolation) {
 		return {
 			result: {
@@ -239,6 +348,22 @@ async function runCleanup(flags: Record<string, string | boolean>,): Promise<{
 					resource: lifecycleViolation.resource,
 					action: lifecycleViolation.action,
 					reason: lifecycleViolation.reason,
+					...(lifecycleViolation.field === undefined ? {} : { field: lifecycleViolation.field, }),
+					...(lifecycleViolation.projectKey === undefined
+						? {}
+						: { projectKey: lifecycleViolation.projectKey, }),
+					...(lifecycleViolation.expectedProjectIncarnationHash === undefined
+						? {}
+						: {
+							expectedProjectIncarnationHash:
+								lifecycleViolation.expectedProjectIncarnationHash,
+						}),
+					...(lifecycleViolation.currentProjectIncarnationHash === undefined
+						? {}
+						: {
+							currentProjectIncarnationHash:
+								lifecycleViolation.currentProjectIncarnationHash,
+						}),
 				},
 			},
 			exitCode: 2,
@@ -1143,13 +1268,17 @@ function assertCleanupLedgerSupported(
 /**
  * Preflight a requested cleanup ledger path before any remote mutation so an
  * unwritable (or unwritable-to-be) ledger fails fast with no DSS-side change.
- * Shares assertCleanupLedgerSupported's placement: direct dispatch and batch
- * steps both call it, and dry-run/preview runs never touch the ledger.
+ * Project-scoped child creates also capture the containing project's immutable
+ * incarnation here, before the mutation. Direct dispatch and batch steps share
+ * this boundary, and dry-run/preview runs never touch the ledger.
  */
 async function preflightCleanupLedgerForFlags(
 	client: DataikuClient,
 	flags: Record<string, string | boolean>,
-): Promise<void> {
+	resource: string,
+	action: string,
+	fallbackProjectKey: string | undefined,
+): Promise<{ projectKey: string; projectIncarnationHash: string; } | undefined> {
 	if (executionMode(flags,).dryRun) return;
 	const ledgerPath = flags["record-cleanup"];
 	if (typeof ledgerPath !== "string") return;
@@ -1195,6 +1324,29 @@ async function preflightCleanupLedgerForFlags(
 			"validation_failed",
 		);
 	}
+	if (resource === "app" || resource === "project" || !inferRequiresProject(resource, action,)) {
+		return undefined;
+	}
+	const cleanupProjectKey = typeof flags["project-key"] === "string"
+		? flags["project-key"]
+		: fallbackProjectKey;
+	if (!cleanupProjectKey || cleanupProjectKey.trim().length === 0) {
+		throw new UsageError(
+			"Cannot record project-scoped cleanup without an explicit project key.",
+			"validation_failed",
+		);
+	}
+	const details = await client.projects.get(cleanupProjectKey,);
+	const incarnation = projectIncarnationHash(cleanupProjectKey, details,);
+	if (!incarnation) {
+		throw new ClientValidationError(
+			`DSS did not return creationTag identity for project ${cleanupProjectKey}.`,
+			"validation_failed",
+			"Refusing to record child cleanup because project-key reuse cannot be excluded.",
+			{ projectKey: cleanupProjectKey, },
+		);
+	}
+	return { projectKey: cleanupProjectKey, projectIncarnationHash: incarnation, };
 }
 
 /**
@@ -1241,20 +1393,51 @@ async function recordCleanupLedgerEntry(
 	flags: Record<string, string | boolean>,
 	result: unknown,
 	projectKey: string | undefined,
+	cleanupProjectBinding?: { projectKey: string; projectIncarnationHash: string; },
 ): Promise<void> {
 	const ledgerPath = flags["record-cleanup"];
 	if (typeof ledgerPath !== "string" || executionMode(flags,).dryRun) return;
 	const entry = cleanupLedgerEntry(resource, action, args, flags, result, projectKey,);
 	if (entry) {
+		let boundEntry = entry;
 		try {
-			await appendCleanupLedgerEntry(ledgerPath, entry, client.getBaseUrl(),);
+			const parsed = parseArgs(entry.cleanup.argv,);
+			const [cleanupResource, cleanupAction,] = parsed.positional;
+			if (
+				cleanupResource && cleanupAction
+				&& !(cleanupResource === "app" && cleanupAction === "delete-instance")
+				&& contract.isAllowedCleanupAction(cleanupResource, cleanupAction,)
+				&& inferRequiresProject(cleanupResource, cleanupAction,)
+			) {
+				const cleanupProjectKey = parsed.flags["project-key"];
+				if (typeof cleanupProjectKey !== "string" || cleanupProjectKey.trim().length === 0) {
+					throw new ClientValidationError(
+						"Cannot record project-scoped cleanup without an explicit project key.",
+						"validation_failed",
+					);
+				}
+				if (!cleanupProjectBinding || cleanupProjectBinding.projectKey !== cleanupProjectKey) {
+					throw new ClientValidationError(
+						`Cleanup target project ${cleanupProjectKey} does not match the project incarnation captured before mutation.`,
+						"validation_failed",
+						"Refusing to record child cleanup without a matching pre-mutation project binding.",
+						{ projectKey: cleanupProjectKey, },
+					);
+				}
+				boundEntry = {
+					...entry,
+					projectKey: cleanupProjectKey,
+					projectIncarnationHash: cleanupProjectBinding.projectIncarnationHash,
+				};
+			}
+			await appendCleanupLedgerEntry(ledgerPath, boundEntry, client.getBaseUrl(),);
 		} catch (error) {
 			throw new ClientValidationError(
 				`Mutation completed but the cleanup entry for ${resource} ${action} could not be recorded: ${
 					error instanceof Error ? error.message : String(error,)
 				}`,
 				"ambiguous_outcome",
-				"The mutation already succeeded: do not retry it. Remove the created object manually or append this cleanup entry to the ledger yourself.",
+				"The mutation already succeeded: do not retry it. Remove the created object manually, or record cleanup only after capturing its server and project-incarnation bindings.",
 				{
 					resource,
 					action,
@@ -1262,7 +1445,10 @@ async function recordCleanupLedgerEntry(
 					mutationSucceeded: true,
 					cleanupRecorded: false,
 					...createdObjectFromResult(result, projectKey,),
-					cleanup: entry.cleanup,
+					cleanup: boundEntry.cleanup,
+					...(boundEntry.projectIncarnationHash === undefined
+						? {}
+						: { projectIncarnationHash: boundEntry.projectIncarnationHash, }),
 				},
 			);
 		}
@@ -1480,7 +1666,13 @@ async function runBatch(flags: Record<string, string | boolean>,): Promise<{
 						);
 					}
 					assertCleanupLedgerSupported(resource, action, stepFlags,);
-					await preflightCleanupLedgerForFlags(client, stepFlags,);
+					const cleanupProjectBinding = await preflightCleanupLedgerForFlags(
+						client,
+						stepFlags,
+						resource,
+						action,
+						projectKey,
+					);
 					result = await meta.handler(client, stepArgs, stepFlags, secrets,);
 					result = shapeCommandResult(resource, action, result, stepFlags,);
 					await recordCleanupLedgerEntry(
@@ -1491,6 +1683,7 @@ async function runBatch(flags: Record<string, string | boolean>,): Promise<{
 						stepFlags,
 						result,
 						projectKey,
+						cleanupProjectBinding,
 					);
 				}
 				const failureExitCode = commandFailureExitCode(result,);
@@ -2159,10 +2352,25 @@ async function main(): Promise<void> {
 	},);
 
 	assertCleanupLedgerSupported(resource, action, flags,);
-	await preflightCleanupLedgerForFlags(client, flags,);
+	const cleanupProjectBinding = await preflightCleanupLedgerForFlags(
+		client,
+		flags,
+		resource,
+		action,
+		projectKey,
+	);
 	const handled = await actionMeta.handler(client, args, flags, [apiKey,],);
 	const result = shapeCommandResult(resource, action, handled, flags,);
-	await recordCleanupLedgerEntry(client, resource, action, args, flags, result, projectKey,);
+	await recordCleanupLedgerEntry(
+		client,
+		resource,
+		action,
+		args,
+		flags,
+		result,
+		projectKey,
+		cleanupProjectBinding,
+	);
 	const failureExitCode = commandFailureExitCode(result,);
 	if (failureExitCode !== undefined) throw new CommandResultFailure(result, failureExitCode,);
 	await writeCommandResult(result,);

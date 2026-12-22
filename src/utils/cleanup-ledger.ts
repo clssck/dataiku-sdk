@@ -15,6 +15,8 @@ export interface CleanupLedgerEntry {
 	name?: string;
 	path?: string;
 	projectKey?: string;
+	/** SHA-256 fingerprint of the containing project's immutable creationTag. */
+	projectIncarnationHash?: string;
 	/** Canonical DSS base URL the entry was recorded against. Absent only on legacy ledgers. */
 	dssUrl?: string;
 	cleanup: { argv: string[]; };
@@ -28,6 +30,10 @@ function isCleanupLedgerEntry(value: unknown,): value is CleanupLedgerEntry {
 	if (typeof candidate.resource !== "string") return false;
 	if (!candidate.cleanup || typeof candidate.cleanup !== "object") return false;
 	if (candidate.dssUrl !== undefined && typeof candidate.dssUrl !== "string") return false;
+	if (
+		candidate.projectIncarnationHash !== undefined
+		&& typeof candidate.projectIncarnationHash !== "string"
+	) return false;
 	const cleanup = candidate.cleanup as Record<string, unknown>;
 	return Array.isArray(cleanup.argv,) && cleanup.argv.every((arg,) => typeof arg === "string",);
 }
