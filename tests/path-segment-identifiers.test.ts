@@ -148,6 +148,23 @@ describe("comparison SDK identifiers", () => {
 	});
 });
 
+describe("scenario delete SDK identifiers", () => {
+	it("rejects dot-segment scenario ids before any DELETE request", async () => {
+		for (const dot of DOT_SEGMENTS) {
+			await expectNoRequest((client,) => client.scenarios.delete(dot,),);
+		}
+	});
+
+	it("still deletes scenario ids that merely contain dots", async () => {
+		await withSdk(async (client, seen,) => {
+			await client.scenarios.delete("release..candidate",);
+			expect(seen,).toEqual([
+				"DELETE /public/api/projects/P/scenarios/release..candidate/",
+			],);
+		},);
+	});
+});
+
 async function noRequestFailures(
 	cases: string[][],
 	message: RegExp = MESSAGE,

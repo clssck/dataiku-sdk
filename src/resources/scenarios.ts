@@ -20,7 +20,12 @@ import {
 	validateWaitBudgetMs,
 } from "../utils/polling.js";
 import { isRecord, } from "../utils/records.js";
-import { BaseResource, requireArrayResponse, requireNonEmpty, } from "./base.js";
+import {
+	BaseResource,
+	requireArrayResponse,
+	requireNonEmpty,
+	requirePathSegment,
+} from "./base.js";
 import {
 	type ScenarioListSelector,
 	selectScenarioListIndex,
@@ -787,7 +792,7 @@ export class ScenariosResource extends BaseResource {
 
 	/** Delete a scenario. */
 	async delete(scenarioId: string, projectKey?: string,): Promise<void> {
-		const scEnc = encodeURIComponent(scenarioId,);
+		const scEnc = encodeURIComponent(requirePathSegment(scenarioId, "scenarioId",),);
 		await this.client.del(`/public/api/projects/${this.enc(projectKey,)}/scenarios/${scEnc}/`,);
 	}
 
