@@ -1,6 +1,7 @@
 import { describe, expect, it, } from "bun:test";
 import { commands, } from "../../src/cli/commands/index.js";
 import { buildMutationPlan, } from "../../src/cli/plans.js";
+import { projectIncarnationHash, } from "../../src/utils/project-incarnation.js";
 import {
 	cliEnv,
 	dss,
@@ -15,6 +16,17 @@ import {
 	withCliServer,
 	writeFileSync,
 } from "./_harness.js";
+
+const CLEANUP_PROJECT_DETAILS = {
+	projectKey: "TEST",
+	name: "Cleanup test project",
+	creationTag: { versionNumber: 1, lastModifiedOn: 1_700_000_000_000, },
+};
+const CLEANUP_PROJECT_INCARNATION = projectIncarnationHash("TEST", CLEANUP_PROJECT_DETAILS,)!;
+const REPLACEMENT_PROJECT_DETAILS = {
+	...CLEANUP_PROJECT_DETAILS,
+	creationTag: { versionNumber: 1, lastModifiedOn: 1_800_000_000_000, },
+};
 
 describe("CLI agent-readiness mutation contracts", () => {
 	it("dry-runs dataset writes and reports idempotent create skips", async () => {
@@ -455,11 +467,17 @@ describe("CLI agent-readiness mutation contracts", () => {
 		mkdirSync(tmpDir, { recursive: true, },);
 		const ledgerPath = join(tmpDir, "cleanup.jsonl",);
 		let serverUrl = "";
+		const requests: string[] = [];
 		try {
 			await withCliServer((req, res,) => {
 				const url = new URL(req.url ?? "/", "http://localhost",);
+				requests.push(`${req.method} ${url.pathname}`,);
 				if (req.method === "POST" && url.pathname === "/public/api/projects/TEST/scenarios/") {
 					sendJson(res, {},);
+					return;
+				}
+				if (req.method === "GET" && url.pathname === "/public/api/projects/TEST/") {
+					sendJson(res, CLEANUP_PROJECT_DETAILS,);
 					return;
 				}
 				res.statusCode = 500;
@@ -475,6 +493,10 @@ describe("CLI agent-readiness mutation contracts", () => {
 					ledgerPath,
 				], { env: { ...cliEnv(url,), DATAIKU_URL: `${url}/`, }, },);
 			},);
+			expect(requests,).toEqual([
+				"GET /public/api/projects/TEST/",
+				"POST /public/api/projects/TEST/scenarios/",
+			],);
 			const lines = readFileSync(ledgerPath, "utf-8",).trim().split("\n",);
 			expect(lines,).toHaveLength(1,);
 			const entry = JSON.parse(lines[0],) as {
@@ -482,12 +504,14 @@ describe("CLI agent-readiness mutation contracts", () => {
 				resource?: string;
 				id?: string;
 				dssUrl?: string;
+				projectIncarnationHash?: string;
 				cleanup?: { argv?: string[]; };
 			};
 			expect(entry,).toMatchObject({
 				action: "create",
 				resource: "scenario",
 				id: "cleanup_test",
+				projectIncarnationHash: CLEANUP_PROJECT_INCARNATION,
 				cleanup: {
 					argv: ["scenario", "delete", "cleanup_test", "--if-exists", "--project-key", "TEST",],
 				},
@@ -513,6 +537,10 @@ describe("CLI agent-readiness mutation contracts", () => {
 					res.end();
 					return;
 				}
+				if (req.method === "GET" && url.pathname === "/public/api/projects/TEST/") {
+					sendJson(res, CLEANUP_PROJECT_DETAILS,);
+					return;
+				}
 				res.statusCode = 500;
 				res.end(`unexpected ${req.method} ${url.pathname}`,);
 			}, async (url,) => {
@@ -536,6 +564,7 @@ describe("CLI agent-readiness mutation contracts", () => {
 				resource: "dataset",
 				name: "orders_copy",
 				projectKey: "TEST",
+				projectIncarnationHash: CLEANUP_PROJECT_INCARNATION,
 				cleanup: {
 					argv: ["dataset", "delete", "orders_copy", "--if-exists", "--project-key", "TEST",],
 				},
@@ -599,6 +628,10 @@ describe("CLI agent-readiness mutation contracts", () => {
 					res.end();
 					return;
 				}
+				if (req.method === "GET" && url.pathname === "/public/api/projects/TEST/") {
+					sendJson(res, CLEANUP_PROJECT_DETAILS,);
+					return;
+				}
 				res.statusCode = 500;
 				res.end(`unexpected ${req.method} ${url.pathname}`,);
 			}, async (url,) => {
@@ -626,6 +659,7 @@ describe("CLI agent-readiness mutation contracts", () => {
 					cleanupRecorded: false,
 					created: "orders_copy",
 					projectKey: "TEST",
+					projectIncarnationHash: CLEANUP_PROJECT_INCARNATION,
 					cleanup: {
 						argv: ["dataset", "delete", "orders_copy", "--if-exists", "--project-key", "TEST",],
 					},
@@ -891,6 +925,7 @@ describe("CLI agent-readiness mutation contracts", () => {
 				resource: "scenario",
 				id: "first",
 				projectKey: "TEST",
+				projectIncarnationHash: CLEANUP_PROJECT_INCARNATION,
 				cleanup: { argv: ["scenario", "delete", "first", "--if-exists", "--project-key", "TEST",], },
 			},
 			{
@@ -899,6 +934,7 @@ describe("CLI agent-readiness mutation contracts", () => {
 				resource: "scenario",
 				id: "second",
 				projectKey: "TEST",
+				projectIncarnationHash: CLEANUP_PROJECT_INCARNATION,
 				cleanup: { argv: ["scenario", "delete", "second", "--if-exists", "--project-key", "TEST",], },
 			},
 		];
@@ -906,6 +942,10 @@ describe("CLI agent-readiness mutation contracts", () => {
 		try {
 			await withCliServer((req, res,) => {
 				const url = new URL(req.url ?? "/", "http://localhost",);
+				if (req.method === "GET" && url.pathname === "/public/api/projects/TEST/") {
+					sendJson(res, CLEANUP_PROJECT_DETAILS,);
+					return;
+				}
 				const match = url.pathname.match(/^\/public\/api\/projects\/TEST\/scenarios\/([^/]+)\/$/,);
 				if (req.method === "GET" && match) {
 					sendJson(res, { id: match[1], name: match[1], },);
@@ -930,6 +970,110 @@ describe("CLI agent-readiness mutation contracts", () => {
 				expect(applied.failures,).toEqual([],);
 			},);
 			expect(deleted,).toEqual(["second", "first",],);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
+	it("refuses legacy child cleanup without an incarnation before any request", async () => {
+		const tmpDir = join(tmpdir(), `dss-cleanup-child-unbound-${Date.now()}`,);
+		mkdirSync(tmpDir, { recursive: true, },);
+		const ledgerPath = join(tmpDir, "cleanup.jsonl",);
+		const requests: string[] = [];
+		try {
+			await withCliServer((req, res,) => {
+				requests.push(`${req.method} ${req.url ?? ""}`,);
+				res.statusCode = 500;
+				res.end("cleanup must not start",);
+			}, async (url,) => {
+				writeFileSync(
+					ledgerPath,
+					`${
+						JSON.stringify({
+							ts: "2026-05-07T00:00:00.000Z",
+							action: "create",
+							resource: "dataset",
+							name: "orders",
+							projectKey: "TEST",
+							dssUrl: url,
+							cleanup: {
+								argv: ["dataset", "delete", "orders", "--if-exists", "--project-key", "TEST",],
+							},
+						},)
+					}\n`,
+				);
+				const failure = await dssFailure(["cleanup", "--file", ledgerPath, "--apply",], {
+					env: cliEnv(url,),
+				},);
+				const report = JSON.parse(failure.stdout,) as {
+					applied?: boolean;
+					lifecycleError?: Record<string, unknown>;
+				};
+				expect(report.applied,).toBe(false,);
+				expect(report.lifecycleError,).toMatchObject({
+					resource: "dataset",
+					action: "delete",
+					reason: "missing",
+					field: "project-incarnation",
+					projectKey: "TEST",
+				},);
+			},);
+			expect(requests,).toEqual([],);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
+	it("refuses stale child cleanup before deleting a replacement resource", async () => {
+		const tmpDir = join(tmpdir(), `dss-cleanup-child-stale-${Date.now()}`,);
+		mkdirSync(tmpDir, { recursive: true, },);
+		const ledgerPath = join(tmpDir, "cleanup.jsonl",);
+		const requests: string[] = [];
+		try {
+			await withCliServer((req, res,) => {
+				requests.push(`${req.method} ${req.url ?? ""}`,);
+				const url = new URL(req.url ?? "/", "http://localhost",);
+				if (req.method === "GET" && url.pathname === "/public/api/projects/TEST/") {
+					sendJson(res, REPLACEMENT_PROJECT_DETAILS,);
+					return;
+				}
+				res.statusCode = 500;
+				res.end("child cleanup must not start",);
+			}, async (url,) => {
+				writeFileSync(
+					ledgerPath,
+					`${
+						JSON.stringify({
+							ts: "2026-05-07T00:00:00.000Z",
+							action: "create",
+							resource: "dataset",
+							name: "orders",
+							projectKey: "TEST",
+							projectIncarnationHash: CLEANUP_PROJECT_INCARNATION,
+							dssUrl: url,
+							cleanup: {
+								argv: ["dataset", "delete", "orders", "--if-exists", "--project-key", "TEST",],
+							},
+						},)
+					}\n`,
+				);
+				const failure = await dssFailure(["cleanup", "--file", ledgerPath, "--apply",], {
+					env: cliEnv(url,),
+				},);
+				const report = JSON.parse(failure.stdout,) as {
+					applied?: boolean;
+					lifecycleError?: Record<string, unknown>;
+				};
+				expect(report.applied,).toBe(false,);
+				expect(report.lifecycleError,).toMatchObject({
+					resource: "dataset",
+					action: "delete",
+					reason: "mismatch",
+					projectKey: "TEST",
+					expectedProjectIncarnationHash: CLEANUP_PROJECT_INCARNATION,
+				},);
+			},);
+			expect(requests,).toEqual(["GET /public/api/projects/TEST/",],);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true, },);
 		}
@@ -1122,7 +1266,12 @@ describe("CLI agent-readiness mutation contracts", () => {
 		mkdirSync(tmpDir, { recursive: true, },);
 		const ledgerPath = join(tmpDir, "cleanup.jsonl",);
 		try {
-			await withCliServer((_req, res,) => {
+			await withCliServer((req, res,) => {
+				const requestUrl = new URL(req.url ?? "/", "http://localhost",);
+				if (req.method === "GET" && requestUrl.pathname === "/public/api/projects/TEST/") {
+					sendJson(res, CLEANUP_PROJECT_DETAILS,);
+					return;
+				}
 				res.statusCode = 404;
 				res.end(`{"message":"not found"}`,);
 			}, async (url,) => {
@@ -1134,6 +1283,8 @@ describe("CLI agent-readiness mutation contracts", () => {
 							action: "create-rule",
 							resource: "data-quality",
 							id: "rule-1",
+							projectKey: "TEST",
+							projectIncarnationHash: CLEANUP_PROJECT_INCARNATION,
 							dssUrl: url,
 							cleanup: {
 								argv: [
