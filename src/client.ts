@@ -15,6 +15,12 @@ import {
 	RESPONSE_TOO_LARGE_STATUS_TEXT,
 } from "./errors.js";
 import { getWithBody, GetWithBodyTimeoutError, } from "./utils/http-get-body.js";
+import {
+	checkContentLength,
+	DEFAULT_MAX_STREAM_RESPONSE_BYTES,
+	DEFAULT_STREAM_RESPONSE_TIMEOUT_MS,
+	setStreamResponseLimits,
+} from "./utils/stream-limits.js";
 
 import type { AdminResource, } from "./resources/admin.js";
 import type { AnalysesResource, } from "./resources/analyses.js";
@@ -83,8 +89,8 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 /**
  * Default cap on bytes buffered from a single response body by the text/JSON
  * consumers (getText, postText, parseJsonResponse). Bodies larger than this
- * are rejected with a DataikuError after the stream is cancelled; raw
- * streaming methods (stream, postStream) are unaffected.
+ * are rejected with a DataikuError after the stream is cancelled. Raw
+ * streaming methods have separate cumulative byte and total-duration limits.
  */
 const DEFAULT_MAX_BUFFERED_BODY_BYTES = 50 * 1024 * 1024;
 
@@ -188,6 +194,18 @@ export interface DataikuClientConfig {
 	 * responses retain a bounded prefix with DataikuError.bodyTruncated=true.
 	 */
 	maxResponseBodyBytes?: number;
+	/**
+	 * Maximum cumulative bytes yielded by stream/postStream (default 1 GiB).
+	 * Raise explicitly for an intentionally larger download; the configured
+	 * value is also enforced by SDK file-download helpers.
+	 */
+	maxStreamResponseBytes?: number;
+	/**
+	 * Total response-body transfer budget for stream/postStream in milliseconds
+	 * (default 30 minutes), independent of the per-read requestTimeoutMs stall
+	 * limit. Raise explicitly for an intentionally longer download.
+	 */
+	streamResponseTimeoutMs?: number;
 	/** Emit HTTP request/response trace events. Defaults to JSONL on stderr when verbose is true. */
 	verbose?: boolean;
 	onTrace?: (event: DataikuClientTraceEvent,) => void;
@@ -319,13 +337,14 @@ async function readChunkWithDeadline(
 	reader: ReadableStreamDefaultReader<Uint8Array>,
 	remainingMs: number,
 	timeoutMs: number,
+	deadlineError: DataikuError = buildBodyReadTimeoutError(timeoutMs,),
 ): Promise<Bun.ReadableStreamDefaultReadResult<Uint8Array>> {
 	const { promise, resolve, reject, } = Promise.withResolvers<
 		Bun.ReadableStreamDefaultReadResult<Uint8Array>
 	>();
 	const timer = setTimeout(() => {
-		void reader.cancel(buildBodyReadTimeoutError(timeoutMs,),).catch(() => {},);
-		reject(buildBodyReadTimeoutError(timeoutMs,),);
+		void reader.cancel(deadlineError,).catch(() => {},);
+		reject(deadlineError,);
 	}, remainingMs,);
 	reader.read().then(
 		(result,) => {
@@ -446,6 +465,8 @@ export class DataikuClient {
 	private readonly defaultProjectKey: string | undefined;
 	private readonly requestTimeoutMs: number;
 	private readonly maxResponseBodyBytes: number;
+	private readonly maxStreamResponseBytes: number;
+	private readonly streamResponseTimeoutMs: number;
 	private readonly retryMaxAttempts: number;
 	private readonly verbose: boolean;
 	/**
@@ -1022,6 +1043,23 @@ export class DataikuClient {
 		this.defaultProjectKey = config?.projectKey?.trim() || undefined;
 		this.requestTimeoutMs = config?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
 		this.maxResponseBodyBytes = config?.maxResponseBodyBytes ?? DEFAULT_MAX_BUFFERED_BODY_BYTES;
+		const maxStreamResponseBytes = config?.maxStreamResponseBytes
+			?? DEFAULT_MAX_STREAM_RESPONSE_BYTES;
+		if (!Number.isSafeInteger(maxStreamResponseBytes,) || maxStreamResponseBytes < 1) {
+			throw new ClientValidationError("maxStreamResponseBytes must be a positive safe integer.",);
+		}
+		this.maxStreamResponseBytes = maxStreamResponseBytes;
+		const streamResponseTimeoutMs = config?.streamResponseTimeoutMs
+			?? DEFAULT_STREAM_RESPONSE_TIMEOUT_MS;
+		if (
+			!Number.isInteger(streamResponseTimeoutMs,) || streamResponseTimeoutMs < 1
+			|| streamResponseTimeoutMs > 2_147_483_647
+		) {
+			throw new ClientValidationError(
+				"streamResponseTimeoutMs must be a positive integer no greater than 2147483647.",
+			);
+		}
+		this.streamResponseTimeoutMs = streamResponseTimeoutMs;
 
 		const rawMax = config?.retryMaxAttempts ?? DEFAULT_RETRY_MAX_ATTEMPTS;
 		this.retryMaxAttempts = Math.min(Math.max(1, rawMax,), MAX_RETRY_ATTEMPTS_CAP,);
@@ -1579,19 +1617,56 @@ export class DataikuClient {
 		return this.withBodyDeadline(res,);
 	}
 
-	/** Bound each pending read, not total transfer time; preserve large downloads and backpressure. */
+	/** Bound idle reads, cumulative bytes, and total transfer time while preserving backpressure. */
 	private withBodyDeadline(res: Response,): Response {
-		if (!res.body) return res;
+		const contentLength = checkContentLength(res.headers, this.maxStreamResponseBytes,);
+		if (contentLength === "invalid") {
+			const error = new DataikuError(
+				res.status,
+				"Invalid Content-Length",
+				"Unexpected DSS response: streaming response Content-Length was not a non-negative decimal integer.",
+				undefined,
+				this.requestIdFromHeaders(res.headers,),
+			);
+			void res.body?.cancel(error,).catch(() => {},);
+			throw error;
+		}
+		if (contentLength === "exceeds_limit") {
+			const error = this.buildStreamResponseTooLargeError(res, "advertised",);
+			void res.body?.cancel(error,).catch(() => {},);
+			throw error;
+		}
+		const limits = {
+			maxBytes: this.maxStreamResponseBytes,
+			timeoutMs: this.streamResponseTimeoutMs,
+		};
+		if (!res.body) return setStreamResponseLimits(res, limits,);
 		const reader = res.body.getReader();
-		const timeoutMs = this.requestTimeoutMs;
+		const idleTimeoutMs = this.requestTimeoutMs;
+		const startedAt = Date.now();
+		let bytesRead = 0;
+		const buildTimeoutError = () => this.buildStreamResponseTimeoutError();
+		const buildTooLargeError = () => this.buildStreamResponseTooLargeError(res, "received",);
 		const body = new ReadableStream<Uint8Array>({
 			async pull(controller,) {
 				try {
-					const { done, value, } = await readChunkWithDeadline(reader, timeoutMs, timeoutMs,);
+					const totalRemainingMs = limits.timeoutMs - (Date.now() - startedAt);
+					if (totalRemainingMs <= 0) throw buildTimeoutError();
+					const totalDeadlineIsSooner = totalRemainingMs <= idleTimeoutMs;
+					const { done, value, } = await readChunkWithDeadline(
+						reader,
+						Math.min(idleTimeoutMs, totalRemainingMs,),
+						idleTimeoutMs,
+						totalDeadlineIsSooner ? buildTimeoutError() : undefined,
+					);
 					if (done) {
 						controller.close();
 						reader.releaseLock();
 					} else {
+						if (value.byteLength > limits.maxBytes - bytesRead) {
+							throw buildTooLargeError();
+						}
+						bytesRead += value.byteLength;
 						controller.enqueue(value,);
 					}
 				} catch (error) {
@@ -1614,7 +1689,28 @@ export class DataikuClient {
 			redirected: { value: res.redirected, },
 			type: { value: res.type, },
 		},);
-		return response;
+		return setStreamResponseLimits(response, limits,);
+	}
+
+	private buildStreamResponseTooLargeError(
+		res: Response,
+		kind: "advertised" | "received",
+	): DataikuError {
+		return new DataikuError(
+			res.status,
+			RESPONSE_TOO_LARGE_STATUS_TEXT,
+			`Streaming response ${kind} more than the ${this.maxStreamResponseBytes}-byte maxStreamResponseBytes limit; increase maxStreamResponseBytes for an intentionally larger transfer.`,
+			undefined,
+			this.requestIdFromHeaders(res.headers,),
+		);
+	}
+
+	private buildStreamResponseTimeoutError(): DataikuError {
+		return new DataikuError(
+			0,
+			"Request Timeout",
+			`Streaming response was still arriving after the ${this.streamResponseTimeoutMs}ms streamResponseTimeoutMs total limit; increase streamResponseTimeoutMs for an intentionally longer transfer.`,
+		);
 	}
 
 	/* ---- private: headers ---- */

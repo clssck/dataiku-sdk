@@ -8,7 +8,12 @@ import { ProjectGitResource, } from "../src/resources/project-git.js";
 async function withDataikuServer(
 	handler: (req: IncomingMessage, res: ServerResponse,) => Promise<void> | void,
 	run: (client: DataikuClient,) => Promise<void>,
-	config: { requestTimeoutMs?: number; maxResponseBodyBytes?: number; } = {},
+	config: {
+		requestTimeoutMs?: number;
+		maxResponseBodyBytes?: number;
+		maxStreamResponseBytes?: number;
+		streamResponseTimeoutMs?: number;
+	} = {},
 ): Promise<void> {
 	const server = createServer((req, res,) => {
 		void Promise.resolve(handler(req, res,),).catch(() => {
@@ -34,6 +39,12 @@ async function withDataikuServer(
 		...(config.requestTimeoutMs !== undefined ? { requestTimeoutMs: config.requestTimeoutMs, } : {}),
 		...(config.maxResponseBodyBytes !== undefined
 			? { maxResponseBodyBytes: config.maxResponseBodyBytes, }
+			: {}),
+		...(config.maxStreamResponseBytes !== undefined
+			? { maxStreamResponseBytes: config.maxStreamResponseBytes, }
+			: {}),
+		...(config.streamResponseTimeoutMs !== undefined
+			? { streamResponseTimeoutMs: config.streamResponseTimeoutMs, }
 			: {}),
 	},);
 	try {
@@ -342,6 +353,63 @@ describe("DataikuClient bounded response bodies", () => {
 			const res = await client.stream("/raw",);
 			expect(res,).toBeInstanceOf(Response,);
 			expect(await res.text(),).toBe(body,);
+		},);
+	});
+
+	for (const method of ["stream", "postStream",] as const) {
+		it(`${method} cancels a progressing body at the cumulative stream cap`, async () => {
+			await withDataikuServer((_req, res,) => {
+				res.writeHead(200, { "Content-Type": "application/octet-stream", },);
+				res.write("1234",);
+				res.end("5678",);
+			}, async (client,) => {
+				const response = await client[method]("/oversized-stream",);
+				const failure = await response.arrayBuffer().catch((error: unknown,) => error,);
+				expect(failure,).toBeInstanceOf(DataikuError,);
+				expect((failure as DataikuError).statusText,).toBe(RESPONSE_TOO_LARGE_STATUS_TEXT,);
+				expect((failure as Error).message,).toContain("5-byte maxStreamResponseBytes limit",);
+			}, { maxStreamResponseBytes: 5, },);
+		});
+	}
+
+	it("rejects an excessive Content-Length before returning a stream", async () => {
+		await withDataikuServer((_req, res,) => {
+			res.writeHead(200, { "Content-Length": "100", },);
+			res.end("short",);
+		}, async (client,) => {
+			const failure = await client.stream("/advertised-oversize",).catch((error: unknown,) => error,);
+			expect(failure,).toBeInstanceOf(DataikuError,);
+			expect((failure as DataikuError).statusText,).toBe(RESPONSE_TOO_LARGE_STATUS_TEXT,);
+			expect((failure as Error).message,).toContain("advertised more than the 10-byte",);
+		}, { maxStreamResponseBytes: 10, },);
+	});
+
+	it("caps a stream that keeps progressing within the idle timeout", async () => {
+		await withDataikuServer(async (_req, res,) => {
+			res.writeHead(200, { "Content-Type": "application/octet-stream", },);
+			while (!res.destroyed) {
+				res.write("x",);
+				await Bun.sleep(20,);
+			}
+		}, async (client,) => {
+			const response = await client.stream("/endless-stream",);
+			const failure = await response.arrayBuffer().catch((error: unknown,) => error,);
+			expect(failure,).toBeInstanceOf(DataikuError,);
+			expect((failure as Error).message,).toContain("120ms streamResponseTimeoutMs total limit",);
+		}, { requestTimeoutMs: 500, streamResponseTimeoutMs: 120, },);
+	});
+
+	it("preserves a legitimate transfer within explicitly raised stream limits", async () => {
+		const body = "intentionally larger transfer";
+		await withDataikuServer((_req, res,) => {
+			res.writeHead(200, { "Content-Length": String(Buffer.byteLength(body,),), },);
+			res.end(body,);
+		}, async (client,) => {
+			const response = await client.stream("/raised-limits",);
+			expect(await response.text(),).toBe(body,);
+		}, {
+			maxStreamResponseBytes: Buffer.byteLength(body,),
+			streamResponseTimeoutMs: 1_000,
 		},);
 	});
 

@@ -1,12 +1,83 @@
 import { chmod, type FileHandle, mkdir, open, rename, rm, stat, } from "node:fs/promises";
 import { basename, dirname, join, resolve, } from "node:path";
+import {
+	checkContentLength,
+	DEFAULT_MAX_STREAM_RESPONSE_BYTES,
+	DEFAULT_STREAM_RESPONSE_TIMEOUT_MS,
+	getStreamResponseLimits,
+} from "./stream-limits.js";
+
+export interface ResponseFileLimits {
+	/** Cumulative bytes allowed before the temporary download is discarded. */
+	maxBytes?: number;
+	/** Total copy duration in milliseconds, including time spent writing chunks. */
+	timeoutMs?: number;
+}
+
+function responseFileLimitError(message: string,): Error {
+	return new Error(`Response file limit exceeded: ${message}`,);
+}
+
+async function readResponseChunk(
+	reader: ReadableStreamDefaultReader<Uint8Array>,
+	remainingMs: number,
+	timeoutMs: number,
+): Promise<Bun.ReadableStreamDefaultReadResult<Uint8Array>> {
+	const { promise, resolve, reject, } = Promise.withResolvers<
+		Bun.ReadableStreamDefaultReadResult<Uint8Array>
+	>();
+	const error = responseFileLimitError(
+		`response body was still arriving after the ${timeoutMs}ms total timeout`,
+	);
+	const timer = setTimeout(() => {
+		void reader.cancel(error,).catch(() => {},);
+		reject(error,);
+	}, remainingMs,);
+	reader.read().then(
+		(result,) => {
+			clearTimeout(timer,);
+			resolve(result,);
+		},
+		(readError,) => {
+			clearTimeout(timer,);
+			reject(readError,);
+		},
+	);
+	return promise;
+}
 
 /** Stream with backpressure; publish only a complete download, preserving existing output on failure. */
 export async function writeResponseToFile(
 	path: string,
 	response: Response,
 	permissions: "private" | "preserve" = "private",
+	options: ResponseFileLimits = {},
 ): Promise<number> {
+	const inherited = getStreamResponseLimits(response,);
+	const maxBytes = options.maxBytes ?? inherited?.maxBytes ?? DEFAULT_MAX_STREAM_RESPONSE_BYTES;
+	const timeoutMs = options.timeoutMs ?? inherited?.timeoutMs ?? DEFAULT_STREAM_RESPONSE_TIMEOUT_MS;
+	if (!Number.isSafeInteger(maxBytes,) || maxBytes < 1) {
+		await response.body?.cancel().catch(() => {},);
+		throw new TypeError("Response file maxBytes must be a positive safe integer.",);
+	}
+	if (!Number.isInteger(timeoutMs,) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
+		await response.body?.cancel().catch(() => {},);
+		throw new TypeError(
+			"Response file timeoutMs must be a positive integer no greater than 2147483647.",
+		);
+	}
+	const contentLength = checkContentLength(response.headers, maxBytes,);
+	if (contentLength === "invalid") {
+		await response.body?.cancel().catch(() => {},);
+		throw responseFileLimitError("response Content-Length was not a non-negative decimal integer",);
+	}
+	if (contentLength === "exceeds_limit") {
+		await response.body?.cancel().catch(() => {},);
+		throw responseFileLimitError(
+			`response Content-Length exceeded the ${maxBytes}-byte maximum before writing`,
+		);
+	}
+	const startedAt = Date.now();
 	let mode: number | undefined;
 	if (permissions === "preserve") {
 		try {
@@ -35,9 +106,30 @@ export async function writeResponseToFile(
 		let bytes = 0;
 		try {
 			if (response.body) {
-				for await (const chunk of response.body) {
-					await handle.write(chunk,);
-					bytes += chunk.byteLength;
+				const reader = response.body.getReader();
+				try {
+					while (true) {
+						const remainingMs = timeoutMs - (Date.now() - startedAt);
+						if (remainingMs <= 0) {
+							throw responseFileLimitError(
+								`response body was still arriving after the ${timeoutMs}ms total timeout`,
+							);
+						}
+						const { done, value, } = await readResponseChunk(reader, remainingMs, timeoutMs,);
+						if (done) break;
+						if (value.byteLength > maxBytes - bytes) {
+							throw responseFileLimitError(
+								`response body exceeded the ${maxBytes}-byte maximum`,
+							);
+						}
+						await handle.write(value,);
+						bytes += value.byteLength;
+					}
+				} catch (error) {
+					await reader.cancel(error,).catch(() => {},);
+					throw error;
+				} finally {
+					reader.releaseLock();
 				}
 			}
 		} finally {

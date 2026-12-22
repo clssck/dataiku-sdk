@@ -82,3 +82,69 @@ it("creates missing parent directories for the output", async () => {
 		await rm(dir, { recursive: true, force: true, },);
 	}
 });
+
+it("rejects an excessive Content-Length before creating the output", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "dss-size-header-",),);
+	const path = join(dir, "result",);
+	try {
+		const response = new Response("small", { headers: { "Content-Length": "100", }, },);
+		await expect(writeResponseToFile(path, response, "private", { maxBytes: 5, },),)
+			.rejects.toThrow("Content-Length exceeded the 5-byte maximum before writing",);
+		expect(await readdir(dir,),).toEqual([],);
+	} finally {
+		await rm(dir, { recursive: true, force: true, },);
+	}
+});
+
+it("discards a progressing response after its cumulative byte budget", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "dss-size-body-",),);
+	const path = join(dir, "result",);
+	try {
+		await writeFile(path, "original",);
+		const response = new Response(new ReadableStream({
+			start(controller,) {
+				controller.enqueue(new TextEncoder().encode("1234",),);
+				controller.enqueue(new TextEncoder().encode("5678",),);
+				controller.close();
+			},
+		},),);
+		await expect(writeResponseToFile(path, response, "preserve", { maxBytes: 5, },),)
+			.rejects.toThrow("response body exceeded the 5-byte maximum",);
+		expect(await readFile(path, "utf8",),).toBe("original",);
+		expect(await readdir(dir,),).toEqual(["result",],);
+	} finally {
+		await rm(dir, { recursive: true, force: true, },);
+	}
+});
+
+it("cancels a progressing response after its total copy timeout", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "dss-time-body-",),);
+	const path = join(dir, "result",);
+	try {
+		const response = new Response(new ReadableStream({
+			async pull(controller,) {
+				await Bun.sleep(20,);
+				controller.enqueue(new Uint8Array([1,],),);
+			},
+		},),);
+		await expect(writeResponseToFile(path, response, "private", { timeoutMs: 50, },),)
+			.rejects.toThrow("still arriving after the 50ms total timeout",);
+		expect(await readdir(dir,),).toEqual([],);
+	} finally {
+		await rm(dir, { recursive: true, force: true, },);
+	}
+});
+
+it("allows an explicitly larger complete response within both budgets", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "dss-raised-body-",),);
+	const path = join(dir, "result",);
+	try {
+		const response = new Response("larger payload",);
+		expect(
+			await writeResponseToFile(path, response, "private", { maxBytes: 14, timeoutMs: 1_000, },),
+		).toBe(14,);
+		expect(await readFile(path, "utf8",),).toBe("larger payload",);
+	} finally {
+		await rm(dir, { recursive: true, force: true, },);
+	}
+});
