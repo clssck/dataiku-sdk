@@ -1,5 +1,5 @@
 import { describe, expect, it, } from "bun:test";
-import { mkdtemp, readFile, realpath, rm, } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, realpath, rm, symlink, writeFile, } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse, } from "node:http";
 import { type AddressInfo, } from "node:net";
 import { tmpdir, } from "node:os";
@@ -643,6 +643,45 @@ describe("RecipesResource", () => {
 			"/public/api/projects/TEST/recipes/unknown-recipe?includePayload=true",
 			"/public/api/projects/TEST/recipes/sparkr-recipe?includePayload=true",
 		],);
+	});
+
+	it("replaces recipe download symlinks without writing their targets", async () => {
+		const tempDir = await mkdtemp(join(tmpdir(), "recipes-download-symlink-",),);
+		const resolvedTempDir = await realpath(tempDir,);
+		const codeTarget = join(resolvedTempDir, "code-target",);
+		const definitionTarget = join(resolvedTempDir, "definition-target",);
+		const codeOutput = join(resolvedTempDir, "linked-recipe.py",);
+		const definitionOutput = join(resolvedTempDir, "linked-recipe.json",);
+		const recipe = { name: "linked-recipe", type: "python", };
+		const originalCwd = process.cwd();
+		try {
+			await writeFile(codeTarget, "original code target",);
+			await writeFile(definitionTarget, "original definition target",);
+			await symlink(codeTarget, codeOutput,);
+			await symlink(definitionTarget, definitionOutput,);
+			process.chdir(resolvedTempDir,);
+
+			await withRecipeServer((req, res,) => {
+				const url = new URL(req.url ?? "/", "http://localhost",);
+				sendJson(res, url.searchParams.has("includePayload",)
+					? { recipe, payload: "print('downloaded')\n", }
+					: recipe,);
+			}, async (url,) => {
+				const client = createClient(url,);
+				expect(await client.recipes.downloadCode("linked-recipe",),).toBe(codeOutput,);
+				expect(await client.recipes.download("linked-recipe",),).toBe(definitionOutput,);
+			},);
+
+			expect(await readFile(codeTarget, "utf-8",),).toBe("original code target",);
+			expect(await readFile(definitionTarget, "utf-8",),).toBe("original definition target",);
+			expect((await lstat(codeOutput,)).isFile(),).toBe(true,);
+			expect((await lstat(definitionOutput,)).isFile(),).toBe(true,);
+			expect(await readFile(codeOutput, "utf-8",),).toBe("print('downloaded')\n",);
+			expect(await readFile(definitionOutput, "utf-8",),).toBe(JSON.stringify(recipe, null, 2,),);
+		} finally {
+			process.chdir(originalCwd,);
+			await rm(tempDir, { recursive: true, force: true, },);
+		}
 	});
 
 	it("throws when downloadCode has no payload to write", async () => {
