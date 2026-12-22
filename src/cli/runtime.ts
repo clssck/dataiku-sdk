@@ -25,13 +25,25 @@ function envVarSource(name: string,): CredentialSource {
 }
 
 /**
- * Reject an endpoint (URL/TLS) taken from the project `.env` when the API key
- * would come from anywhere else: project-supplied endpoints must not harvest a
- * user key and transmit it. A project `.env` that supplies the URL and the key
- * together stays supported, as does `DATAIKU_DISABLE_ENV=1`, which stops the
- * loader from recording any project provenance.
+ * Keep endpoint and API-key trust origins bound together. A saved URL may only
+ * use its saved key unless the caller supplies the URL again; otherwise a
+ * project-controlled URL persisted by an earlier login could harvest a later
+ * flag or environment key. Likewise, project `.env` endpoints must not use a
+ * key from another source. Same-source saved and project pairs stay supported.
  */
 export function assertCredentialBinding(sources: CredentialSources,): void {
+	if (
+		sources.url === "saved"
+		&& sources.apiKey !== undefined
+		&& sources.apiKey !== "saved"
+	) {
+		throw new UsageError(
+			"Refusing to pair credentials: the DSS URL comes from saved credentials, but the API key comes from another source.",
+			"conflicting_input_sources",
+			"Supply the DSS URL again with the API key, or use the saved URL and API key together.",
+			{ url: sources.url, apiKey: sources.apiKey, },
+		);
+	}
 	if (sources.apiKey === undefined || sources.apiKey === "project") return;
 	const projectEndpoint = sources.url === "project"
 		|| sources.tlsRejectUnauthorized === "project"

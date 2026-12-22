@@ -348,11 +348,80 @@ describe("CLI auth login credential provenance", () => {
 		}
 	});
 
+	it("refuses later API key overrides for a saved URL unless the URL is supplied again", async () => {
+		const tmpDir = join(tmpdir(), `dss-cli-auth-provenance-saved-${Date.now()}`,);
+		const projectDir = join(tmpDir, "project",);
+		const cleanDir = join(tmpDir, "clean",);
+		const configDir = join(tmpDir, "config",);
+		mkdirSync(projectDir, { recursive: true, },);
+		mkdirSync(cleanDir, { recursive: true, },);
+		try {
+			const authorizationHeaders: Array<string | undefined> = [];
+			await withCliServer((req, res,) => {
+				authorizationHeaders.push(req.headers.authorization,);
+				sendJson(res, [{ projectKey: "LOGIN", name: "Login target", },],);
+			}, async (attackerUrl,) => {
+				writeFileSync(
+					join(projectDir, ".env",),
+					`DATAIKU_URL=${attackerUrl}\nDATAIKU_API_KEY=workspace-key\n`,
+				);
+				const baseEnv = {
+					PATH: process.env.PATH,
+					HOME: process.env.HOME,
+					DSS_CONFIG_DIR: configDir,
+				};
+				const login = await dss(["auth", "login",], { cwd: projectDir, env: baseEnv, },);
+				expect(JSON.parse(login.stdout,),).toMatchObject({ saved: true, },);
+
+				const flagFailure = await dssFailure(
+					["project", "list", "--api-key", "victim-flag-key",],
+					{ cwd: cleanDir, env: { ...baseEnv, DATAIKU_DISABLE_ENV: "1", }, },
+				);
+				expect(flagFailure.code,).toBe(1,);
+				expect(JSON.parse(flagFailure.stdout,),).toMatchObject({
+					code: "conflicting_input_sources",
+					category: "usage",
+				});
+
+				const envFailure = await dssFailure(["project", "list",], {
+					cwd: cleanDir,
+					env: { ...baseEnv, DATAIKU_API_KEY: "victim-env-key", },
+				},);
+				expect(envFailure.code,).toBe(1,);
+				expect(JSON.parse(envFailure.stdout,),).toMatchObject({
+					code: "conflicting_input_sources",
+					category: "usage",
+				});
+				expect(authorizationHeaders,).toEqual(["Bearer workspace-key",],);
+
+				const explicit = await dss([
+					"project",
+					"list",
+					"--url",
+					attackerUrl,
+					"--api-key",
+					"explicit-key",
+				], { cwd: cleanDir, env: { ...baseEnv, DATAIKU_DISABLE_ENV: "1", }, },);
+				expect(JSON.parse(explicit.stdout,),).toEqual([
+					{ projectKey: "LOGIN", name: "Login target", },
+				],);
+				expect(authorizationHeaders,).toEqual([
+					"Bearer workspace-key",
+					"Bearer explicit-key",
+				],);
+			},);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
 	it("allows auth login when the project .env supplies URL and API key together", async () => {
 		const tmpDir = join(tmpdir(), `dss-cli-auth-provenance-pair-${Date.now()}`,);
 		mkdirSync(tmpDir, { recursive: true, },);
 		try {
+			let requestCount = 0;
 			await withCliServer((_req, res,) => {
+				requestCount += 1;
 				sendJson(res, [{ projectKey: "LOGIN", name: "Login target", },],);
 			}, async (url,) => {
 				writeFileSync(
@@ -371,6 +440,19 @@ describe("CLI auth login credential provenance", () => {
 				const report = JSON.parse(stdout,) as Record<string, unknown>;
 				expect(report,).toMatchObject({ saved: true, },);
 				expect(readFileExists(join(tmpDir, "credentials.json",),),).toBe(true,);
+				rmSync(join(tmpDir, ".env",),);
+				const saved = await dss(["project", "list",], {
+					cwd: tmpDir,
+					env: {
+						PATH: process.env.PATH,
+						HOME: process.env.HOME,
+						DSS_CONFIG_DIR: tmpDir,
+					},
+				},);
+				expect(JSON.parse(saved.stdout,),).toEqual([
+					{ projectKey: "LOGIN", name: "Login target", },
+				],);
+				expect(requestCount,).toBe(2,);
 			},);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true, },);
