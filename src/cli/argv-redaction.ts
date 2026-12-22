@@ -1,5 +1,5 @@
 import type * as MessagingChannelSecrets from "../utils/messaging-channel-secrets.js";
-import { redactCredentialPairs, redactUrlUserinfo, } from "../utils/secret-sanitize.js";
+import { redactLogText, } from "../utils/secret-sanitize.js";
 import type * as AdminCommands from "./commands/admin.js";
 import type * as ConnectionCommands from "./commands/connection.js";
 import type * as UserCommands from "./commands/user.js";
@@ -73,14 +73,15 @@ function inlineJsonFlags(): Set<string> {
 
 /**
  * Redact credentials inside an inline JSON value while keeping the rest
- * readable. A value that is not JSON passes through unchanged.
+ * readable. A value declared as JSON but not parseable is opaque and cannot
+ * be safely inspected, so it is replaced in full.
  */
 function redactInlineJson(value: string, resource: string | undefined,): string {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(value,);
 	} catch {
-		return value;
+		return "***";
 	}
 	const sanitizer = resource !== undefined && Object.hasOwn(RESOURCE_SECRET_SANITIZERS, resource,)
 		? RESOURCE_SECRET_SANITIZERS[resource]()
@@ -89,10 +90,10 @@ function redactInlineJson(value: string, resource: string | undefined,): string 
 	// values keep their original spelling.
 	const sanitized = sanitizer ? JSON.stringify(sanitizer(parsed,),) : undefined;
 	const text = sanitized !== undefined && sanitized !== JSON.stringify(parsed,) ? sanitized : value;
-	return redactCredentialPairs(redactUrlUserinfo(text,),);
+	return redactLogText(text,);
 }
 
-/** A batch step's argv as echoed in output: secret flag values masked, inline JSON scrubbed. */
+/** A batch step's argv as echoed in output: every token scrubbed, known secret values masked. */
 export function redactArgv(argv: string[],): string[] {
 	const resource = rawPositionals(argv,)[0];
 	const redactValue = (flagName: string, value: string,): string =>
@@ -100,26 +101,28 @@ export function redactArgv(argv: string[],): string[] {
 			? "***"
 			: inlineJsonFlags().has(flagName,)
 			? redactInlineJson(value, resource,)
-			: value;
+			: redactLogText(value,);
 	const redacted: string[] = [];
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index];
 		if (arg === "--") {
-			redacted.push(...argv.slice(index,),);
+			redacted.push(arg, ...argv.slice(index + 1,).map((token,) => redactLogText(token,),),);
 			break;
 		}
 		if (!arg.startsWith("--",)) {
-			redacted.push(arg,);
+			redacted.push(redactLogText(arg,),);
 			continue;
 		}
 		const eqIdx = arg.indexOf("=",);
 		const rawFlagName = eqIdx === -1 ? arg.slice(2,) : arg.slice(2, eqIdx,);
 		const flagName = FLAG_ALIASES[rawFlagName] ?? rawFlagName;
 		if (eqIdx !== -1) {
-			redacted.push(`${arg.slice(0, eqIdx + 1,)}${redactValue(flagName, arg.slice(eqIdx + 1,),)}`,);
+			redacted.push(
+				redactLogText(`${arg.slice(0, eqIdx + 1,)}${redactValue(flagName, arg.slice(eqIdx + 1,),)}`,),
+			);
 			continue;
 		}
-		redacted.push(arg,);
+		redacted.push(redactLogText(arg,),);
 		if (SENSITIVE_ARGV_VALUE_FLAGS[flagName] !== true && !inlineJsonFlags().has(flagName,)) continue;
 		const next = argv[index + 1];
 		if (next !== undefined && isFlagValueToken(next,)) {

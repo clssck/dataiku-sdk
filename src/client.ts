@@ -3,6 +3,7 @@ import { basename, } from "node:path";
 
 import { type Static, type TSchema, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
+import { assertDataikuUrlHasNoUserinfo, } from "./client-url.js";
 import { type SafeParseResult, safeParseSchema, } from "./schemas.js";
 
 import {
@@ -420,22 +421,6 @@ function resolveGetDeadlineAt(
 	}
 	return Date.now() + timeoutMs;
 }
-/**
- * True when the URL embeds userinfo (`https://user:password@host`). Embedded
- * credentials are rejected up front so they can never reach the canonical base
- * URL that gets persisted in recorded artifacts (cleanup ledgers, permission
- * snapshots) or echoed in diagnostics. Malformed URLs fall through to the
- * existing request-time failure.
- */
-function hasEmbeddedUserinfo(url: string,): boolean {
-	try {
-		const parsed = new URL(url,);
-		return parsed.username !== "" || parsed.password !== "";
-	} catch {
-		return false;
-	}
-}
-
 /* ------------------------------------------------------------------ */
 /*  Client                                                             */
 /* ------------------------------------------------------------------ */
@@ -1008,14 +993,7 @@ export class DataikuClient {
 				"missing_required_flag",
 			);
 		}
-		if (hasEmbeddedUserinfo(url,)) {
-			throw new ClientValidationError(
-				"Dataiku URL must not contain embedded credentials (userinfo). Authenticate with an API key instead.",
-				"validation_failed",
-				"Pass the DSS base URL without a username or password.",
-				{ urlHasEmbeddedUserinfo: true, },
-			);
-		}
+		assertDataikuUrlHasNoUserinfo(url,);
 
 		this.baseUrl = url.replace(/\/+$/, "",);
 		this.apiKey = apiKey;

@@ -1,4 +1,5 @@
 import { describe, expect, it, } from "bun:test";
+import { redactArgv, } from "../../src/cli/argv-redaction.js";
 import { projectIncarnationHash, } from "../../src/utils/project-incarnation.js";
 import type { IncomingMessage, ServerResponse, } from "./_harness.js";
 import {
@@ -21,6 +22,40 @@ describe("CLI batch command", () => {
 		HOME: process.env.HOME ?? "",
 		DATAIKU_DISABLE_ENV: "1",
 	};
+
+	it("scrubs free-text credentials from every rendered argv token", () => {
+		const argv = [
+			"dataset",
+			"update",
+			"postgresql://db:POSITIONAL_SECRET@db.invalid/orders",
+			"--url",
+			"https://api:FLAG_SECRET@dss.invalid/",
+			"password=ASSIGNMENT_SECRET",
+			"--data",
+			'{"description":"kept","password":"MALFORMED_SECRET"',
+			"--",
+			"https://after:AFTER_DASH_SECRET@example.invalid/path",
+			"apiKey=AFTER_DASH_ASSIGNMENT_SECRET",
+			"ordinary@example.invalid",
+			"https://example.invalid/a@b",
+		];
+
+		expect(redactArgv(argv,),).toEqual([
+			"dataset",
+			"update",
+			"postgresql://[redacted]@db.invalid/orders",
+			"--url",
+			"https://[redacted]@dss.invalid/",
+			"password=[redacted]",
+			"--data",
+			"***",
+			"--",
+			"https://[redacted]@example.invalid/path",
+			"apiKey=[redacted]",
+			"ordinary@example.invalid",
+			"https://example.invalid/a@b",
+		],);
+	});
 
 	it("dry-run resolves steps without DSS calls and flags unknown commands", async () => {
 		const ok = await dss(["batch", "--data", '[["dataset","list"]]', "--dry-run",], {
@@ -553,7 +588,7 @@ describe("CLI batch command", () => {
 		};
 		const dryOutput = JSON.stringify(dry,);
 		for (const secret of secrets) expect(dryOutput,).not.toContain(secret,);
-		// The unparseable --data is unrunnable, but its value is echoed unchanged.
+		// The unparseable --data is unrunnable and its opaque value is replaced in full.
 		expect(dry.steps.map((step,) => step.runnable,),).toEqual([true, true, true, true, false,],);
 		expect(dry.steps[0].args.join(" ",),).toContain('"login":"probe"',);
 		expect(dry.steps[1].args.join(" ",),).toContain('"login":"probe"',);
@@ -566,7 +601,7 @@ describe("CLI batch command", () => {
 			"--data",
 			'{"description":"x"}',
 		],);
-		expect(dry.steps[4].args[4],).toBe("not json",);
+		expect(dry.steps[4].args[4],).toBe("***",);
 
 		const plan = (await dss(["batch", "--plan", "--data", JSON.stringify(steps,),], {
 			env: hermetic,

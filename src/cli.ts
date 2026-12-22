@@ -53,6 +53,7 @@ import {
 } from "./cli/usage.js";
 import { cliVersionResult, } from "./cli/version.js";
 import type { DataikuClient, } from "./client.js";
+import { assertDataikuUrlHasNoUserinfo, } from "./client-url.js";
 import { getCredentialsPath, } from "./config.js";
 import {
 	ClientValidationError,
@@ -971,6 +972,7 @@ function authLoginPlan(flags: Record<string, string | boolean>,): Record<string,
 			{ requiredFlags: ["url", "api-key",], env: ["DATAIKU_URL", "DATAIKU_API_KEY",], },
 		);
 	}
+	assertDataikuUrlHasNoUserinfo(url.trim(),);
 
 	const payload: Record<string, unknown> = { apiKeyProvided: true, };
 	if (projectKey) payload.projectKey = projectKey;
