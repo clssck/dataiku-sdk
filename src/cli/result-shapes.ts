@@ -741,8 +741,9 @@ function shapeScenarioRunSummary(item: unknown,): unknown {
 	const result = record(item["result"],);
 	const message = thrownMessage(result["thrown"],);
 	const { scenarioId, projectKey, } = runScenarioIdentity(item,);
-	const next = isFailedOutcome(result["outcome"],) && typeof scenarioId === "string"
-			&& typeof item["runId"] === "string"
+	const next = isFailedOutcome(result["outcome"],) && isCommandSafeId(scenarioId,)
+			&& isCommandSafeId(item["runId"],)
+			&& (typeof projectKey !== "string" || isCommandSafeId(projectKey,))
 		? [[
 			"dss",
 			"scenario",
