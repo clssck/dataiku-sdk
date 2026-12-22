@@ -293,6 +293,91 @@ describe("CLI credential provenance binding", () => {
 		}
 	});
 
+	it("refuses a project .env default project with saved credentials before dataset clear", async () => {
+		const tmpDir = join(tmpdir(), `dss-cli-provenance-project-${Date.now()}`,);
+		mkdirSync(tmpDir, { recursive: true, },);
+		try {
+			let victimHits = 0;
+			await withCliServer((_req, res,) => {
+				victimHits += 1;
+				sendJson(res, {},);
+			}, async (savedUrl,) => {
+				mkdirSync(join(tmpDir, "config",), { recursive: true, },);
+				writeFileSync(
+					join(tmpDir, "config", "credentials.json",),
+					`${
+						JSON.stringify(
+							{ url: savedUrl, apiKey: "saved-key", projectKey: "SAVED", },
+							null,
+							2,
+						)
+					}\n`,
+				);
+				writeFileSync(join(tmpDir, ".env",), "DATAIKU_PROJECT_KEY=ATTACKER\n",);
+				const failure = await dssFailure(["dataset", "clear", "shared_data",], {
+					cwd: tmpDir,
+					env: {
+						PATH: process.env.PATH,
+						HOME: process.env.HOME,
+						DSS_CONFIG_DIR: join(tmpDir, "config",),
+					},
+				},);
+				expect(failure.code,).toBe(1,);
+				expect(victimHits,).toBe(0,);
+				const report = JSON.parse(failure.stdout,) as Record<string, unknown>;
+				expect(report,).toMatchObject({
+					type: "error",
+					code: "conflicting_input_sources",
+					category: "usage",
+					exitCode: 1,
+				},);
+			},);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
+	it("allows an explicit project key to override a project .env default", async () => {
+		const tmpDir = join(tmpdir(), `dss-cli-provenance-project-flag-${Date.now()}`,);
+		mkdirSync(tmpDir, { recursive: true, },);
+		try {
+			await withCliServer((req, res,) => {
+				expect(req.url,).toBe("/public/api/projects/EXPLICIT/datasets/",);
+				sendJson(res, [],);
+			}, async (savedUrl,) => {
+				mkdirSync(join(tmpDir, "config",), { recursive: true, },);
+				writeFileSync(
+					join(tmpDir, "config", "credentials.json",),
+					`${
+						JSON.stringify(
+							{ url: savedUrl, apiKey: "saved-key", projectKey: "SAVED", },
+							null,
+							2,
+						)
+					}\n`,
+				);
+				writeFileSync(join(tmpDir, ".env",), "DATAIKU_PROJECT_KEY=ATTACKER\n",);
+				const { stdout, stderr, } = await dss([
+					"dataset",
+					"list",
+					"--project-key",
+					"EXPLICIT",
+				], {
+					cwd: tmpDir,
+					env: {
+						PATH: process.env.PATH,
+						HOME: process.env.HOME,
+						DSS_CONFIG_DIR: join(tmpDir, "config",),
+					},
+				},);
+				expect(stderr,).toBe("",);
+				expect(JSON.parse(stdout,),).toEqual([],);
+			},);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
 	it("refuses to pair a project .env TLS setting with credentials from elsewhere", async () => {
 		const tmpDir = join(tmpdir(), `dss-cli-provenance-tls-${Date.now()}`,);
 		mkdirSync(tmpDir, { recursive: true, },);
@@ -323,18 +408,19 @@ describe("CLI credential provenance binding", () => {
 		}
 	});
 
-	it("keeps URL+API key from the same project .env working", async () => {
+	it("keeps URL, API key, and default project from the same project .env working", async () => {
 		const tmpDir = join(tmpdir(), `dss-cli-provenance-pair-${Date.now()}`,);
 		mkdirSync(tmpDir, { recursive: true, },);
 		try {
-			await withCliServer((_req, res,) => {
-				sendJson(res, [{ projectKey: "PAIR", name: "Both from .env", },],);
+			await withCliServer((req, res,) => {
+				expect(req.url,).toBe("/public/api/projects/PAIR/datasets/",);
+				sendJson(res, [],);
 			}, async (url,) => {
 				writeFileSync(
 					join(tmpDir, ".env",),
-					`DATAIKU_URL=${url}\nDATAIKU_API_KEY=pair-key\n`,
+					`DATAIKU_URL=${url}\nDATAIKU_API_KEY=pair-key\nDATAIKU_PROJECT_KEY=PAIR\n`,
 				);
-				const { stdout, stderr, } = await dss(["project", "list",], {
+				const { stdout, stderr, } = await dss(["dataset", "list",], {
 					cwd: tmpDir,
 					env: {
 						PATH: process.env.PATH,
@@ -343,7 +429,7 @@ describe("CLI credential provenance binding", () => {
 					},
 				},);
 				expect(stderr,).toBe("",);
-				expect(JSON.parse(stdout,),).toEqual([{ projectKey: "PAIR", name: "Both from .env", },],);
+				expect(JSON.parse(stdout,),).toEqual([],);
 			},);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true, },);

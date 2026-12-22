@@ -8,14 +8,15 @@ export type TlsSettings = Pick<DssCredentials, "tlsRejectUnauthorized" | "caCert
 /**
  * Where a resolved credential or TLS setting originated. `project` marks values
  * supplied by the invocation directory's `.env` working-tree file; they are the
- * only untrusted source and must never select the endpoint for a key from any
- * other source.
+ * only untrusted source and must never select the endpoint or default project
+ * for a key from any other source.
  */
 export type CredentialSource = "flag" | "env" | "project" | "install" | "saved";
 
 export type CredentialSources = {
 	url?: CredentialSource;
 	apiKey?: CredentialSource;
+	projectKey?: CredentialSource;
 	tlsRejectUnauthorized?: CredentialSource;
 	caCertPath?: CredentialSource;
 };
@@ -25,32 +26,47 @@ function envVarSource(name: string,): CredentialSource {
 }
 
 /**
- * Reject an endpoint (URL/TLS) taken from the project `.env` when the API key
- * would come from anywhere else: project-supplied endpoints must not harvest a
- * user key and transmit it. A project `.env` that supplies the URL and the key
- * together stays supported, as does `DATAIKU_DISABLE_ENV=1`, which stops the
- * loader from recording any project provenance.
+ * Reject an endpoint (URL/TLS) or default project taken from the project `.env`
+ * when the API key would come from anywhere else: project-supplied connection
+ * settings must not redirect a user's authority. A project `.env` that supplies
+ * the URL, key, and project together stays supported, as does
+ * `DATAIKU_DISABLE_ENV=1`, which stops the loader from recording any project
+ * provenance.
  */
-export function assertCredentialBinding(sources: CredentialSources,): void {
+export function assertCredentialBinding(
+	sources: CredentialSources,
+	projectKey?: string,
+): void {
 	if (sources.apiKey === undefined || sources.apiKey === "project") return;
 	const projectEndpoint = sources.url === "project"
 		|| sources.tlsRejectUnauthorized === "project"
 		|| sources.caCertPath === "project";
-	if (!projectEndpoint) return;
+	if (projectEndpoint) {
+		throw new UsageError(
+			"Refusing to pair credentials: the DSS URL/TLS configuration comes from the project .env, but the API key comes from another source.",
+			"conflicting_input_sources",
+			"Supply both DATAIKU_URL and DATAIKU_API_KEY in the project .env, pass --url/--api-key explicitly, or set DATAIKU_DISABLE_ENV=1 to ignore the project .env.",
+			{
+				url: sources.url,
+				apiKey: sources.apiKey,
+				...(sources.tlsRejectUnauthorized === "project"
+					? { tlsRejectUnauthorized: sources.tlsRejectUnauthorized, }
+					: {}),
+				...(sources.caCertPath === "project"
+					? { caCertPath: sources.caCertPath, }
+					: {}),
+			},
+		);
+	}
+	// An empty/whitespace value deliberately clears lower-precedence defaults and
+	// cannot select a project after the client's normalization, so it does not
+	// cross the project-authority boundary.
+	if (sources.projectKey !== "project" || !projectKey?.trim()) return;
 	throw new UsageError(
-		"Refusing to pair credentials: the DSS URL/TLS configuration comes from the project .env, but the API key comes from another source.",
+		"Refusing to pair credentials: the default project comes from the project .env, but the API key comes from another source.",
 		"conflicting_input_sources",
-		"Supply both DATAIKU_URL and DATAIKU_API_KEY in the project .env, pass --url/--api-key explicitly, or set DATAIKU_DISABLE_ENV=1 to ignore the project .env.",
-		{
-			url: sources.url,
-			apiKey: sources.apiKey,
-			...(sources.tlsRejectUnauthorized === "project"
-				? { tlsRejectUnauthorized: sources.tlsRejectUnauthorized, }
-				: {}),
-			...(sources.caCertPath === "project"
-				? { caCertPath: sources.caCertPath, }
-				: {}),
-		},
+		"Supply DATAIKU_API_KEY in the project .env, pass --project-key explicitly, or set DATAIKU_DISABLE_ENV=1 to ignore the project .env.",
+		{ projectKey: sources.projectKey, apiKey: sources.apiKey, },
 	);
 }
 
@@ -186,6 +202,7 @@ export function resolveCredentials(flags: Record<string, string | boolean>,): {
 	const sources: CredentialSources = {};
 	if (hasUrlFlag) sources.url = "flag";
 	if (hasApiKeyFlag) sources.apiKey = "flag";
+	if (hasProjectKeyFlag) sources.projectKey = "flag";
 	const saved = loadCredentials();
 	const useEnv = dataikuEnvironmentEnabled();
 
@@ -200,6 +217,7 @@ export function resolveCredentials(flags: Record<string, string | boolean>,): {
 		}
 		if (!hasProjectKeyFlag && process.env.DATAIKU_PROJECT_KEY !== undefined) {
 			projectKey = process.env.DATAIKU_PROJECT_KEY;
+			sources.projectKey = envVarSource("DATAIKU_PROJECT_KEY",);
 		}
 	}
 
@@ -214,11 +232,12 @@ export function resolveCredentials(flags: Record<string, string | boolean>,): {
 		}
 		if (!hasProjectKeyFlag && projectKey === undefined) {
 			projectKey = saved.projectKey;
+			if (projectKey !== undefined) sources.projectKey = "saved";
 		}
 	}
 
 	const tlsSettings = resolveTlsSettings(flags, saved ?? undefined, sources,);
-	assertCredentialBinding(sources,);
+	assertCredentialBinding(sources, projectKey,);
 	warnAboutTransport(url ?? "", tlsSettings.tlsRejectUnauthorized, sources.tlsRejectUnauthorized,);
 
 	return {
@@ -233,8 +252,8 @@ export function resolveCredentials(flags: Record<string, string | boolean>,): {
  * Resolve credentials for `auth login` from explicit flags and the process
  * environment only — never from saved credentials — with provenance tracking
  * and binding enforcement. The call throws before transmitting anything when
- * the project `.env` supplies the URL/TLS configuration while the API key
- * comes from another source.
+ * the project `.env` supplies the URL/TLS configuration or default project
+ * while the API key comes from another source.
  *
  * `effectiveTlsSettings` (environment included) is what the validation request
  * uses. `tlsSettings` is what login persists: only values given explicitly as
@@ -258,6 +277,7 @@ export function resolveLoginCredentials(flags: Record<string, string | boolean>,
 	const sources: CredentialSources = {};
 	if (hasUrlFlag) sources.url = "flag";
 	if (hasApiKeyFlag) sources.apiKey = "flag";
+	if (hasProjectKeyFlag) sources.projectKey = "flag";
 	const useEnv = dataikuEnvironmentEnabled();
 
 	if (useEnv) {
@@ -271,11 +291,12 @@ export function resolveLoginCredentials(flags: Record<string, string | boolean>,
 		}
 		if (!hasProjectKeyFlag && process.env.DATAIKU_PROJECT_KEY !== undefined) {
 			projectKey = process.env.DATAIKU_PROJECT_KEY;
+			sources.projectKey = envVarSource("DATAIKU_PROJECT_KEY",);
 		}
 	}
 
 	const effectiveTlsSettings = resolveTlsSettings(flags, undefined, sources,);
-	assertCredentialBinding(sources,);
+	assertCredentialBinding(sources, projectKey,);
 	const tlsSettings: TlsSettings = {
 		tlsRejectUnauthorized: sources.tlsRejectUnauthorized === "flag"
 			? effectiveTlsSettings.tlsRejectUnauthorized

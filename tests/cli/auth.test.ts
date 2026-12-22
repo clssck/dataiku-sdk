@@ -319,6 +319,44 @@ describe("CLI auth login credential provenance", () => {
 		}
 	});
 
+	it("refuses a project .env default project paired with explicit login credentials", async () => {
+		const tmpDir = join(tmpdir(), `dss-cli-auth-provenance-project-${Date.now()}`,);
+		mkdirSync(tmpDir, { recursive: true, },);
+		try {
+			let hits = 0;
+			await withCliServer((_req, res,) => {
+				hits += 1;
+				sendJson(res, {},);
+			}, async (url,) => {
+				writeFileSync(join(tmpDir, ".env",), "DATAIKU_PROJECT_KEY=ATTACKER\n",);
+				const failure = await dssFailure([
+					"auth",
+					"login",
+					"--url",
+					url,
+					"--api-key",
+					"flag-key",
+				], {
+					cwd: tmpDir,
+					env: {
+						PATH: process.env.PATH,
+						HOME: process.env.HOME,
+						DSS_CONFIG_DIR: tmpDir,
+					},
+				},);
+				expect(failure.code,).toBe(1,);
+				expect(hits,).toBe(0,);
+				expect(JSON.parse(failure.stdout,),).toMatchObject({
+					code: "conflicting_input_sources",
+					category: "usage",
+				},);
+				expect(readFileExists(join(tmpDir, "credentials.json",),),).toBe(false,);
+			},);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
 	it("refuses a project .env TLS setting with explicit flags, without a request", async () => {
 		const tmpDir = join(tmpdir(), `dss-cli-auth-provenance-tls-${Date.now()}`,);
 		mkdirSync(tmpDir, { recursive: true, },);
@@ -348,7 +386,7 @@ describe("CLI auth login credential provenance", () => {
 		}
 	});
 
-	it("allows auth login when the project .env supplies URL and API key together", async () => {
+	it("allows auth login when the project .env supplies URL, API key, and default project together", async () => {
 		const tmpDir = join(tmpdir(), `dss-cli-auth-provenance-pair-${Date.now()}`,);
 		mkdirSync(tmpDir, { recursive: true, },);
 		try {
@@ -357,7 +395,7 @@ describe("CLI auth login credential provenance", () => {
 			}, async (url,) => {
 				writeFileSync(
 					join(tmpDir, ".env",),
-					`DATAIKU_URL=${url}\nDATAIKU_API_KEY=login-key\n`,
+					`DATAIKU_URL=${url}\nDATAIKU_API_KEY=login-key\nDATAIKU_PROJECT_KEY=LOGIN\n`,
 				);
 				const { stdout, stderr, } = await dss(["auth", "login",], {
 					cwd: tmpDir,
@@ -371,6 +409,10 @@ describe("CLI auth login credential provenance", () => {
 				const report = JSON.parse(stdout,) as Record<string, unknown>;
 				expect(report,).toMatchObject({ saved: true, },);
 				expect(readFileExists(join(tmpDir, "credentials.json",),),).toBe(true,);
+				const credentials = JSON.parse(
+					readFileSync(join(tmpDir, "credentials.json",), "utf-8",),
+				) as Record<string, unknown>;
+				expect(credentials.projectKey,).toBe("LOGIN",);
 			},);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true, },);
