@@ -23,6 +23,7 @@ import {
 } from "../schemas.js";
 import { deepMerge, } from "../utils/deep-merge.js";
 import { asRecord, } from "../utils/records.js";
+import { writeResponseToFile, } from "../utils/response-file.js";
 import { sanitizeFileName, } from "../utils/sanitize.js";
 import { BaseResource, } from "./base.js";
 import type { JobBuildTarget, JobBuildTargetType, JobLogFilter, JobLogSummary, } from "./jobs.js";
@@ -1530,7 +1531,7 @@ export class RecipesResource extends BaseResource {
 			process.cwd(),
 			`${safeRecipeName}${inferRecipeCodeExtension(result.recipe.type,)}`,
 		);
-		await Bun.write(filePath, result.payload,);
+		await writeResponseToFile(filePath, new Response(result.payload,), "preserve",);
 		return filePath;
 	}
 
@@ -1587,7 +1588,11 @@ export class RecipesResource extends BaseResource {
 		);
 		const safeRecipeName = sanitizeFileName(recipeName, "recipe",);
 		const filePath = opts?.outputPath ?? resolve(process.cwd(), `${safeRecipeName}.json`,);
-		await Bun.write(filePath, JSON.stringify(recipe, null, 2,),);
+		await writeResponseToFile(
+			filePath,
+			new Response(JSON.stringify(recipe, null, 2,),),
+			"preserve",
+		);
 		return filePath;
 	}
 }
