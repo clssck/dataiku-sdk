@@ -7,6 +7,7 @@ import { ClientValidationError, } from "../src/errors.js";
 import {
 	assertImportableProjectArchive,
 	inspectProjectArchive,
+	PROJECT_ARCHIVE_DEFAULT_LIMITS,
 } from "../src/utils/project-archive.js";
 
 // ---------------------------------------------------------------------------
@@ -198,6 +199,16 @@ function issueCodes(report: Awaited<ReturnType<typeof inspectProjectArchive>>,):
 // ---------------------------------------------------------------------------
 
 describe("inspectProjectArchive", () => {
+	it("uses bounded automatic decompression budgets", () => {
+		expect(PROJECT_ARCHIVE_DEFAULT_LIMITS,).toEqual({
+			maxMembers: 100_000,
+			maxCompressedBytesPerMember: 16 * 1024 * 1024,
+			maxExpandedBytesPerMember: 16 * 1024 * 1024,
+			maxCompressionRatio: 100,
+			maxTotalExpandedBytes: 64 * 1024 * 1024,
+		},);
+	});
+
 	it("reports a complete valid archive with projects and members", async () => {
 		const filePath = await writeZip(VALID_MEMBERS,);
 		const report = await inspectProjectArchive(filePath,);
@@ -252,6 +263,36 @@ describe("inspectProjectArchive", () => {
 
 		expect(report.valid,).toBe(false,);
 		expect(issueCodes(report,),).toContain("member_size_mismatch",);
+	});
+
+	it("does not inflate non-inspection members unless full verification is requested", async () => {
+		const filePath = await writeZip([
+			{ name: "export-manifest.json", data: manifestJson(), },
+			{
+				name: "other/payload.bin",
+				data: new Uint8Array(64 * 1024,).fill(0x61,),
+				size: 4 * 1024 * 1024,
+			},
+		],);
+
+		const automatic = await inspectProjectArchive(filePath,);
+		expect(automatic.valid,).toBe(true,);
+		expect(automatic.issues,).toEqual([],);
+
+		const fullVerification = await inspectProjectArchive(filePath, { verifyAllMembers: true, },);
+		expect(fullVerification.valid,).toBe(false,);
+		expect(issueCodes(fullVerification,),).toContain("member_size_mismatch",);
+	});
+
+	it("keeps large non-inspection payloads importable without inflating them", async () => {
+		const filePath = await writeZip([
+			{ name: "export-manifest.json", data: manifestJson(), },
+			{ name: "other/large.bin", data: new Uint8Array(17 * 1024 * 1024,), },
+		],);
+
+		const report = await inspectProjectArchive(filePath,);
+		expect(report.valid,).toBe(true,);
+		expect(report.issues,).toEqual([],);
 	});
 
 	it("flags duplicate central-directory member names", async () => {
@@ -777,12 +818,13 @@ describe("inspectProjectArchive", () => {
 		],);
 	});
 
-	it("streams oversized manifest members through integrity checks without buffering them", async () => {
+	it("rejects oversized manifests without streaming their contents", async () => {
 		const members: TestMember[] = [
 			{
 				name: "export-manifest.json",
 				data: concatBytes(manifestJson(), new Uint8Array(17 * 1024 * 1024,),),
 				size: 17 * 1024 * 1024 + 30,
+				crc: 0xdeadbeef,
 			},
 		];
 		const filePath = await writeZip(members,);
@@ -790,6 +832,7 @@ describe("inspectProjectArchive", () => {
 
 		expect(report.valid,).toBe(false,);
 		expect(issueCodes(report,),).toContain("manifest_too_large",);
+		expect(issueCodes(report,),).not.toContain("member_crc_mismatch",);
 	});
 
 	it("aborts a member stream when the per-member expanded budget is exceeded", async () => {

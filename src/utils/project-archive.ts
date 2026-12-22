@@ -41,48 +41,57 @@ const MAX_RESIDUE_SCAN_BYTES = 1024 * 1024;
  * Safety budgets applied by {@link inspectProjectArchive} while reading a
  * project archive. A small malicious archive must not be able to exhaust
  * CPU or memory during the pre-upload local inspection, so every limit is
- * enforced: members whose central-directory record declares a compressed
- * size or expanded/compressed ratio above budget are never streamed,
- * per-member and aggregate expanded-byte overruns destroy the member
- * stream immediately, and archives with too many members are reported
- * without opening any member stream. All limits are per-inspection
- * configuration: pass a partial object as `overrides` to adjust only what
- * you need, otherwise the exported defaults apply.
+ * enforced for members selected for inspection: members whose
+ * central-directory record declares a compressed size or
+ * expanded/compressed ratio above budget are never streamed, per-member and
+ * aggregate expanded-byte overruns destroy the member stream immediately,
+ * and archives with too many members are reported without opening any member
+ * stream. All limits are per-inspection configuration: pass an options object
+ * to adjust only what you need, otherwise the exported defaults apply.
  */
 export interface ProjectArchiveInspectionLimits {
 	/** Maximum number of central-directory members. Default: 100000. */
 	maxMembers: number;
-	/** Maximum declared compressed bytes of one member. Default: 4 GiB. */
+	/** Maximum declared compressed bytes of one streamed member. Default: 16 MiB. */
 	maxCompressedBytesPerMember: number;
-	/** Maximum expanded bytes streamed from one member. Default: 4 GiB. */
+	/** Maximum expanded bytes streamed from one member. Default: 16 MiB. */
 	maxExpandedBytesPerMember: number;
 	/**
 	 * Maximum declared expanded-to-compressed ratio of one member (zip-bomb
 	 * guard, computed from the central-directory record before streaming).
-	 * Default: 1000. Legitimate archives with members compressing better
+	 * Default: 100. Legitimate archives with members compressing better
 	 * than this need a higher limit to be inspected.
 	 */
 	maxCompressionRatio: number;
-	/** Maximum total expanded bytes across all streamed members. Default: 16 GiB. */
+	/** Maximum total expanded bytes across all streamed members. Default: 64 MiB. */
 	maxTotalExpandedBytes: number;
+}
+
+export interface ProjectArchiveInspectionOptions extends Partial<ProjectArchiveInspectionLimits> {
+	/**
+	 * Also stream members that are not parsed or scanned. This retains full
+	 * archive size/CRC verification as an explicit opt-in; large archives may
+	 * also need explicit limit overrides. Default: false.
+	 */
+	verifyAllMembers?: boolean;
 }
 
 export const PROJECT_ARCHIVE_DEFAULT_LIMITS: Readonly<ProjectArchiveInspectionLimits> = Object
 	.freeze({
 		maxMembers: 100_000,
-		maxCompressedBytesPerMember: 4 * 1024 * 1024 * 1024,
-		maxExpandedBytesPerMember: 4 * 1024 * 1024 * 1024,
-		maxCompressionRatio: 1_000,
-		maxTotalExpandedBytes: 16 * 1024 * 1024 * 1024,
+		maxCompressedBytesPerMember: 16 * 1024 * 1024,
+		maxExpandedBytesPerMember: 16 * 1024 * 1024,
+		maxCompressionRatio: 100,
+		maxTotalExpandedBytes: 64 * 1024 * 1024,
 	},);
 
-/** Merge per-call overrides onto the exported default inspection limits. */
+/** Merge per-call options onto the exported default inspection limits. */
 function effectiveLimits(
-	overrides: Partial<ProjectArchiveInspectionLimits>,
+	options: ProjectArchiveInspectionOptions,
 ): ProjectArchiveInspectionLimits {
 	const merged: ProjectArchiveInspectionLimits = { ...PROJECT_ARCHIVE_DEFAULT_LIMITS, };
-	for (const key of Object.keys(overrides,) as (keyof ProjectArchiveInspectionLimits)[]) {
-		const value = overrides[key];
+	for (const key of Object.keys(merged,) as (keyof ProjectArchiveInspectionLimits)[]) {
+		const value = options[key];
 		if (value !== undefined) merged[key] = value;
 	}
 	return merged;
@@ -685,27 +694,30 @@ function sortIssues(issues: ProjectArchiveIssue[],): ProjectArchiveIssue[] {
 /**
  * Inspect a DSS project export ZIP archive without extracting anything to
  * disk: enumerate every central-directory record, validate member paths
- * independently, stream every file member through a size/CRC-32 check with
- * bounded memory (manual `Bun.hash.crc32`, covering data-descriptor
- * records), parse `export-manifest.json` and the source project key, and run
- * the generic dangling-reference/orphan-member graph checks. Identity,
- * history and machine-specific residue is reported only as warnings carrying
- * member paths and pattern counts, never matched values.
+ * independently, stream only members needed for parsing or residue scanning,
+ * parse `export-manifest.json` and the source project key, and run the generic
+ * dangling-reference/orphan-member graph checks. Streamed members receive a
+ * size/CRC-32 check with bounded memory (manual `Bun.hash.crc32`, covering
+ * data-descriptor records). Identity, history and machine-specific residue is
+ * reported only as warnings carrying member paths and pattern counts, never
+ * matched values. Set `verifyAllMembers` to opt into size/CRC verification for
+ * every file member.
  *
  * Safety budgets (see {@link ProjectArchiveInspectionLimits}) bound every
  * amount of work: archives with more members than `maxMembers` are reported
  * without opening any member stream, members whose central-directory record
  * declares a compressed size or compression ratio above budget are skipped
  * without being read, and per-member/aggregate expanded-byte overruns
- * destroy the member stream immediately. Pass a partial limits object as
- * `overrides` to customize the budgets for a single inspection; importers
- * use the exported defaults.
+ * destroy the member stream immediately. Pass an options object to customize
+ * the budgets for a single inspection; automatic callers use the exported
+ * defaults and do not verify otherwise uninspected member contents.
  */
 export async function inspectProjectArchive(
 	filePath: string,
-	overrides: Partial<ProjectArchiveInspectionLimits> = {},
+	options: ProjectArchiveInspectionOptions = {},
 ): Promise<ProjectArchiveInspection> {
-	const limits = effectiveLimits(overrides,);
+	const limits = effectiveLimits(options,);
+	const verifyAllMembers = options.verifyAllMembers === true;
 	let sizeBytes = 0;
 	let statError: ProjectArchiveIssue | undefined;
 	try {
@@ -846,6 +858,10 @@ export async function inspectProjectArchive(
 			if (matchesScanPrefix && !scanCandidate) {
 				issues.push(residueScanSkippedIssue(name,),);
 			}
+			// Automatic inspection does not inflate payload members that are not
+			// parsed or scanned. Full-member integrity verification is available
+			// only through an explicit opt-in and remains subject to every budget.
+			if (!parseCandidate && !scanCandidate && !verifyAllMembers) continue;
 			// Budgets computed from the central-directory record abort before
 			// any decompression work: a member whose declared compressed size
 			// or expanded/compressed ratio is above budget is never streamed.
@@ -1120,9 +1136,9 @@ export async function inspectProjectArchive(
  */
 export async function assertImportableProjectArchive(
 	filePath: string,
-	overrides: Partial<ProjectArchiveInspectionLimits> = {},
+	options: ProjectArchiveInspectionOptions = {},
 ): Promise<ProjectArchiveInspection> {
-	const inspection = await inspectProjectArchive(filePath, overrides,);
+	const inspection = await inspectProjectArchive(filePath, options,);
 	const errorCount = inspection.issues.filter((issue,) => issue.severity === "error",).length;
 	if (errorCount > 0) {
 		throw new ClientValidationError(
