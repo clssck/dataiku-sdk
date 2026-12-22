@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync, } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
 import type { IncomingMessage, ServerResponse, } from "./_harness.js";
 import { cliEnv, dss, dssFailure, rmSync, sendJson, tmpdir, withCliServer, } from "./_harness.js";
@@ -238,10 +238,13 @@ describe("global --output on commands that do not declare it", () => {
 
 	it("writes --plan and --dry-run results", async () => {
 		const plan = join(dir, "plan.json",);
+		writeFileSync(plan, "old plan",);
+		if (process.platform !== "win32") chmodSync(plan, 0o644,);
 		const planned = await dss(["project", "delete", "OLD", "--plan", "--output", plan,], {
 			env: hermetic,
 		},);
 		expect(parseWritten(planned.stdout,).bytes,).toBe(statSync(plan,).size,);
+		if (process.platform !== "win32") expect(statSync(plan,).mode & 0o777,).toBe(0o600,);
 		expect(JSON.parse(readFileSync(plan, "utf8",),),).toMatchObject({
 			plan: true,
 			resource: "project",

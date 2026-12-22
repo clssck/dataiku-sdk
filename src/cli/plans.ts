@@ -1927,7 +1927,7 @@ export function commandPlanShape(
 			return {
 				exact: false,
 				reason:
-					"The payload lists the requested changes; apply PUTs the full {standard, local} object (merged with the current variables unless --replace).",
+					"The payload lists requested variable names and structure with values redacted; apply PUTs the full {standard, local} object (merged with the current variables unless --replace).",
 				method: "PUT",
 				endpoint: projectEndpoint("/variables/",),
 				payload: {
@@ -2370,9 +2370,9 @@ export function commandPlanShape(
 			};
 		case "macro.run":
 		case "macro.run-and-wait": {
-			// The plan payload mirrors the live POST body exactly: params and
-			// adminParams when provided via --data, {} otherwise. Validation is
-			// identical to the live path (JSON object shape), zero network.
+			// The plan payload has the live POST body's params/adminParams shape;
+			// shared preview serialization redacts every value before output.
+			// Validation is identical to the live path, with zero network.
 			const data = optionalJsonFlag(flags, "data",);
 			const runPayload: Record<string, unknown> = {};
 			if (data && typeof data === "object" && !Array.isArray(data,)) {

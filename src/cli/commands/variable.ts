@@ -42,7 +42,8 @@ export const variableCommands: Record<string, CommandMeta> = withUsage("variable
 				projectKey: pk,
 			},);
 		},
-		description: "Set project variables via JSON merge (or full replace with --replace).",
+		description:
+			"Set project variables via JSON merge (or full replace with --replace). Plan/dry-run output preserves variable names and structure but redacts values.",
 		examples: [
 			'dss variable set --standard \'{"env":"staging"}\' --dry-run',
 			"dss variable set --local '{\"debug\":true}' --replace",

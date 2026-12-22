@@ -613,6 +613,84 @@ describe("CLI planned command coverage", () => {
 		},);
 	});
 
+	it("redacts project-variable values in plans and dry-runs while preserving their shape", async () => {
+		const currentSecret = "CURRENT_VARIABLE_SECRET_781";
+		const inputSecret = "INPUT_VARIABLE_SECRET_294";
+		let requestCount = 0;
+
+		await withCliServer((req, res,) => {
+			requestCount++;
+			const url = new URL(req.url ?? "/", "http://localhost",);
+			if (req.method === "GET" && url.pathname === "/public/api/projects/TEST/variables/") {
+				sendJson(res, {
+					standard: { existing: currentSecret, },
+					local: { debug: false, },
+				},);
+				return;
+			}
+			res.statusCode = 500;
+			res.end("variable preview must not write",);
+		}, async (url,) => {
+			const standard = JSON.stringify({ credentialAlias: inputSecret, enabled: true, },);
+			const local = JSON.stringify({ region: "EU", },);
+			const dryRunOutput = (
+				await dss([
+					"variable",
+					"set",
+					"--standard",
+					standard,
+					"--local",
+					local,
+					"--dry-run",
+				], { env: cliEnv(url,), },)
+			).stdout;
+			expect(dryRunOutput,).not.toContain(currentSecret,);
+			expect(dryRunOutput,).not.toContain(inputSecret,);
+			expect(JSON.parse(dryRunOutput,),).toMatchObject({
+				dryRun: true,
+				resource: "variable",
+				action: "set",
+				current: {
+					standard: { existing: "[redacted]", },
+					local: { debug: "[redacted]", },
+				},
+				next: {
+					standard: {
+						existing: "[redacted]",
+						credentialAlias: "[redacted]",
+						enabled: "[redacted]",
+					},
+					local: { debug: "[redacted]", region: "[redacted]", },
+				},
+			},);
+
+			const planOutput = (
+				await dss([
+					"variable",
+					"set",
+					"--standard",
+					standard,
+					"--local",
+					local,
+					"--plan",
+				], { env: cliEnv(url,), },)
+			).stdout;
+			expect(planOutput,).not.toContain(inputSecret,);
+			expect(JSON.parse(planOutput,),).toMatchObject({
+				plan: true,
+				resource: "variable",
+				action: "set",
+				payload: {
+					standard: { credentialAlias: "[redacted]", enabled: "[redacted]", },
+					local: { region: "[redacted]", },
+					replace: false,
+				},
+			},);
+		},);
+
+		expect(requestCount,).toBe(1,);
+	});
+
 	it("resolves folder names before calling folder commands", async () => {
 		await withCliServer((req, res,) => {
 			const url = new URL(req.url ?? "/", "http://localhost",);

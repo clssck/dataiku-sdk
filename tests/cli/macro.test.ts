@@ -108,12 +108,22 @@ describe("macro CLI commands", () => {
 			abortBodies: [],
 			stateHits: 0,
 		};
+		const payload = {
+			params: { region: "EU", serviceCredential: "LIVE_MACRO_CREDENTIAL_419", },
+			adminParams: { retries: 3, },
+		};
 		await withCliServer(macroServer({}, capture,), async (url,) => {
-			const { stdout, } = await dss(["macro", "run", "m1",], { env: cliEnv(url,), },);
+			const { stdout, } = await dss([
+				"macro",
+				"run",
+				"m1",
+				"--data",
+				JSON.stringify(payload,),
+			], { env: cliEnv(url,), },);
 			const result = JSON.parse(stdout,) as { runId: string; };
 			expect(result.runId,).toBe("run-42",);
 		},);
-		expect(capture.runBodies,).toEqual(["{}",],);
+		expect(capture.runBodies,).toEqual([JSON.stringify(payload,),],);
 		expect(capture.stateHits,).toBe(0,);
 	});
 
@@ -222,8 +232,15 @@ describe("macro CLI commands", () => {
 			res.statusCode = 500;
 			res.end("dry-run must not contact DSS",);
 		}, async (url,) => {
+			const secret = "MACRO_PREVIEW_SECRET_7821";
+			const data = JSON.stringify({
+				params: { region: "EU", nested: { serviceCredential: secret, }, },
+				adminParams: { retries: 3, },
+			},);
 			const runDry = JSON.parse(
-				(await dss(["macro", "run", "m1", "--dry-run",], { env: cliEnv(url,), },)).stdout,
+				(await dss(["macro", "run", "m1", "--data", data, "--dry-run",], {
+					env: cliEnv(url,),
+				},)).stdout,
 			) as Record<string, unknown>;
 			expect(runDry,).toMatchObject({
 				dryRun: true,
@@ -232,7 +249,39 @@ describe("macro CLI commands", () => {
 				id: "m1",
 				method: "POST",
 				endpoint: "/public/api/projects/TEST/runnables/m1?wait=false",
+				params: {
+					region: "[redacted]",
+					nested: { serviceCredential: "[redacted]", },
+				},
+				adminParams: { retries: "[redacted]", },
+				payload: {
+					params: {
+						region: "[redacted]",
+						nested: { serviceCredential: "[redacted]", },
+					},
+					adminParams: { retries: "[redacted]", },
+				},
 			},);
+			expect(JSON.stringify(runDry,),).not.toContain(secret,);
+
+			const runPlan = JSON.parse(
+				(await dss(["macro", "run", "m1", "--data", data, "--plan",], {
+					env: cliEnv(url,),
+				},)).stdout,
+			) as Record<string, unknown>;
+			expect(runPlan,).toMatchObject({
+				plan: true,
+				resource: "macro",
+				action: "run",
+				payload: {
+					params: {
+						region: "[redacted]",
+						nested: { serviceCredential: "[redacted]", },
+					},
+					adminParams: { retries: "[redacted]", },
+				},
+			},);
+			expect(JSON.stringify(runPlan,),).not.toContain(secret,);
 
 			const waitDry = JSON.parse(
 				(await dss(["macro", "run-and-wait", "m1", "--dry-run",], { env: cliEnv(url,), },)).stdout,

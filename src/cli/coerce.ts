@@ -224,9 +224,21 @@ export function stripUtf8Bom(text: string,): string {
 	return text.charCodeAt(0,) === 0xfeff ? text.slice(1,) : text;
 }
 
+/**
+ * Credential values seen in this process's JSON inputs. DSS errors can echo
+ * request payloads, and plan/dry-run results can copy them into output.
+ */
+const jsonInputCredentials: string[] = [];
+
+export function seenJsonInputCredentials(): readonly string[] {
+	return jsonInputCredentials;
+}
+
 export function parseJsonValue(text: string, source: string,): unknown {
 	try {
-		return JSON.parse(stripUtf8Bom(text,),) as unknown;
+		const value = JSON.parse(stripUtf8Bom(text,),) as unknown;
+		jsonInputCredentials.push(...credentialValues(value,),);
+		return value;
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error,);
 		throw new UsageError(`Invalid JSON in ${source}: ${message}`, "validation_failed",);
@@ -311,20 +323,8 @@ export async function readTextFile(path: string,): Promise<string> {
 	return readFile(path, "utf-8",);
 }
 
-/**
- * Credential values seen in this process's JSON inputs. DSS error text can
- * echo the request payload, so error reports redact these.
- */
-const jsonInputCredentials: string[] = [];
-
-export function seenJsonInputCredentials(): readonly string[] {
-	return jsonInputCredentials;
-}
-
 function parseJsonSource(text: string, source: string, kind: "object" | "any",): unknown {
-	const value = kind === "object" ? parseJsonObject(text, source,) : parseJsonValue(text, source,);
-	jsonInputCredentials.push(...credentialValues(value,),);
-	return value;
+	return kind === "object" ? parseJsonObject(text, source,) : parseJsonValue(text, source,);
 }
 
 /**

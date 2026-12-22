@@ -24,8 +24,10 @@ import {
 	outputFileActive,
 	planResult,
 	projectResultFields,
+	sanitizeCommandOutput,
 	setOutputFieldProjection,
 	setOutputFile,
+	setPreviewOutput,
 	stdoutJson,
 	writeCommandResult,
 } from "./cli/output.js";
@@ -1982,7 +1984,7 @@ function buildErrorReport(
 }
 function writeErrorReport(err: unknown,): void {
 	flushCliWarnings();
-	process.stdout.write(stdoutJson(buildErrorReport(err,),),);
+	process.stdout.write(stdoutJson(sanitizeCommandOutput(buildErrorReport(err,),),),);
 }
 /** Only ambiguous mutation failures require full contract metadata. */
 function errorReportNeedsCommandRuntime(err: unknown,): boolean {
@@ -2059,6 +2061,7 @@ async function main(): Promise<void> {
 			? flags["project-key"]
 			: ambientProjectKey(),
 	},);
+	setPreviewOutput(executionMode(flags,).plan || executionMode(flags,).dryRun,);
 	setOutputFile(takeGlobalOutputPath(flags, declaresOutputFlag(resource, positional[1],),),);
 	const requestTimeoutMs = num(flags["request-timeout"], "--request-timeout",);
 	const retryMaxAttempts = num(flags["retries"], "--retries",);

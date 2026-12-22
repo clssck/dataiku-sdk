@@ -2,7 +2,9 @@ import type { DataikuClient, } from "../client.js";
 import { DataikuError, type StableErrorCode, } from "../errors.js";
 import { isRecord, } from "../utils/records.js";
 import { writeResponseToFile, } from "../utils/response-file.js";
+import { seenJsonInputCredentials, } from "./coerce.js";
 import { stdoutJsonMode, } from "./env.js";
+import { sanitizePreviewResult, } from "./preview-sanitize.js";
 
 let outputFieldProjection: string[] | undefined;
 
@@ -202,28 +204,77 @@ export function stdoutJson(value: unknown,): string {
  * Write the result to `--output PATH` instead of stdout; stdout then carries
  * `{ path, bytes }`. Set only for commands that do not declare `--output`
  * themselves: those handlers own the flag and write their own files.
+ * Preview files are owner-only; ordinary result files preserve prior modes.
  */
 let outputFilePath: string | undefined;
+let previewOutput = false;
 
 export function setOutputFile(path: string | undefined,): void {
 	outputFilePath = path;
+}
+
+/** Mark the command's result as a plan/dry-run before it reaches either output sink. */
+export function setPreviewOutput(preview: boolean,): void {
+	previewOutput = preview;
 }
 
 export function outputFileActive(): boolean {
 	return outputFilePath !== undefined;
 }
 
-export async function writeCommandResult(result: unknown,): Promise<void> {
-	const projected = outputFieldProjection
-		? projectResultFields(result, outputFieldProjection,)
+function isPreviewEnvelope(value: unknown,): boolean {
+	return isRecord(value,)
+		&& (value["plan"] === true || value["dryRun"] === true || value["plannedAndDryRun"] === true);
+}
+
+function containsPreviewEnvelope(value: unknown,): boolean {
+	if (isPreviewEnvelope(value,)) return true;
+	if (Array.isArray(value,)) return value.some(containsPreviewEnvelope,);
+	return isRecord(value,) && Object.values(value,).some(containsPreviewEnvelope,);
+}
+
+function sanitizeNestedPreviewEnvelopes(value: unknown, secrets: readonly string[],): unknown {
+	if (isPreviewEnvelope(value,)) return sanitizePreviewResult(value, secrets,);
+	if (Array.isArray(value,)) {
+		return value.map((item,) => sanitizeNestedPreviewEnvelopes(item, secrets,),);
+	}
+	if (!isRecord(value,)) return value;
+	return Object.fromEntries(
+		Object.entries(value,).map(([key, item,],) => [
+			key,
+			sanitizeNestedPreviewEnvelopes(item, secrets,),
+		],),
+	);
+}
+
+/** Apply the active command's preview policy to any value before JSON serialization. */
+export function sanitizeCommandOutput(result: unknown,): unknown {
+	const hasNestedPreview = containsPreviewEnvelope(result,);
+	const secrets = seenJsonInputCredentials();
+	return previewOutput
+		? sanitizePreviewResult(result, secrets,)
+		: hasNestedPreview
+		? sanitizeNestedPreviewEnvelopes(result, secrets,)
 		: result;
+}
+
+export async function writeCommandResult(result: unknown,): Promise<void> {
+	const hasNestedPreview = containsPreviewEnvelope(result,);
+	const sanitized = sanitizeCommandOutput(result,);
+	const projected = outputFieldProjection
+		? projectResultFields(sanitized, outputFieldProjection,)
+		: sanitized;
 	flushCliWarnings();
 	const text = stdoutJson(projected ?? { ok: true, },);
 	if (outputFilePath === undefined) {
 		process.stdout.write(text,);
 		return;
 	}
-	const bytes = await writeResponseToFile(outputFilePath, new Response(text,), "preserve",);
+	const bytes = await writeResponseToFile(
+		outputFilePath,
+		new Response(text,),
+		previewOutput || hasNestedPreview ? "private" : "preserve",
+	);
 	process.stdout.write(stdoutJson({ path: outputFilePath, bytes, },),);
 }
 

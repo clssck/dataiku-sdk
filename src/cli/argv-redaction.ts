@@ -4,6 +4,7 @@ import type * as AdminCommands from "./commands/admin.js";
 import type * as ConnectionCommands from "./commands/connection.js";
 import type * as UserCommands from "./commands/user.js";
 import { FLAG_ALIASES, isFlagValueToken, rawPositionals, } from "./flags.js";
+import type * as PreviewSanitize from "./preview-sanitize.js";
 import { commandSyntaxKeys, commandSyntaxTree, type SyntaxNode, } from "./syntax.js";
 
 /** Flags whose whole value is a secret. */
@@ -33,6 +34,11 @@ const RESOURCE_SECRET_SANITIZERS: Record<string, () => ValueSanitizer> = {
 			.sanitizeMessagingChannelSecrets,
 	// Admin payloads (settings, variables, license, audit parameters) keep only their structure.
 	admin: () => (require("./commands/admin.js",) as typeof AdminCommands).sanitizeAdminPayload,
+	// Plugin-defined macro parameters and project variables can carry credentials under any key.
+	macro: () =>
+		(require("./preview-sanitize.js",) as typeof PreviewSanitize).sanitizeMacroPreviewInput,
+	variable: () =>
+		(require("./preview-sanitize.js",) as typeof PreviewSanitize).sanitizeOpaquePreviewValues,
 };
 
 /** Usage placeholders that mark an inline JSON value: `JSON`, `'{...}'`, `'{"k":"v"}'`. */

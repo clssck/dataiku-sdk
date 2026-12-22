@@ -36,8 +36,8 @@ function macroWaitOptionsFromFlags(
 /**
  * Macro parameter payload from --data/--data-file/--stdin. The JSON object is
  * passed through as the POST body: `{ "params": {...}, "adminParams": {...} }`.
- * Values may carry credentials; the plan redacts nothing beyond DSS's own
- * response echo, so callers must not log payloads.
+ * Values may carry credentials, so plan/dry-run output preserves their shape
+ * but replaces every parameter value before serialization.
  */
 function macroRunParamsFromFlags(
 	flags: Record<string, string | boolean>,
@@ -70,7 +70,7 @@ function macroRunParamsFromFlags(
 	return body;
 }
 
-/** Exact POST body a run will send; empty object when no parameters. */
+/** POST body shape a run will send; preview serialization redacts its values. */
 function macroRunDryRunPayload(
 	runParams: Pick<MacroRunOptions, "params" | "adminParams">,
 ): Record<string, unknown> {

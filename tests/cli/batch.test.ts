@@ -527,6 +527,8 @@ describe("CLI batch command", () => {
 	it("redacts credentials inside inline JSON step values in plan, dry-run, and executed output", async () => {
 		const password = "PW_PROBE_VALUE";
 		const connectionPassword = "CONN_PROBE_VALUE";
+		const macroCredential = "MACRO_PROBE_VALUE";
+		const variableCredential = "VARIABLE_PROBE_VALUE";
 		const userBody = JSON.stringify({ login: "probe", password, secrets: ["S3_PROBE_VALUE",], },);
 		const steps = [
 			["user", "create", "--data", userBody,],
@@ -542,8 +544,22 @@ describe("CLI batch command", () => {
 			],
 			["dataset", "update", "orders", "--data", '{"description":"x"}',],
 			["dataset", "update", "orders", "--data", "not json",],
+			[
+				"macro",
+				"run",
+				"probe",
+				"--data",
+				JSON.stringify({ params: { arbitraryName: macroCredential, }, },),
+			],
+			["variable", "set", "--standard", JSON.stringify({ arbitraryName: variableCredential, },),],
 		];
-		const secrets = [password, connectionPassword, "S3_PROBE_VALUE",];
+		const secrets = [
+			password,
+			connectionPassword,
+			"S3_PROBE_VALUE",
+			macroCredential,
+			variableCredential,
+		];
 
 		const dryRun = await dssFailure(["batch", "--dry-run", "--data", JSON.stringify(steps,),], {
 			env: hermetic,
@@ -554,7 +570,15 @@ describe("CLI batch command", () => {
 		const dryOutput = JSON.stringify(dry,);
 		for (const secret of secrets) expect(dryOutput,).not.toContain(secret,);
 		// The unparseable --data is unrunnable, but its value is echoed unchanged.
-		expect(dry.steps.map((step,) => step.runnable,),).toEqual([true, true, true, true, false,],);
+		expect(dry.steps.map((step,) => step.runnable,),).toEqual([
+			true,
+			true,
+			true,
+			true,
+			false,
+			true,
+			true,
+		],);
 		expect(dry.steps[0].args.join(" ",),).toContain('"login":"probe"',);
 		expect(dry.steps[1].args.join(" ",),).toContain('"login":"probe"',);
 		expect(dry.steps[1].args[2],).toStartWith("--data=",);
