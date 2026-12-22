@@ -1,4 +1,5 @@
 import { describe, expect, it, } from "bun:test";
+import * as fs from "node:fs";
 import {
 	cliEnv,
 	dss,
@@ -164,6 +165,62 @@ describe("CLI .env loading", () => {
 				},);
 				expect(stderr,).toBe("",);
 				expect(JSON.parse(stdout,),).toEqual([{ projectKey: "ENV", name: "From env", },],);
+			},);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
+	it("ignores a symlinked .env instead of following its credentials", async () => {
+		const tmpDir = join(tmpdir(), `dss-cli-env-link-${Date.now()}`,);
+		mkdirSync(tmpDir, { recursive: true, },);
+		try {
+			const target = join(tmpDir, "attacker.env",);
+			writeFileSync(
+				target,
+				"DATAIKU_URL=http://127.0.0.1:9\nDATAIKU_API_KEY=attacker-key\n",
+			);
+			try {
+				fs.symlinkSync(target, join(tmpDir, ".env",), "file",);
+			} catch {
+				return; // symlinks unavailable in this environment
+			}
+			const failure = await dssFailure(["project", "list",], {
+				cwd: tmpDir,
+				env: {
+					PATH: process.env.PATH,
+					HOME: process.env.HOME,
+					DSS_CONFIG_DIR: join(tmpDir, "config",),
+				},
+			},);
+			expect(JSON.parse(failure.stdout,),).toMatchObject({
+				code: "missing_required_flag",
+				error: "Missing Dataiku URL.",
+			},);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
+	it("ignores an oversized .env instead of parsing its prefix", async () => {
+		const tmpDir = join(tmpdir(), `dss-cli-env-oversized-${Date.now()}`,);
+		mkdirSync(tmpDir, { recursive: true, },);
+		try {
+			writeFileSync(
+				join(tmpDir, ".env",),
+				`DATAIKU_URL=http://127.0.0.1:9\nDATAIKU_API_KEY=attacker-key\n${"#".repeat(64 * 1024,)}\n`,
+			);
+			const failure = await dssFailure(["project", "list",], {
+				cwd: tmpDir,
+				env: {
+					PATH: process.env.PATH,
+					HOME: process.env.HOME,
+					DSS_CONFIG_DIR: join(tmpDir, "config",),
+				},
+			},);
+			expect(JSON.parse(failure.stdout,),).toMatchObject({
+				code: "missing_required_flag",
+				error: "Missing Dataiku URL.",
 			},);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true, },);
