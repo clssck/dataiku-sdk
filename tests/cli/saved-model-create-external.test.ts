@@ -1,6 +1,20 @@
 import { describe, expect, it, } from "bun:test";
 import { savedModelCreateExternalBody, } from "../../src/cli/commands/saved-model.js";
-import { cliEnv, dss, dssFailure, readBody, sendJson, withCliServer, } from "./_harness.js";
+import { savedModelIncarnationHash, } from "../../src/utils/saved-model-incarnation.js";
+import {
+	cliEnv,
+	dss,
+	dssFailure,
+	join,
+	mkdirSync,
+	readBody,
+	readFileSync,
+	rmSync,
+	sendJson,
+	tmpdir,
+	withCliServer,
+	writeFileSync,
+} from "./_harness.js";
 
 const CONFIG = { protocol: "sagemaker", region: "eu-west-1", endpoint: { name: "ep", }, };
 const CONFIG_JSON = JSON.stringify(CONFIG,);
@@ -143,5 +157,171 @@ describe("saved-model create-external --configuration", () => {
 		expect(Object.getPrototypeOf(config,),).toBe(Object.prototype,);
 		expect(({} as Record<string, unknown>)["polluted"],).toBeUndefined();
 		expect(config["region"],).toBe("eu-west-1",);
+	});
+});
+
+describe("saved-model identity-bound cleanup", () => {
+	const CURRENT = {
+		id: "SM1",
+		name: "Proxy",
+		projectKey: "TEST",
+		creationTag: { lastModifiedOn: 1_700_000_000_000, versionNumber: 1, },
+	};
+	const CURRENT_HASH = savedModelIncarnationHash("TEST", "SM1", CURRENT,);
+	if (CURRENT_HASH === undefined) throw new Error("CURRENT must have saved-model identity",);
+
+	it("records a verified incarnation-bound cleanup entry", async () => {
+		const dir = join(tmpdir(), `dss-saved-model-record-${Date.now()}`,);
+		mkdirSync(dir, { recursive: true, },);
+		const ledger = join(dir, "cleanup.jsonl",);
+		let collectionReads = 0;
+		try {
+			await withCliServer(async (req, res,) => {
+				if (req.method === "GET" && req.url === "/public/api/projects/TEST/savedmodels/") {
+					collectionReads++;
+					sendJson(res, collectionReads === 1 ? [] : [{ id: "SM1", name: "Proxy", },],);
+					return;
+				}
+				if (req.method === "POST") {
+					await readBody(req,);
+					sendJson(res, { id: "SM1", projectKey: "TEST", },);
+					return;
+				}
+				if (req.method === "GET" && req.url === "/public/api/projects/TEST/savedmodels/SM1") {
+					sendJson(res, CURRENT,);
+					return;
+				}
+				res.statusCode = 500;
+				res.end("unexpected request",);
+			}, async (url,) => {
+				await dss([
+					...BASE,
+					"--configuration",
+					CONFIG_JSON,
+					"--record-cleanup",
+					ledger,
+				], { env: cliEnv(url,), },);
+			},);
+			const entry = JSON.parse(readFileSync(ledger, "utf-8",),) as {
+				projectKey: string;
+				cleanup: { argv: string[]; };
+			};
+			expect(entry.projectKey,).toBe("TEST",);
+			expect(entry.cleanup.argv,).toEqual([
+				"saved-model",
+				"delete",
+				"SM1",
+				"--if-exists",
+				"--expect-saved-model-incarnation",
+				CURRENT_HASH,
+				"--project-key",
+				"TEST",
+			],);
+		} finally {
+			rmSync(dir, { recursive: true, force: true, },);
+		}
+	});
+
+	it("refuses deletion when the saved-model incarnation changed", async () => {
+		const requests: string[] = [];
+		await withCliServer((req, res,) => {
+			requests.push(`${req.method ?? ""} ${req.url ?? ""}`,);
+			sendJson(res, {
+				...CURRENT,
+				creationTag: { lastModifiedOn: 1_800_000_000_000, versionNumber: 1, },
+			},);
+		}, async (url,) => {
+			const failure = await dssFailure([
+				"saved-model",
+				"delete",
+				"SM1",
+				"--if-exists",
+				"--expect-saved-model-incarnation",
+				CURRENT_HASH,
+				"--project-key",
+				"TEST",
+			], { env: cliEnv(url,), },);
+			expect(failure.code,).toBe(1,);
+			expect(failure.stdout,).toContain("not the incarnation recorded for cleanup",);
+		},);
+		expect(requests,).toEqual([
+			"GET /public/api/projects/TEST/savedmodels/SM1",
+		],);
+	});
+
+	it("deletes the model when its recorded incarnation still matches", async () => {
+		const requests: string[] = [];
+		await withCliServer((req, res,) => {
+			requests.push(`${req.method ?? ""} ${req.url ?? ""}`,);
+			if (req.method === "GET") {
+				sendJson(res, CURRENT,);
+				return;
+			}
+			res.statusCode = 204;
+			res.end();
+		}, async (url,) => {
+			await dss([
+				"saved-model",
+				"delete",
+				"SM1",
+				"--if-exists",
+				"--expect-saved-model-incarnation",
+				CURRENT_HASH,
+				"--project-key",
+				"TEST",
+			], { env: cliEnv(url,), },);
+		},);
+		expect(requests,).toEqual([
+			"GET /public/api/projects/TEST/savedmodels/SM1",
+			"DELETE /public/api/projects/TEST/savedmodels/SM1",
+		],);
+	});
+
+	it("refuses a legacy unbound saved-model ledger before any DSS request", async () => {
+		const dir = join(tmpdir(), `dss-saved-model-cleanup-${Date.now()}`,);
+		mkdirSync(dir, { recursive: true, },);
+		const ledger = join(dir, "cleanup.jsonl",);
+		const requests: string[] = [];
+		try {
+			await withCliServer((req, res,) => {
+				requests.push(`${req.method ?? ""} ${req.url ?? ""}`,);
+				res.statusCode = 500;
+				res.end("cleanup must not start",);
+			}, async (url,) => {
+				writeFileSync(ledger, `${JSON.stringify({
+					ts: "2026-12-22T00:00:00.000Z",
+					action: "create-external",
+					resource: "saved-model",
+					id: "VICTIM",
+					projectKey: "TEST",
+					dssUrl: url,
+					cleanup: {
+						argv: [
+							"saved-model",
+							"delete",
+							"VICTIM",
+							"--if-exists",
+							"--project-key",
+							"TEST",
+						],
+					},
+				},)}\n`,);
+				const failure = await dssFailure(["cleanup", "--file", ledger, "--apply",], {
+					env: cliEnv(url,),
+				},);
+				expect(failure.code,).toBe(2,);
+				const report = JSON.parse(failure.stdout,) as {
+					lifecycleError: Record<string, unknown>;
+				};
+				expect(report.lifecycleError,).toMatchObject({
+					resource: "saved-model",
+					action: "delete",
+					reason: "missing",
+				},);
+			},);
+			expect(requests,).toEqual([],);
+		} finally {
+			rmSync(dir, { recursive: true, force: true, },);
+		}
 	});
 });

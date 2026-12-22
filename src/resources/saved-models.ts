@@ -1,6 +1,7 @@
 import { basename, } from "node:path";
 import type { UploadFormPart, } from "../client.js";
 import { ClientValidationError, } from "../errors.js";
+import { savedModelIncarnationHash, } from "../utils/saved-model-incarnation.js";
 import {
 	BaseResource,
 	requireArrayResponse,
@@ -25,6 +26,15 @@ export interface SavedModel extends Record<string, unknown> {
 	name?: string;
 	projectKey?: string;
 	activeVersion?: string;
+	creationTag?: Record<string, unknown>;
+}
+
+/** Identity-bound create result used only for delayed cleanup recording. */
+export interface SavedModelCleanupReceipt extends SavedModel {
+	id: string;
+	name: string;
+	projectKey: string;
+	savedModelIncarnationHash: string;
 }
 
 export interface SavedModelVersionListItem extends Record<string, unknown> {
@@ -112,6 +122,20 @@ function numberQuery(value: number | undefined, fallback: number,): string {
 	return String(value ?? fallback,);
 }
 
+function cleanupReceiptError(
+	message: string,
+	details: Record<string, unknown>,
+	cause?: unknown,
+): ClientValidationError {
+	return new ClientValidationError(
+		message,
+		"ambiguous_outcome",
+		"The create may have succeeded, but its identity was not proven. Do not retry or delete the reported model; inspect the requested project manually.",
+		{ mutationMayHaveSucceeded: true, cleanupRecorded: false, ...details, },
+		cause === undefined ? undefined : { cause, },
+	);
+}
+
 export class SavedModelsResource extends BaseResource {
 	/**
 	 * List saved models in a project. DSS's list reports `versionsCount: 0`
@@ -165,6 +189,135 @@ export class SavedModelsResource extends BaseResource {
 			`/public/api/projects/${this.enc(projectKey,)}/savedmodels/`,
 			body,
 		);
+	}
+
+	/**
+	 * Create a saved model and prove the cleanup target from collection deltas
+	 * and immutable metadata. This conservative path is reserved for callers
+	 * that persist a delayed delete; ordinary creates keep the single-POST API.
+	 */
+	async createExternalForCleanup(
+		request: SavedModelCreateRequest,
+		projectKey?: string,
+	): Promise<SavedModelCleanupReceipt> {
+		const body = requireObject(request, "request",) as SavedModelCreateRequest;
+		if (typeof body.name !== "string" || body.name.trim().length === 0) {
+			throw new ClientValidationError(
+				"request.name must be a non-empty string.",
+				"validation_failed",
+			);
+		}
+		if (body.savedModelType !== "MLFLOW_PYFUNC" && body.savedModelType !== "PROXY_MODEL") {
+			throw new ClientValidationError(
+				'request.savedModelType must be "MLFLOW_PYFUNC" or "PROXY_MODEL".',
+				"validation_failed",
+			);
+		}
+		const requestedProject = this.resolveProjectKey(projectKey,);
+		const collectionPath = `/public/api/projects/${encodeURIComponent(requestedProject,)}/savedmodels/`;
+		const snapshot = async (): Promise<Map<string, Record<string, unknown>>> => {
+			const listed = requireArrayResponse<unknown>(
+				await this.client.get<unknown>(collectionPath,),
+				"saved model cleanup snapshot",
+			);
+			const models = new Map<string, Record<string, unknown>>();
+			for (const [index, item,] of listed.entries()) {
+				const model = requireObject(item, `saved model cleanup snapshot item ${index + 1}`,);
+				const id = requirePathSegment(model["id"], `saved model cleanup snapshot item ${index + 1} id`,);
+				if (models.has(id,)) {
+					throw new ClientValidationError(
+						`Saved model cleanup snapshot returned duplicate id ${id}.`,
+						"validation_failed",
+					);
+				}
+				const listedProject = model["projectKey"];
+				if (listedProject !== undefined && listedProject !== requestedProject) {
+					throw new ClientValidationError(
+						"Saved model cleanup snapshot returned an object from a different project.",
+						"validation_failed",
+					);
+				}
+				models.set(id, model,);
+			}
+			return models;
+		};
+
+		// The before-snapshot must complete before the POST: after mutation, every
+		// missing or contradictory proof is an ambiguous outcome, never a receipt.
+		const before = await snapshot();
+		const created = await this.client.post<SavedModel>(collectionPath, body,);
+		try {
+			const receipt = requireObject(created, "saved model create response",);
+			const id = requirePathSegment(receipt["id"], "saved model create response id",);
+			const returnedProject = receipt["projectKey"];
+			if (returnedProject !== undefined && returnedProject !== requestedProject) {
+				throw new ClientValidationError(
+					"Saved model create response named a different project.",
+					"validation_failed",
+				);
+			}
+			const returnedName = receipt["name"];
+			if (returnedName !== undefined && returnedName !== body.name) {
+				throw new ClientValidationError(
+					"Saved model create response named a different model.",
+					"validation_failed",
+				);
+			}
+			if (before.has(id,)) {
+				throw new ClientValidationError(
+					"Saved model create response selected an id that existed before the create.",
+					"validation_failed",
+				);
+			}
+
+			const after = await snapshot();
+			const newIds = [...after.keys()].filter((candidate,) => !before.has(candidate,));
+			if (newIds.length !== 1 || newIds[0] !== id) {
+				throw new ClientValidationError(
+					"Saved model create response did not identify the single newly listed model.",
+					"validation_failed",
+				);
+			}
+			const current = await this.get(id, requestedProject,);
+			if (current.name !== body.name) {
+				throw new ClientValidationError(
+					"Newly listed saved model does not have the requested name.",
+					"validation_failed",
+				);
+			}
+			if (
+				current.savedModelType !== undefined
+				&& current.savedModelType !== body.savedModelType
+			) {
+				throw new ClientValidationError(
+					"Newly listed saved model does not have the requested type.",
+					"validation_failed",
+				);
+			}
+			const incarnation = savedModelIncarnationHash(requestedProject, id, current,);
+			if (incarnation === undefined) {
+				throw new ClientValidationError(
+					"Newly listed saved model has no immutable creationTag identity.",
+					"validation_failed",
+				);
+			}
+			return {
+				...created,
+				id,
+				name: body.name,
+				projectKey: requestedProject,
+				savedModelIncarnationHash: incarnation,
+			};
+		} catch (error) {
+			if (error instanceof ClientValidationError && error.code === "ambiguous_outcome") {
+				throw error;
+			}
+			throw cleanupReceiptError(
+				"Saved model was created, but DSS did not provide a cleanup-safe identity.",
+				{ projectKey: requestedProject, name: body.name, },
+				error,
+			);
+		}
 	}
 
 	/**

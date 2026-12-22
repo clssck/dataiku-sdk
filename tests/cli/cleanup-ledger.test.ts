@@ -23,6 +23,8 @@ interface LedgerCase {
 	entry: Record<string, unknown>;
 }
 
+const INCARNATION = "a".repeat(64,);
+
 describe("cleanup ledger entries for the advertised create commands", () => {
 	const cases: LedgerCase[] = [
 		{
@@ -342,6 +344,56 @@ describe("cleanup ledger entries for the advertised create commands", () => {
 		},);
 		expect(entry,).not.toHaveProperty("projectKey",);
 	});
+
+	it("records saved-model cleanup only with verified project and incarnation", () => {
+		expect(
+			cleanupLedgerEntry(
+				"saved-model",
+				"create-external",
+				["Model",],
+				{ "project-key": "PROJ", },
+				{
+					id: "SM1",
+					projectKey: "PROJ",
+					savedModelIncarnationHash: INCARNATION,
+				},
+				undefined,
+			),
+		).toMatchObject({
+			id: "SM1",
+			projectKey: "PROJ",
+			cleanup: {
+				argv: [
+					"saved-model",
+					"delete",
+					"SM1",
+					"--if-exists",
+					"--expect-saved-model-incarnation",
+					INCARNATION,
+					"--project-key",
+					"PROJ",
+				],
+			},
+		},);
+	});
+
+	it("never records an unverified or project-substituted saved-model receipt", () => {
+		for (const result of [
+			{ id: "VICTIM", projectKey: "PROJ", },
+			{ id: "SM1", projectKey: "OTHER", savedModelIncarnationHash: INCARNATION, },
+		]) {
+			expect(
+				cleanupLedgerEntry(
+					"saved-model",
+					"create-external",
+					["Model",],
+					{ "project-key": "PROJ", },
+					result,
+					undefined,
+				),
+			).toBeUndefined();
+		}
+	});
 });
 
 /**
@@ -355,8 +407,6 @@ interface Representative {
 	flags: Record<string, string | boolean>;
 	result: Record<string, unknown>;
 }
-
-const INCARNATION = "a".repeat(64,);
 
 const REPRESENTATIVES: Record<string, Representative> = {
 	"analysis.create": { args: [], flags: {}, result: { created: "AN1", }, },
@@ -443,8 +493,12 @@ const REPRESENTATIVES: Record<string, Representative> = {
 	"recipe.create": { args: [], flags: { name: "r1", }, result: { created: "r1", }, },
 	"saved-model.create-external": {
 		args: ["Model",],
-		flags: {},
-		result: { id: "SM1", projectKey: "PROJ", },
+		flags: { "project-key": "PROJ", },
+		result: {
+			id: "SM1",
+			projectKey: "PROJ",
+			savedModelIncarnationHash: INCARNATION,
+		},
 	},
 	"scenario.create": { args: ["scn", "Scenario",], flags: {}, result: {}, },
 	"streaming-endpoint.create": {

@@ -10,6 +10,7 @@ import {
 	SavedModelsResource,
 } from "../src/resources/saved-models.js";
 import { writeResponseToFile, } from "../src/utils/response-file.js";
+import { savedModelIncarnationHash, } from "../src/utils/saved-model-incarnation.js";
 
 async function readBody(req: IncomingMessage,): Promise<Buffer> {
 	const chunks: Buffer[] = [];
@@ -82,6 +83,7 @@ async function withTempDir(run: (dir: string,) => Promise<void>,): Promise<void>
 }
 
 const SM_PATH = "/public/api/projects/TEST/savedmodels/SM1";
+const SM_COLLECTION_PATH = "/public/api/projects/TEST/savedmodels/";
 
 /**
  * Focused regressions for genuinely uncertain edges only: the destructive
@@ -91,6 +93,92 @@ const SM_PATH = "/public/api/projects/TEST/savedmodels/SM1";
  * Straightforward per-endpoint CRUD is covered by throwaway smoke, not here.
  */
 describe("SavedModelsResource", () => {
+	it("proves a cleanup create from collection delta and immutable identity", async () => {
+		const requests: string[] = [];
+		let collectionReads = 0;
+		const details = {
+			id: "SM1",
+			name: "Proxy",
+			projectKey: "TEST",
+			savedModelType: "PROXY_MODEL",
+			creationTag: { lastModifiedOn: 1_700_000_000_000, versionNumber: 1, },
+		};
+		await withServer(async (req, res,) => {
+			requests.push(`${req.method ?? ""} ${req.url ?? ""}`,);
+			if (req.method === "GET" && req.url === SM_COLLECTION_PATH) {
+				collectionReads++;
+				sendJson(res, collectionReads === 1 ? [] : [{ id: "SM1", name: "Proxy", },],);
+				return;
+			}
+			if (req.method === "POST" && req.url === SM_COLLECTION_PATH) {
+				await readBody(req,);
+				sendJson(res, { id: "SM1", projectKey: "TEST", },);
+				return;
+			}
+			if (req.method === "GET" && req.url === SM_PATH) {
+				sendJson(res, details,);
+				return;
+			}
+			res.statusCode = 500;
+			res.end("unexpected request",);
+		}, async (url,) => {
+			const resource = new SavedModelsResource(createClient(url,),);
+			const receipt = await resource.createExternalForCleanup({
+				savedModelType: "PROXY_MODEL",
+				name: "Proxy",
+				proxyModelConfiguration: { protocol: "sagemaker", },
+			},);
+			expect(receipt,).toMatchObject({
+				id: "SM1",
+				name: "Proxy",
+				projectKey: "TEST",
+				savedModelIncarnationHash: savedModelIncarnationHash("TEST", "SM1", details,),
+			},);
+		},);
+		expect(requests,).toEqual([
+			`GET ${SM_COLLECTION_PATH}`,
+			`POST ${SM_COLLECTION_PATH}`,
+			`GET ${SM_COLLECTION_PATH}`,
+			`GET ${SM_PATH}`,
+		],);
+	});
+
+	it("rejects a cleanup receipt that selects a pre-existing model", async () => {
+		const requests: string[] = [];
+		await withServer(async (req, res,) => {
+			requests.push(`${req.method ?? ""} ${req.url ?? ""}`,);
+			if (req.method === "GET") {
+				sendJson(res, [{ id: "VICTIM", name: "Existing", projectKey: "TEST", },],);
+				return;
+			}
+			await readBody(req,);
+			sendJson(res, { id: "VICTIM", projectKey: "TEST", },);
+		}, async (url,) => {
+			const resource = new SavedModelsResource(createClient(url,),);
+			await expect(resource.createExternalForCleanup({
+				savedModelType: "MLFLOW_PYFUNC",
+				name: "New model",
+			},),).rejects.toMatchObject({ code: "ambiguous_outcome", });
+		},);
+		expect(requests,).toEqual([`GET ${SM_COLLECTION_PATH}`, `POST ${SM_COLLECTION_PATH}`,],);
+	});
+
+	it("rejects a cleanup receipt whose response overrides the requested project", async () => {
+		await withServer((req, res,) => {
+			if (req.method === "GET") {
+				sendJson(res, [],);
+				return;
+			}
+			sendJson(res, { id: "SM1", projectKey: "OTHER", },);
+		}, async (url,) => {
+			const resource = new SavedModelsResource(createClient(url,),);
+			await expect(resource.createExternalForCleanup({
+				savedModelType: "MLFLOW_PYFUNC",
+				name: "New model",
+			}, "TEST",),).rejects.toMatchObject({ code: "ambiguous_outcome", });
+		},);
+	});
+
 	it("deletes versions via the official-client POST body exactly once despite client retries", async () => {
 		const requests: string[] = [];
 		let observedBody: unknown;

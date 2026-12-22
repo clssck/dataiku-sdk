@@ -178,6 +178,7 @@ export const VALUE_FLAGS = new Set([
 	"env-version",
 	"expect-hash",
 	"expect-project-incarnation",
+	"expect-saved-model-incarnation",
 	"expect-sha256",
 	"expected",
 	"expect-version",

@@ -137,6 +137,14 @@ function findUnboundLifecycleCleanup(
 			if (!/^[0-9a-f]{64}$/.test(expected,)) return { index, resource, action, reason: "invalid", };
 			continue;
 		}
+		if (resource === "saved-model" && action === "delete") {
+			const expected = parsed.flags["expect-saved-model-incarnation"];
+			if (typeof expected !== "string") return { index, resource, action, reason: "missing", };
+			if (!/^[0-9a-f]{64}$/i.test(expected,)) {
+				return { index, resource, action, reason: "invalid", };
+			}
+			continue;
+		}
 	}
 	return undefined;
 }

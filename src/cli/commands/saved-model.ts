@@ -1,5 +1,8 @@
+import { ClientValidationError, } from "../../errors.js";
 import { requirePathSegment, } from "../../resources/base.js";
 import type { SavedModelCreateRequest, } from "../../resources/saved-models.js";
+import { savedModelIncarnationHash, } from "../../utils/saved-model-incarnation.js";
+import { SHA256_HEX_PATTERN, } from "../../utils/stable-hash.js";
 import {
 	json,
 	jsonFlagOrInput,
@@ -114,10 +117,12 @@ export const savedModelCommands: Record<string, CommandMeta> = withUsage("saved-
 					payload,
 				};
 			}
-			return c.savedModels.createExternal(payload, projectKey,);
+			return typeof f["record-cleanup"] === "string"
+				? c.savedModels.createExternalForCleanup(payload, projectKey,)
+				: c.savedModels.createExternal(payload, projectKey,);
 		},
 		description:
-			"Create a saved model for MLflow or external (proxy) models. --type selects savedModelType; --prediction-type is BINARY_CLASSIFICATION, MULTICLASS, or REGRESSION; --configuration JSON (or, alternatively, --data JSON) is the PROXY_MODEL protocol configuration forwarded as proxyModelConfiguration.",
+			"Create a saved model for MLflow or external (proxy) models. --type selects savedModelType; --prediction-type is BINARY_CLASSIFICATION, MULTICLASS, or REGRESSION; --configuration JSON (or, alternatively, --data JSON) is the PROXY_MODEL protocol configuration forwarded as proxyModelConfiguration. --record-cleanup verifies the single newly listed model and binds cleanup to its immutable creationTag.",
 		examples: [
 			"dss saved-model create-external 'MLflow Demo' --type MLFLOW_PYFUNC --prediction-type BINARY_CLASSIFICATION",
 			'dss saved-model create-external \'SageMaker Model\' --type PROXY_MODEL --prediction-type BINARY_CLASSIFICATION --data \'{"protocol":"sagemaker","region":"eu-west-1"}\'',
@@ -271,17 +276,65 @@ export const savedModelCommands: Record<string, CommandMeta> = withUsage("saved-
 				commandUsage("saved-model", "delete",),
 			);
 			const projectKey = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun || f["if-exists"] === true) {
-				const current = await readIfExists(() => c.savedModels.get(a[0], projectKey,),);
+			const expectedIncarnation = f["expect-saved-model-incarnation"] as string | undefined;
+			if (expectedIncarnation !== undefined && !SHA256_HEX_PATTERN.test(expectedIncarnation,)) {
+				throw new UsageError(
+					"--expect-saved-model-incarnation must be a 64-character SHA-256 hash.",
+					"validation_failed",
+				);
+			}
+			if (
+				executionMode(f,).dryRun || f["if-exists"] === true
+				|| expectedIncarnation !== undefined
+			) {
+				const current = f["if-exists"] === true
+					? await readIfExists(() => c.savedModels.get(a[0], projectKey,),)
+					: await c.savedModels.get(a[0], projectKey,);
 				if (!current) return skipResult("saved-model", a[0], "missing",);
+				let currentIncarnation: string | undefined;
+				if (expectedIncarnation !== undefined) {
+					const resolvedProject = c.resolveProjectKey(projectKey,);
+					currentIncarnation = savedModelIncarnationHash(resolvedProject, a[0], current,);
+					if (currentIncarnation === undefined) {
+						throw new ClientValidationError(
+							`DSS did not return immutable creationTag identity for saved model ${a[0]}. Refusing deletion.`,
+							"validation_failed",
+							"Saved-model id reuse cannot be excluded. Re-read the model and delete it manually only after verifying its identity.",
+							{ savedModelId: a[0], projectKey: resolvedProject, },
+						);
+					}
+					if (currentIncarnation.toLowerCase() !== expectedIncarnation.toLowerCase()) {
+						throw new ClientValidationError(
+							`Saved model ${a[0]} is not the incarnation recorded for cleanup. Refusing deletion.`,
+							"validation_failed",
+							"The model id now identifies a different object. Inspect the cleanup ledger and current model before any manual deletion.",
+							{
+								savedModelId: a[0],
+								projectKey: resolvedProject,
+								expectedSavedModelIncarnationHash: expectedIncarnation,
+								currentSavedModelIncarnationHash: currentIncarnation,
+							},
+						);
+					}
+				}
 				if (executionMode(f,).dryRun) {
-					return { dryRun: true, action: "delete", resource: "saved-model", id: a[0], current, };
+					return {
+						dryRun: true,
+						action: "delete",
+						resource: "saved-model",
+						id: a[0],
+						current,
+						...(currentIncarnation === undefined
+							? {}
+							: { savedModelIncarnationHash: currentIncarnation, }),
+					};
 				}
 			}
 			await c.savedModels.delete(a[0], projectKey,);
 			return { deleted: a[0], resource: "saved-model", };
 		},
-		description: "Delete a saved model.",
+		description:
+			"Delete a saved model. --expect-saved-model-incarnation refuses deletion unless the current immutable creationTag matches the recorded model incarnation.",
 		examples: [
 			"dss saved-model delete MODEL_ID --if-exists --project-key PROJECT",
 			"dss saved-model delete MODEL_ID --dry-run --project-key PROJECT",

@@ -1,5 +1,6 @@
 import { readFileSync, } from "node:fs";
 import type { CleanupLedgerEntry, } from "../../utils/cleanup-ledger.js";
+import { SHA256_HEX_PATTERN, } from "../../utils/stable-hash.js";
 import { resultRecord, stringField, } from "../coerce.js";
 
 export function projectArg(projectKey: string | undefined,): string[] {
@@ -267,15 +268,28 @@ export function cleanupLedgerEntry(
 		}
 		case "saved-model.create-external": {
 			const id = stringField(record, ["id",],);
-			if (!id) return undefined;
-			const landedProject = stringField(record, ["projectKey",],) ?? project;
+			const incarnation = stringField(record, ["savedModelIncarnationHash",],);
+			const requestedProject = project?.trim();
+			const verifiedProject = stringField(record, ["projectKey",],);
+			if (
+				!id || !incarnation || !SHA256_HEX_PATTERN.test(incarnation,)
+				|| !requestedProject || verifiedProject !== requestedProject
+			) return undefined;
 			return {
 				...base,
-				...(landedProject ? { projectKey: landedProject, } : {}),
+				projectKey: requestedProject,
 				id,
 				name: args[0],
 				cleanup: {
-					argv: ["saved-model", "delete", id, "--if-exists", ...projectArg(landedProject,),],
+					argv: [
+						"saved-model",
+						"delete",
+						id,
+						"--if-exists",
+						"--expect-saved-model-incarnation",
+						incarnation,
+						...projectArg(requestedProject,),
+					],
 				},
 			};
 		}
