@@ -2,6 +2,7 @@ import { readFileSync, } from "node:fs";
 import { readFile, } from "node:fs/promises";
 import type { JobBuildTargetType, JobLogFilter, } from "../resources/jobs.js";
 import { credentialValues, } from "../utils/secret-sanitize.js";
+import { registerCliOutputSecrets, } from "./output.js";
 import { UsageError, } from "./usage.js";
 
 function safeValuePreview(value: string,): string {
@@ -323,7 +324,9 @@ export function seenJsonInputCredentials(): readonly string[] {
 
 function parseJsonSource(text: string, source: string, kind: "object" | "any",): unknown {
 	const value = kind === "object" ? parseJsonObject(text, source,) : parseJsonValue(text, source,);
-	jsonInputCredentials.push(...credentialValues(value,),);
+	const credentials = credentialValues(value,);
+	jsonInputCredentials.push(...credentials,);
+	registerCliOutputSecrets(credentials,);
 	return value;
 }
 

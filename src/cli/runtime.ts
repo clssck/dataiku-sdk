@@ -1,6 +1,6 @@
 import { type DssCredentials, loadCredentials, } from "../config.js";
 import { dataikuEnvironmentEnabled, envFileProvenance, } from "./env.js";
-import { enqueueCliWarning, } from "./output.js";
+import { enqueueCliWarning, registerCliOutputSecrets, } from "./output.js";
 import { UsageError, } from "./usage.js";
 
 export type TlsSettings = Pick<DssCredentials, "tlsRejectUnauthorized" | "caCertPath">;
@@ -220,10 +220,12 @@ export function resolveCredentials(flags: Record<string, string | boolean>,): {
 	const tlsSettings = resolveTlsSettings(flags, saved ?? undefined, sources,);
 	assertCredentialBinding(sources,);
 	warnAboutTransport(url ?? "", tlsSettings.tlsRejectUnauthorized, sources.tlsRejectUnauthorized,);
+	const resolvedApiKey = apiKey?.trim() ?? "";
+	registerCliOutputSecrets([resolvedApiKey,],);
 
 	return {
 		url: url ?? "",
-		apiKey: apiKey?.trim() ?? "",
+		apiKey: resolvedApiKey,
 		projectKey,
 		...tlsSettings,
 	};
@@ -282,9 +284,11 @@ export function resolveLoginCredentials(flags: Record<string, string | boolean>,
 			: undefined,
 		caCertPath: sources.caCertPath === "flag" ? effectiveTlsSettings.caCertPath : undefined,
 	};
+	const resolvedApiKey = apiKey ?? "";
+	registerCliOutputSecrets([resolvedApiKey,],);
 	return {
 		url: url ?? "",
-		apiKey: apiKey ?? "",
+		apiKey: resolvedApiKey,
 		projectKey,
 		tlsSettings,
 		effectiveTlsSettings,

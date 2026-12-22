@@ -2,7 +2,36 @@ import type { DataikuClient, } from "../client.js";
 import { DataikuError, type StableErrorCode, } from "../errors.js";
 import { isRecord, } from "../utils/records.js";
 import { writeResponseToFile, } from "../utils/response-file.js";
+import { sanitizeSecrets, } from "../utils/secret-sanitize.js";
 import { stdoutJsonMode, } from "./env.js";
+
+const cliOutputSecrets = new Set<string>();
+
+/** Register credentials that final CLI result and error sinks must never emit. */
+export function registerCliOutputSecrets(secrets: readonly string[],): void {
+	for (const secret of secrets) {
+		if (secret.length > 0) cliOutputSecrets.add(secret,);
+	}
+}
+
+export function cliOutputSecretValues(): readonly string[] {
+	return [...cliOutputSecrets,];
+}
+
+/**
+ * Apply JSON serialization semantics before walking the value. This preserves
+ * custom `toJSON`, undefined, and non-finite handling while allowing object
+ * keys as well as values to be scrubbed before the final sink serialization.
+ */
+export function sanitizeCliOutput(value: unknown,): unknown {
+	const serialized = JSON.stringify(value,);
+	const jsonValue = serialized === undefined ? value : JSON.parse(serialized,);
+	return sanitizeSecrets(jsonValue, {
+		sensitiveKeys: {},
+		secrets: cliOutputSecretValues(),
+		anyUrlScheme: true,
+	},);
+}
 
 let outputFieldProjection: string[] | undefined;
 
@@ -26,7 +55,7 @@ export function flushCliWarnings(): void {
 	if (pendingCliWarnings.length === 0) return;
 	const warnings = pendingCliWarnings;
 	pendingCliWarnings = [];
-	process.stderr.write(`${JSON.stringify({ type: "warning", warnings, },)}\n`,);
+	process.stderr.write(`${JSON.stringify(sanitizeCliOutput({ type: "warning", warnings, }),)}\n`,);
 }
 
 interface ResolvedFieldPath {
@@ -198,6 +227,11 @@ export function stdoutJson(value: unknown,): string {
 	return out.join("",);
 }
 
+/** Final sanitizer plus the stable CLI stdout layout. */
+export function cliOutputJson(value: unknown,): string {
+	return stdoutJson(sanitizeCliOutput(value,),);
+}
+
 /**
  * Write the result to `--output PATH` instead of stdout; stdout then carries
  * `{ path, bytes }`. Set only for commands that do not declare `--output`
@@ -218,13 +252,13 @@ export async function writeCommandResult(result: unknown,): Promise<void> {
 		? projectResultFields(result, outputFieldProjection,)
 		: result;
 	flushCliWarnings();
-	const text = stdoutJson(projected ?? { ok: true, },);
+	const text = cliOutputJson(projected ?? { ok: true, },);
 	if (outputFilePath === undefined) {
 		process.stdout.write(text,);
 		return;
 	}
-	const bytes = await writeResponseToFile(outputFilePath, new Response(text,), "preserve",);
-	process.stdout.write(stdoutJson({ path: outputFilePath, bytes, },),);
+	const bytes = await writeResponseToFile(outputFilePath, new Response(text,), "private",);
+	process.stdout.write(cliOutputJson({ path: outputFilePath, bytes, },),);
 }
 
 export function addTransientTargetContext(

@@ -18,6 +18,8 @@ import { cleanupInputIdentifierField, cleanupLedgerEntry, } from "./cli/helpers/
 import {
 	commandFailureExitCode,
 	CommandResultFailure,
+	cliOutputJson,
+	cliOutputSecretValues,
 	enqueueCliWarning,
 	flushCliWarnings,
 	isFailedWaitResult,
@@ -26,7 +28,6 @@ import {
 	projectResultFields,
 	setOutputFieldProjection,
 	setOutputFile,
-	stdoutJson,
 	writeCommandResult,
 } from "./cli/output.js";
 import { requireEntryFlags, } from "./cli/required-inputs.js";
@@ -1709,13 +1710,7 @@ const MAX_DSS_DIAGNOSTIC_LENGTH = 300;
  * error text can echo back.
  */
 function cliSecretValues(): string[] {
-	const inputCredentials = [...seenJsonInputCredentials(),];
-	try {
-		const { apiKey, } = resolveCredentials(parseArgs(process.argv.slice(2,),).flags,);
-		return apiKey ? [apiKey, ...inputCredentials,] : inputCredentials;
-	} catch {
-		return inputCredentials;
-	}
+	return [...cliOutputSecretValues(), ...seenJsonInputCredentials(),];
 }
 
 /**
@@ -1982,7 +1977,7 @@ function buildErrorReport(
 }
 function writeErrorReport(err: unknown,): void {
 	flushCliWarnings();
-	process.stdout.write(stdoutJson(buildErrorReport(err,),),);
+	process.stdout.write(cliOutputJson(buildErrorReport(err,),),);
 }
 /** Only ambiguous mutation failures require full contract metadata. */
 function errorReportNeedsCommandRuntime(err: unknown,): boolean {

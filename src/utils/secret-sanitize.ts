@@ -107,9 +107,10 @@ export function redactAnySchemeUrlUserinfo(text: string,): string {
 }
 
 /**
- * Recursively sanitize `value`: strings lose exact secret occurrences (and
- * URL userinfo when enabled), objects redact values under sensitive keys and
- * recurse, arrays recurse. Non-string scalars pass through unchanged.
+ * Recursively sanitize `value`: strings and object keys lose exact secret
+ * occurrences (and URL userinfo when enabled), objects redact values under
+ * sensitive keys and recurse, arrays recurse. Non-string scalars pass through
+ * unchanged.
  */
 export function sanitizeSecrets<T,>(value: T, options: SecretSanitizeOptions,): T {
 	const { secrets = [], } = options;
@@ -131,7 +132,7 @@ export function sanitizeSecrets<T,>(value: T, options: SecretSanitizeOptions,): 
 		const sanitized: Record<string, unknown> = {};
 		for (const [key, item,] of Object.entries(value,)) {
 			const normalizedKey = normalizeSecretKey(key,);
-			sanitized[key] = options.sensitiveKeys[normalizedKey] === true
+			sanitized[stringPass(key,)] = options.sensitiveKeys[normalizedKey] === true
 					|| options.isSensitiveKey?.(normalizedKey,) === true
 				? SECRET_REDACTED
 				: sanitizeSecrets(item, options,);
