@@ -986,7 +986,17 @@ describe("app create-instance wait, plans, and cleanup", () => {
 			const restorePlan = JSON.parse(
 				(
 					await dss(
-						["app", "permissions-restore", "--file", "snap.json", "--project-key", "NEWPROJ", "--plan",],
+						[
+							"app",
+							"permissions-restore",
+							"--file",
+							"snap.json",
+							"--snapshot-key-file",
+							"snap.key",
+							"--project-key",
+							"NEWPROJ",
+							"--plan",
+						],
 						{ env: hermetic, },
 					)
 				).stdout,
@@ -998,6 +1008,7 @@ describe("app create-instance wait, plans, and cleanup", () => {
 				method: "PUT",
 				endpoint: "/public/api/projects/NEWPROJ/permissions",
 				file: "snap.json",
+				snapshotKeyFile: "snap.key",
 				projectKey: "NEWPROJ",
 				incarnationControl: "client-side-non-atomic-stale-identity-check",
 			},);

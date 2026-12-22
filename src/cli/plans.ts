@@ -3512,6 +3512,7 @@ export function commandPlanShape(
 		}
 		case "app.permissions-restore": {
 			const file = requiredPlanFlag(flags, "file", entry.usage,);
+			const snapshotKeyFile = requiredPlanFlag(flags, "snapshot-key-file", entry.usage,);
 			const targetProjectKey = requiredPlanProjectKey(flags, entry.usage,);
 			const permissionsEndpoint = `/public/api/projects/${
 				encodeURIComponent(targetProjectKey,)
@@ -3522,9 +3523,11 @@ export function commandPlanShape(
 				endpoint: permissionsEndpoint,
 				identifiers: {
 					file,
+					snapshotKeyFile,
 					projectKey: targetProjectKey,
 					localPreflight: [
-						"Read and hash-verify the owner-only snapshot file.",
+						"Read the separate snapshot key and authenticate every effective snapshot field.",
+						"Reject unsigned legacy snapshots and fields outside the authenticated versioned format.",
 						"Require its project key and canonical DSS URL to match this invocation.",
 					],
 					preflightRequests: [

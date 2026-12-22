@@ -1,5 +1,5 @@
 import { describe, expect, it, } from "bun:test";
-import { createHash, } from "node:crypto";
+import { createHash, createHmac, } from "node:crypto";
 import * as fs from "node:fs";
 import {
 	type AppPermissionsSnapshot,
@@ -55,6 +55,11 @@ const REPLACEMENT_PROJECT_CREATION_TAG = {
 	versionNumber: 1,
 	lastModifiedOn: 1_800_000_000_000,
 };
+const SNAPSHOT_AUTHENTICATION_KEY = Buffer.from(
+	"test-only-app-permissions-snapshot-authentication-key",
+	"utf-8",
+);
+const SNAPSHOT_ACTION = "restore-project-permissions";
 
 /** Independent key-sorted canonical JSON, mirroring the snapshot hash contract. */
 function canonicalJson(value: unknown,): string {
@@ -99,6 +104,7 @@ function answerProjectDetails(
 
 function snapshotHash(snapshot: {
 	version: number;
+	action: string;
 	projectKey: string;
 	dssUrl: string;
 	projectIncarnationHash: string;
@@ -106,7 +112,9 @@ function snapshotHash(snapshot: {
 	permissionsHash: string;
 	permissions: unknown;
 },): string {
-	return sha256Hex(canonicalJson(snapshot,),);
+	return createHmac("sha256", SNAPSHOT_AUTHENTICATION_KEY,)
+		.update(canonicalJson(snapshot,),)
+		.digest("hex",);
 }
 
 function makeDir(): string {
@@ -115,6 +123,14 @@ function makeDir(): string {
 	},);
 	if (created === undefined) throw new Error("makeDir: the generated directory already existed",);
 	return created;
+}
+
+function snapshotKeyArgs(snapshotPath: string,): string[] {
+	const keyPath = `${snapshotPath}.key`;
+	if (!fs.existsSync(keyPath,)) {
+		fs.writeFileSync(keyPath, SNAPSHOT_AUTHENTICATION_KEY, { mode: 0o600, },);
+	}
+	return ["--snapshot-key-file", keyPath,];
 }
 
 it("keeps project incarnation stable when only app type changes", () => {
@@ -141,7 +157,7 @@ describe("app permissions snapshot", () => {
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
 				const { stdout, stderr, } = await dss(
-					["app", "permissions-snapshot", "--output", out,],
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(stderr,).toBe("",);
@@ -161,6 +177,7 @@ describe("app permissions snapshot", () => {
 
 				const saved = JSON.parse(readFileSync(out, "utf-8",),) as {
 					version: number;
+					action: string;
 					projectKey: string;
 					projectIncarnationHash: string;
 					dssUrl: string;
@@ -169,7 +186,8 @@ describe("app permissions snapshot", () => {
 					permissionsHash: string;
 					permissions: unknown;
 				};
-				expect(saved.version,).toBe(3,);
+				expect(saved.version,).toBe(4,);
+				expect(saved.action,).toBe(SNAPSHOT_ACTION,);
 				expect(saved.projectKey,).toBe("TEST",);
 				expect(saved.projectIncarnationHash,).toBe(PROJECT_INCARNATION_HASH,);
 				expect(saved.dssUrl,).toBe(url,);
@@ -180,6 +198,7 @@ describe("app permissions snapshot", () => {
 				expect(result.permissionsHash,).toBe(saved.permissionsHash,);
 				expect(result.hash,).toBe(snapshotHash({
 					version: saved.version,
+					action: saved.action,
 					projectKey: saved.projectKey,
 					projectIncarnationHash: saved.projectIncarnationHash,
 					dssUrl: saved.dssUrl,
@@ -222,7 +241,7 @@ describe("app permissions snapshot", () => {
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
 				const failure = await dssFailure(
-					["app", "permissions-snapshot", "--output", out,],
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
@@ -243,6 +262,7 @@ describe("app permissions snapshot", () => {
 			"http://secret:token@127.0.0.1:8123/",
 			PROJECT_INCARNATION_HASH,
 			LIVE_PERMISSIONS,
+			SNAPSHOT_AUTHENTICATION_KEY,
 			"2026-08-13T00:00:00.000Z",
 		);
 		expect(snapshot.dssUrl,).toBe("http://127.0.0.1:8123",);
@@ -264,6 +284,7 @@ describe("app permissions snapshot writer safety", () => {
 				{ principal: "g1", type: "GROUP", mode: "READ", },
 			],
 		},
+		SNAPSHOT_AUTHENTICATION_KEY,
 		"2026-08-13T00:00:00.000Z",
 	);
 	const canonicalText = `${JSON.stringify(canonical, null, 2,)}\n`;
@@ -405,9 +426,12 @@ describe("app permissions diff", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				const { stdout, stderr, } = await dss(
-					["app", "permissions-diff", "--file", out,],
+					["app", "permissions-diff", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(stderr,).toBe("",);
@@ -441,10 +465,13 @@ describe("app permissions diff", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				live = CHANGED_PERMISSIONS;
 				const { stdout, stderr, } = await dss(
-					["app", "permissions-diff", "--file", out,],
+					["app", "permissions-diff", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(stderr,).toBe("",);
@@ -497,7 +524,10 @@ describe("app permissions diff", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				expect(gets,).toBe(1,); // the capture fetch
 				gets = 0;
 				const saved = JSON.parse(readFileSync(out, "utf-8",),) as {
@@ -506,13 +536,13 @@ describe("app permissions diff", () => {
 				saved.permissions.projectPermissions[0].mode = "EVIL";
 				writeFileSync(out, `${JSON.stringify(saved, null, 2,)}\n`,);
 				const failure = await dssFailure(
-					["app", "permissions-diff", "--file", out,],
+					["app", "permissions-diff", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
 				expect(failure.stderr,).toBe("",);
-				expect(failure.stdout,).toContain("failed its integrity check",);
-				expect(failure.stdout,).toContain("corrupted",);
+				expect(failure.stdout,).toContain("failed its authentication check",);
+				expect(failure.stdout,).toContain("hand-edited",);
 			},);
 			expect(gets,).toBe(0,);
 		} finally {
@@ -534,19 +564,22 @@ describe("app permissions diff", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				expect(gets,).toBe(1,); // the capture fetch
 				gets = 0;
 				const saved = JSON.parse(readFileSync(out, "utf-8",),) as { projectKey: string; };
 				saved.projectKey = "OTHER";
 				writeFileSync(out, `${JSON.stringify(saved, null, 2,)}\n`,);
 				const failure = await dssFailure(
-					["app", "permissions-diff", "--file", out,],
+					["app", "permissions-diff", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
 				expect(failure.stderr,).toBe("",);
-				expect(failure.stdout,).toContain("failed its integrity check",);
+				expect(failure.stdout,).toContain("failed its authentication check",);
 			},);
 			expect(gets,).toBe(0,);
 		} finally {
@@ -568,19 +601,22 @@ describe("app permissions diff", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				expect(gets,).toBe(1,); // the capture fetch
 				gets = 0;
 				const saved = JSON.parse(readFileSync(out, "utf-8",),) as { dssUrl: string; };
 				saved.dssUrl = "http://127.0.0.1:1";
 				writeFileSync(out, `${JSON.stringify(saved, null, 2,)}\n`,);
 				const failure = await dssFailure(
-					["app", "permissions-diff", "--file", out,],
+					["app", "permissions-diff", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
 				expect(failure.stderr,).toBe("",);
-				expect(failure.stdout,).toContain("failed its integrity check",);
+				expect(failure.stdout,).toContain("failed its authentication check",);
 			},);
 			expect(gets,).toBe(0,);
 		} finally {
@@ -600,7 +636,10 @@ describe("app permissions diff", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 			},);
 
 			let requests = 0;
@@ -610,7 +649,7 @@ describe("app permissions diff", () => {
 				sendJson(res, LIVE_PERMISSIONS,);
 			}, async (url,) => {
 				const failure = await dssFailure(
-					["app", "permissions-diff", "--file", out,],
+					["app", "permissions-diff", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
@@ -623,15 +662,16 @@ describe("app permissions diff", () => {
 		}
 	});
 
-	it("refuses version-2 snapshots without project-incarnation binding", async () => {
+	it("refuses version-3 snapshots without keyed authentication", async () => {
 		const dir = makeDir();
 		const out = join(dir, "permissions.json",);
 		try {
-			// Version 2 bound the server URL but not the concrete project incarnation.
+			// Version 3 bound context with public hashes but had no external authenticator.
 			const legacy = {
-				version: 2,
+				version: 3,
 				projectKey: "TEST",
 				dssUrl: "http://127.0.0.1:8123",
+				projectIncarnationHash: PROJECT_INCARNATION_HASH,
 				capturedAt: "2026-08-13T00:00:00.000Z",
 				permissionsHash: permissionsHash(LIVE_PERMISSIONS,),
 				permissions: LIVE_PERMISSIONS,
@@ -648,13 +688,13 @@ describe("app permissions diff", () => {
 				sendJson(res, LIVE_PERMISSIONS,);
 			}, async (url,) => {
 				const failure = await dssFailure(
-					["app", "permissions-diff", "--file", out,],
+					["app", "permissions-diff", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
 				expect(failure.stderr,).toBe("",);
-				expect(failure.stdout,).toContain("unsupported snapshot version 2",);
-				expect(failure.stdout,).toContain("not bound",);
+				expect(failure.stdout,).toContain("unsupported snapshot version 3",);
+				expect(failure.stdout,).toContain("not authenticated",);
 			},);
 			expect(requests,).toBe(0,);
 		} finally {
@@ -679,10 +719,11 @@ describe("app permissions diff", () => {
 						url,
 						PROJECT_INCARNATION_HASH,
 						LIVE_PERMISSIONS,
+						SNAPSHOT_AUTHENTICATION_KEY,
 					),
 				);
 				const failure = await dssFailure(
-					["app", "permissions-diff", "--file", out,],
+					["app", "permissions-diff", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
@@ -727,10 +768,11 @@ describe("app permissions diff", () => {
 						url,
 						PROJECT_INCARNATION_HASH,
 						LIVE_PERMISSIONS,
+						SNAPSHOT_AUTHENTICATION_KEY,
 					),
 				);
 				const failure = await dssFailure(
-					["app", "permissions-diff", "--file", out,],
+					["app", "permissions-diff", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
@@ -746,6 +788,58 @@ describe("app permissions diff", () => {
 });
 
 describe("app permissions restore", () => {
+	it("rejects a forged ACL with recomputed public hashes before any server call", async () => {
+		const dir = makeDir();
+		const out = join(dir, "permissions.json",);
+		try {
+			await withCliServer((req, res,) => {
+				if (answerProjectDetails(req, res,)) return;
+				if (req.method === "GET" && req.url === PERMISSIONS_PATH) {
+					sendJson(res, LIVE_PERMISSIONS,);
+					return;
+				}
+				sendJson(res, { message: "unexpected request", }, 404,);
+			}, async (url,) => {
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
+			},);
+
+			const forged = JSON.parse(readFileSync(out, "utf-8",),) as AppPermissionsSnapshot;
+			forged.permissions = CHANGED_PERMISSIONS;
+			forged.permissionsHash = permissionsHash(forged.permissions,);
+			forged.hash = sha256Hex(canonicalJson({
+				version: forged.version,
+				action: forged.action,
+				projectKey: forged.projectKey,
+				dssUrl: forged.dssUrl,
+				projectIncarnationHash: forged.projectIncarnationHash,
+				capturedAt: forged.capturedAt,
+				permissionsHash: forged.permissionsHash,
+				permissions: forged.permissions,
+			},),);
+			writeFileSync(out, `${JSON.stringify(forged, null, 2,)}\n`,);
+
+			let requests = 0;
+			await withCliServer((_req, res,) => {
+				requests += 1;
+				sendJson(res, { message: "unexpected request", }, 500,);
+			}, async (url,) => {
+				const failure = await dssFailure(
+					["app", "permissions-restore", "--file", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
+				expect(failure.code,).toBe(1,);
+				expect(failure.stderr,).toBe("",);
+				expect(failure.stdout,).toContain("failed its authentication check",);
+			},);
+			expect(requests,).toBe(0,);
+		} finally {
+			rmSync(dir, { recursive: true, force: true, },);
+		}
+	});
+
 	it("refuses to restore a snapshot captured from another project", async () => {
 		const dir = makeDir();
 		const out = join(dir, "permissions.json",);
@@ -760,11 +854,22 @@ describe("app permissions restore", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				expect(calls,).toBe(1,); // the capture fetch
 				calls = 0;
 				const failure = await dssFailure(
-					["app", "permissions-restore", "--file", out, "--project-key", "OTHER",],
+					[
+						"app",
+						"permissions-restore",
+						"--file",
+						out,
+						...snapshotKeyArgs(out,),
+						"--project-key",
+						"OTHER",
+					],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
@@ -789,7 +894,10 @@ describe("app permissions restore", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 			},);
 
 			let requests = 0;
@@ -799,7 +907,7 @@ describe("app permissions restore", () => {
 				sendJson(res, LIVE_PERMISSIONS,);
 			}, async (url,) => {
 				const failure = await dssFailure(
-					["app", "permissions-restore", "--file", out,],
+					["app", "permissions-restore", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
@@ -829,10 +937,11 @@ describe("app permissions restore", () => {
 						url,
 						PROJECT_INCARNATION_HASH,
 						LIVE_PERMISSIONS,
+						SNAPSHOT_AUTHENTICATION_KEY,
 					),
 				);
 				const failure = await dssFailure(
-					["app", "permissions-restore", "--file", out,],
+					["app", "permissions-restore", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
@@ -883,10 +992,11 @@ describe("app permissions restore", () => {
 						url,
 						PROJECT_INCARNATION_HASH,
 						CHANGED_PERMISSIONS,
+						SNAPSHOT_AUTHENTICATION_KEY,
 					),
 				);
 				const failure = await dssFailure(
-					["app", "permissions-restore", "--file", out,],
+					["app", "permissions-restore", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);
@@ -918,10 +1028,13 @@ describe("app permissions restore", () => {
 				puts += 1;
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				live = CHANGED_PERMISSIONS;
 				const { stdout, stderr, } = await dss(
-					["app", "permissions-restore", "--file", out, "--dry-run",],
+					["app", "permissions-restore", "--file", out, ...snapshotKeyArgs(out,), "--dry-run",],
 					{ env: cliEnv(url,), },
 				);
 				expect(stderr,).toBe("",);
@@ -964,9 +1077,12 @@ describe("app permissions restore", () => {
 				puts += 1;
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				const { stdout, stderr, } = await dss(
-					["app", "permissions-restore", "--file", out,],
+					["app", "permissions-restore", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(stderr,).toBe("",);
@@ -1013,10 +1129,13 @@ describe("app permissions restore", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				live = CHANGED_PERMISSIONS;
 				const { stdout, stderr, } = await dss(
-					["app", "permissions-restore", "--file", out,],
+					["app", "permissions-restore", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(stderr,).toBe("",);
@@ -1062,10 +1181,13 @@ describe("app permissions restore", () => {
 				}
 				sendJson(res, { message: "unexpected request", }, 404,);
 			}, async (url,) => {
-				await dss(["app", "permissions-snapshot", "--output", out,], { env: cliEnv(url,), },);
+				await dss(
+					["app", "permissions-snapshot", "--output", out, ...snapshotKeyArgs(out,),],
+					{ env: cliEnv(url,), },
+				);
 				live = CHANGED_PERMISSIONS;
 				const failure = await dssFailure(
-					["app", "permissions-restore", "--file", out,],
+					["app", "permissions-restore", "--file", out, ...snapshotKeyArgs(out,),],
 					{ env: cliEnv(url,), },
 				);
 				expect(failure.code,).toBe(1,);

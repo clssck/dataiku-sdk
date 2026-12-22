@@ -1316,6 +1316,10 @@
 				"value": "PATH"
 			},
 			{
+				"flag": "snapshot-key-file",
+				"value": "PATH"
+			},
+			{
 				"optional": [
 					[
 						{
@@ -1332,6 +1336,10 @@
 			"permissions-restore",
 			{
 				"flag": "file",
+				"value": "PATH"
+			},
+			{
+				"flag": "snapshot-key-file",
 				"value": "PATH"
 			},
 			{
@@ -1360,6 +1368,10 @@
 			"permissions-snapshot",
 			{
 				"flag": "output",
+				"value": "PATH"
+			},
+			{
+				"flag": "snapshot-key-file",
 				"value": "PATH"
 			},
 			{

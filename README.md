@@ -377,9 +377,9 @@ dss app create-successor-instance my-app --from MYAPP_INSTANCE --to MYAPP_INSTAN
 # Or omit --to: the target key is generated during apply (preflight/plan allocate nothing).
 dss app create-successor-instance my-app --from MYAPP_INSTANCE --copy-permissions --record-cleanup cleanup.jsonl
 dss app verify-instance my-app --project-key MYAPP_INSTANCE_V2 --expect-version 1.4.0
-dss app permissions-snapshot --project-key MYAPP_INSTANCE --output permissions.json
-dss app permissions-diff --project-key MYAPP_INSTANCE --file permissions.json
-dss app permissions-restore --project-key MYAPP_INSTANCE --file permissions.json --dry-run
+dss app permissions-snapshot --project-key MYAPP_INSTANCE --output permissions.json --snapshot-key-file permissions.key
+dss app permissions-diff --project-key MYAPP_INSTANCE --file permissions.json --snapshot-key-file permissions.key
+dss app permissions-restore --project-key MYAPP_INSTANCE --file permissions.json --snapshot-key-file permissions.key --dry-run
 dss cleanup --file cleanup.jsonl
 dss cleanup --file cleanup.jsonl --apply
 ```
@@ -630,18 +630,21 @@ dss app verify-instance APP_ID --project-key RELEASE_INSTANCE_V2 --expect-versio
 dss app delete-instance --project-key RELEASE_INSTANCE
 
 # Snapshot, compare, preview, and restore project permissions.
-dss app permissions-snapshot --project-key RELEASE_INSTANCE --output permissions.json
-dss app permissions-diff --project-key RELEASE_INSTANCE --file permissions.json
-dss app permissions-restore --project-key RELEASE_INSTANCE --file permissions.json --dry-run
-dss app permissions-restore --project-key RELEASE_INSTANCE --file permissions.json
+dss app permissions-snapshot --project-key RELEASE_INSTANCE --output permissions.json --snapshot-key-file permissions.key
+dss app permissions-diff --project-key RELEASE_INSTANCE --file permissions.json --snapshot-key-file permissions.key
+dss app permissions-restore --project-key RELEASE_INSTANCE --file permissions.json --snapshot-key-file permissions.key --dry-run
+dss app permissions-restore --project-key RELEASE_INSTANCE --file permissions.json --snapshot-key-file permissions.key
 ```
 
-Permission snapshots are written with mode `0600` and an integrity hash covering the canonical DSS
-URL, the concrete project incarnation (`creationTag`), capture metadata, and permissions. Diff and
-restore reject snapshots from another DSS server, project key, or observed incarnation. These are
-client-side, non-atomic stale-identity checks: DSS exposes no conditional permission PUT, so the
-checks narrow and detect key-reuse races but cannot serialize the final check with the write.
-Snapshots contain access-control identities; commit them only when repository policy permits.
+Permission snapshots are written with mode `0600` and an HMAC-SHA-256 covering their version,
+restore action, canonical DSS URL, concrete project incarnation (`creationTag`), capture metadata,
+and complete permissions. `--snapshot-key-file` must name a secret containing at least 32 bytes;
+keep that key outside the snapshot and its artifact store. Diff and restore reject unsigned legacy
+snapshots, modified fields, and snapshots from another DSS server, project key, or observed
+incarnation. The identity checks remain client-side and non-atomic: DSS exposes no conditional
+permission PUT, so they narrow and detect key-reuse races but cannot serialize the final check with
+the write. Snapshots contain access-control identities; commit them only when repository policy
+permits.
 `validate-manifest` checks `SCENARIO_RUN` scenario IDs, `DOWNLOAD_MANAGED_FOLDER_FILE`
 folder IDs, and `PROJECT_VARIABLES_EDIT` parameter names against supported public project APIs.
 Unknown tile types and custom content remain opaque; reference validation is not UI-rendering proof.

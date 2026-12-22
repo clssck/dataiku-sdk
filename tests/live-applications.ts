@@ -21,6 +21,7 @@
 // strict explicit-target path (reserved key, --to) is retained for the
 // read-only EXTERNAL template binding only.
 import { expect, } from "bun:test";
+import { randomBytes, } from "node:crypto";
 import { provisionTrainedSavedModel, } from "./live-capabilities.js";
 import { LiveCapabilityError, LiveCommandError, type LiveContext, } from "./live-context.js";
 
@@ -1301,11 +1302,17 @@ async function exerciseAppInstanceOps(
 		// Snapshot the owned instance permissions, then diff it against the
 		// live project (a faithful snapshot produces an empty difference).
 		const snapshotPath = `${ctx.dir}/app-permissions-${ctx.iteration}.json`;
+		const snapshotKeyPath = await ctx.writeFile(
+			`app-permissions-${ctx.iteration}.key`,
+			randomBytes(32,),
+		);
 		const snapshot = await ctx.run<JsonRecord>([
 			"app",
 			"permissions-snapshot",
 			"--output",
 			snapshotPath,
+			"--snapshot-key-file",
+			snapshotKeyPath,
 			"--project-key",
 			targetKey,
 		],);
@@ -1315,6 +1322,8 @@ async function exerciseAppInstanceOps(
 			"permissions-diff",
 			"--file",
 			snapshotPath,
+			"--snapshot-key-file",
+			snapshotKeyPath,
 			"--project-key",
 			targetKey,
 		],);
@@ -1556,11 +1565,17 @@ async function exerciseAppPermissionsRestoreCycle(
 		);
 
 		const snapshotPath = `${ctx.dir}/app-permissions-restore-${ctx.iteration}.json`;
+		const snapshotKeyPath = await ctx.writeFile(
+			`app-permissions-restore-${ctx.iteration}.key`,
+			randomBytes(32,),
+		);
 		await ctx.run([
 			"app",
 			"permissions-snapshot",
 			"--output",
 			snapshotPath,
+			"--snapshot-key-file",
+			snapshotKeyPath,
 			"--project-key",
 			targetKey,
 		],);
@@ -1598,6 +1613,8 @@ async function exerciseAppPermissionsRestoreCycle(
 			"permissions-restore",
 			"--file",
 			snapshotPath,
+			"--snapshot-key-file",
+			snapshotKeyPath,
 			"--project-key",
 			targetKey,
 		],);

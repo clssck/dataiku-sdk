@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual, } from "node:crypto";
 import * as fs from "node:fs";
 import { ClientValidationError, } from "../../errors.js";
 import type { ProjectPermissions, } from "../../resources/projects.js";
@@ -8,10 +9,14 @@ import { parseJsonObject, stableHash, stableJson, } from "../coerce.js";
 import { UsageError, } from "../usage.js";
 
 /**
- * Version 3 binds every snapshot to both its DSS server and the concrete project
- * incarnation present at capture time. Earlier versions are refused.
+ * Version 4 authenticates every effective snapshot field with an external key,
+ * and binds the payload to its restore purpose. Earlier versions are refused.
  */
-export const APP_PERMISSIONS_SNAPSHOT_VERSION = 3;
+export const APP_PERMISSIONS_SNAPSHOT_VERSION = 4;
+export const APP_PERMISSIONS_SNAPSHOT_ACTION = "restore-project-permissions";
+
+const SNAPSHOT_AUTHENTICATION_KEY_MIN_BYTES = 32;
+const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
 
 /** Snapshots hold access-control rules: keep them owner-only on disk. */
 const SNAPSHOT_FILE_MODE = 0o600;
@@ -27,16 +32,21 @@ const SNAPSHOT_OPEN_FLAGS = fs.constants.O_WRONLY | fs.constants.O_CREAT
 
 export interface AppPermissionsSnapshot {
 	version: number;
+	action: typeof APP_PERMISSIONS_SNAPSHOT_ACTION;
 	projectKey: string;
 	/** Canonical base URL of the DSS server these rules were read from. */
 	dssUrl: string;
 	/** Hash of the concrete project incarnation these rules were read from. */
 	projectIncarnationHash: string;
 	capturedAt: string;
+	/** HMAC-SHA-256 over every other accepted field, using the external snapshot key. */
 	hash: string;
+	/** Public comparison digest; authenticity comes from the enclosing keyed `hash`. */
 	permissionsHash: string;
 	permissions: ProjectPermissions;
 }
+
+type AppPermissionsSnapshotPayload = Omit<AppPermissionsSnapshot, "hash">;
 
 export type AppPermissionsDifferenceStatus = "added" | "removed" | "changed";
 
@@ -60,14 +70,59 @@ export function appPermissionsHash(permissions: unknown,): string {
 	return stableHash(permissions,);
 }
 
+function appPermissionsSnapshotHash(
+	payload: AppPermissionsSnapshotPayload,
+	authenticationKey: Uint8Array,
+): string {
+	if (authenticationKey.byteLength < SNAPSHOT_AUTHENTICATION_KEY_MIN_BYTES) {
+		throw new UsageError(
+			`App permissions snapshot authentication requires a key of at least ${SNAPSHOT_AUTHENTICATION_KEY_MIN_BYTES} bytes.`,
+			"validation_failed",
+		);
+	}
+	return createHmac("sha256", authenticationKey,).update(stableJson(payload,),).digest("hex",);
+}
+
+function authenticatedHashesEqual(actual: string, expected: string,): boolean {
+	if (!SHA256_HEX_PATTERN.test(actual,) || !SHA256_HEX_PATTERN.test(expected,)) return false;
+	return timingSafeEqual(Buffer.from(actual, "hex",), Buffer.from(expected, "hex",),);
+}
+
+/** Read the secret HMAC key from storage separate from the snapshot artifact. */
+export async function readAppPermissionsSnapshotKey(filePath: string,): Promise<Buffer> {
+	let key: Buffer;
+	try {
+		key = await fs.promises.readFile(filePath,);
+	} catch (error) {
+		const cause = (error as NodeJS.ErrnoException).code;
+		throw new UsageError(
+			`Cannot read app permissions snapshot key ${filePath}.`,
+			"validation_failed",
+			"Provide a readable key file kept separately from the snapshot artifact.",
+			{ filePath, ...(cause ? { cause, } : {}), },
+		);
+	}
+	if (key.length < SNAPSHOT_AUTHENTICATION_KEY_MIN_BYTES) {
+		throw new UsageError(
+			`App permissions snapshot key ${filePath} must contain at least ${SNAPSHOT_AUTHENTICATION_KEY_MIN_BYTES} bytes.`,
+			"validation_failed",
+			"Use a cryptographically random key and keep it separately from the snapshot artifact.",
+			{ filePath, minimumBytes: SNAPSHOT_AUTHENTICATION_KEY_MIN_BYTES, actualBytes: key.length, },
+		);
+	}
+	return key;
+}
+
 export function buildAppPermissionsSnapshot(
 	projectKey: string,
 	dssUrl: string,
 	projectIncarnationHash: string,
 	permissions: ProjectPermissions,
+	authenticationKey: Uint8Array,
 	capturedAt: string = new Date().toISOString(),
 ): AppPermissionsSnapshot {
 	const version = APP_PERMISSIONS_SNAPSHOT_VERSION;
+	const action = APP_PERMISSIONS_SNAPSHOT_ACTION;
 	const boundUrl = canonicalDssUrl(dssUrl,);
 	if (boundUrl.length === 0) {
 		throw new UsageError(
@@ -82,26 +137,20 @@ export function buildAppPermissionsSnapshot(
 		);
 	}
 	const permissionsHash = appPermissionsHash(permissions,);
-	const hash = stableHash(
-		{
-			version,
-			projectKey,
-			dssUrl: boundUrl,
-			projectIncarnationHash,
-			capturedAt,
-			permissionsHash,
-			permissions,
-		},
-	);
-	return {
+	const payload: AppPermissionsSnapshotPayload = {
 		version,
+		action,
 		projectKey,
 		dssUrl: boundUrl,
 		projectIncarnationHash,
 		capturedAt,
-		hash,
 		permissionsHash,
 		permissions,
+	};
+	const hash = appPermissionsSnapshotHash(payload, authenticationKey,);
+	return {
+		...payload,
+		hash,
 	};
 }
 
@@ -168,8 +217,37 @@ function requiredSnapshotString(
 	return value;
 }
 
-/** Validate envelope shape, version, and hash integrity. Never echoes permission payloads. */
-export function parseAppPermissionsSnapshot(text: string, source: string,): AppPermissionsSnapshot {
+const SNAPSHOT_FIELDS = [
+	"action",
+	"capturedAt",
+	"dssUrl",
+	"hash",
+	"permissions",
+	"permissionsHash",
+	"projectIncarnationHash",
+	"projectKey",
+	"version",
+] as const;
+
+function assertSnapshotFields(record: Record<string, unknown>, source: string,): void {
+	const fields = Object.keys(record,).sort(compareStrings,);
+	if (
+		fields.length === SNAPSHOT_FIELDS.length
+		&& fields.every((field, index,) => field === SNAPSHOT_FIELDS[index],)
+	) return;
+	throw new UsageError(
+		`${source} is not an app permissions snapshot: its fields do not match version ${APP_PERMISSIONS_SNAPSHOT_VERSION}.`,
+		"validation_failed",
+		"Re-run `dss app permissions-snapshot` to capture a current authenticated snapshot.",
+	);
+}
+
+/** Validate envelope shape, version, and keyed authenticity. Never echoes permission payloads. */
+export function parseAppPermissionsSnapshot(
+	text: string,
+	source: string,
+	authenticationKey: Uint8Array,
+): AppPermissionsSnapshot {
 	const record = parseJsonObject(text, source,);
 	const version = record["version"];
 	if (typeof version !== "number" || !Number.isInteger(version,)) {
@@ -185,8 +263,17 @@ export function parseAppPermissionsSnapshot(text: string, source: string,): AppP
 			}).`,
 			"validation_failed",
 			version < APP_PERMISSIONS_SNAPSHOT_VERSION
-				? "Older snapshots are not bound to the concrete project incarnation they came from, so they cannot be applied safely after project-key reuse. Re-run `dss app permissions-snapshot` against that project to capture a current snapshot."
+				? "Older snapshots are not authenticated by an external key and cannot safely authorize permission changes. Re-run `dss app permissions-snapshot` with --snapshot-key-file to capture a current snapshot."
 				: undefined,
+		);
+	}
+	assertSnapshotFields(record, source,);
+	const action = requiredSnapshotString(record, "action", source,);
+	if (action !== APP_PERMISSIONS_SNAPSHOT_ACTION) {
+		throw new UsageError(
+			`${source} has an unsupported snapshot action.`,
+			"validation_failed",
+			"Refusing to reinterpret a snapshot created for another action.",
 		);
 	}
 	const projectKey = requiredSnapshotString(record, "projectKey", source,);
@@ -206,27 +293,35 @@ export function parseAppPermissionsSnapshot(text: string, source: string,): AppP
 			"validation_failed",
 		);
 	}
-	const actualPermissionsHash = appPermissionsHash(permissions,);
-	const actualHash = stableHash(
-		{
-			version,
-			projectKey,
-			dssUrl,
-			projectIncarnationHash,
-			capturedAt,
-			permissionsHash,
-			permissions,
-		},
-	);
-	if (actualPermissionsHash !== permissionsHash || actualHash !== hash) {
+	const payload: AppPermissionsSnapshotPayload = {
+		version,
+		action: APP_PERMISSIONS_SNAPSHOT_ACTION,
+		projectKey,
+		dssUrl,
+		projectIncarnationHash,
+		capturedAt,
+		permissionsHash,
+		permissions,
+	};
+	const actualHash = appPermissionsSnapshotHash(payload, authenticationKey,);
+	if (!authenticatedHashesEqual(actualHash, hash,)) {
 		throw new UsageError(
-			`${source} failed its integrity check. Refusing to use a corrupted or hand-edited snapshot.`,
+			`${source} failed its authentication check. Refusing to use an unsigned or hand-edited snapshot.`,
+			"validation_failed",
+			"Use the key that captured this snapshot, or capture a fresh snapshot with --snapshot-key-file.",
+		);
+	}
+	const actualPermissionsHash = appPermissionsHash(permissions,);
+	if (actualPermissionsHash !== permissionsHash) {
+		throw new UsageError(
+			`${source} contains inconsistent permission hashes. Refusing to use a corrupted snapshot.`,
 			"validation_failed",
 			"Re-run `dss app permissions-snapshot` to capture a fresh snapshot.",
 		);
 	}
 	return {
 		version,
+		action: APP_PERMISSIONS_SNAPSHOT_ACTION,
 		projectKey,
 		dssUrl,
 		projectIncarnationHash,
@@ -239,6 +334,7 @@ export function parseAppPermissionsSnapshot(text: string, source: string,): AppP
 
 export async function readAppPermissionsSnapshot(
 	filePath: string,
+	authenticationKey: Uint8Array,
 ): Promise<AppPermissionsSnapshot> {
 	let text: string;
 	try {
@@ -250,7 +346,7 @@ export async function readAppPermissionsSnapshot(
 			"validation_failed",
 		);
 	}
-	return parseAppPermissionsSnapshot(text, filePath,);
+	return parseAppPermissionsSnapshot(text, filePath, authenticationKey,);
 }
 
 /**

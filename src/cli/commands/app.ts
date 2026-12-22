@@ -24,6 +24,7 @@ import {
 	buildAppPermissionsSnapshot,
 	diffAppPermissions,
 	readAppPermissionsSnapshot,
+	readAppPermissionsSnapshotKey,
 	writeAppPermissionsSnapshot,
 } from "../helpers/app-permissions.js";
 import {
@@ -1065,6 +1066,9 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			const usage = commandUsage("app", "permissions-snapshot",);
 			requireNoArgs(_a, usage,);
 			const output = requiredStringFlag(f, "output", usage,);
+			const snapshotKey = await readAppPermissionsSnapshotKey(
+				requiredStringFlag(f, "snapshot-key-file", usage,),
+			);
 			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined,);
 			const projectIncarnation = await requireProjectIncarnationHash(c, projectKey,);
 			const permissions = await c.projects.getPermissions(projectKey,);
@@ -1074,6 +1078,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 				c.getBaseUrl(),
 				projectIncarnation,
 				permissions,
+				snapshotKey,
 			);
 			writeAppPermissionsSnapshot(output, snapshot,);
 			return {
@@ -1087,9 +1092,9 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			};
 		},
 		description:
-			"Snapshot a project's access-control permissions to a local owner-only JSON file with a canonical integrity hash; commit it only when repository policy permits.",
+			"Snapshot a project's access-control permissions to a local owner-only JSON file authenticated by a separate secret key; commit it only when repository policy permits.",
 		examples: [
-			"dss app permissions-snapshot --output app-permissions.json --project-key MYINSTANCE",
+			"dss app permissions-snapshot --output app-permissions.json --snapshot-key-file app-permissions.key --project-key MYINSTANCE",
 		],
 	},
 	"permissions-diff": {
@@ -1097,7 +1102,10 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			const usage = commandUsage("app", "permissions-diff",);
 			requireNoArgs(_a, usage,);
 			const file = requiredStringFlag(f, "file", usage,);
-			const snapshot = await readAppPermissionsSnapshot(file,);
+			const snapshotKey = await readAppPermissionsSnapshotKey(
+				requiredStringFlag(f, "snapshot-key-file", usage,),
+			);
+			const snapshot = await readAppPermissionsSnapshot(file, snapshotKey,);
 			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined,);
 			assertAppPermissionsSnapshotBinding(snapshot, projectKey, c.getBaseUrl(),);
 			const currentProjectIncarnationHash = await requireProjectIncarnationHash(c, projectKey,);
@@ -1120,15 +1128,20 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			};
 		},
 		description:
-			"Compare a permission snapshot file against the live project permissions, returning deterministic path-level differences.",
-		examples: ["dss app permissions-diff --file app-permissions.json --project-key MYINSTANCE",],
+			"Authenticate a permission snapshot with its separate secret key and compare it against live project permissions, returning deterministic path-level differences.",
+		examples: [
+			"dss app permissions-diff --file app-permissions.json --snapshot-key-file app-permissions.key --project-key MYINSTANCE",
+		],
 	},
 	"permissions-restore": {
 		handler: async (c, _a, f,) => {
 			const usage = commandUsage("app", "permissions-restore",);
 			requireNoArgs(_a, usage,);
 			const file = requiredStringFlag(f, "file", usage,);
-			const snapshot = await readAppPermissionsSnapshot(file,);
+			const snapshotKey = await readAppPermissionsSnapshotKey(
+				requiredStringFlag(f, "snapshot-key-file", usage,),
+			);
+			const snapshot = await readAppPermissionsSnapshot(file, snapshotKey,);
 			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined,);
 			assertAppPermissionsSnapshotBinding(snapshot, projectKey, c.getBaseUrl(),);
 			const currentProjectIncarnationHash = await requireProjectIncarnationHash(c, projectKey,);
@@ -1180,9 +1193,9 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			};
 		},
 		description:
-			"Restore a project's permissions from a snapshot file: hash-verifies the file, refuses cross-project restores, reads before writing, only PUTs when changed, and refetches to verify the result.",
+			"Restore a project's permissions from a snapshot file: authenticates every effective field with a separate secret key, refuses cross-project restores, reads before writing, only PUTs when changed, and refetches to verify the result.",
 		examples: [
-			"dss app permissions-restore --file app-permissions.json --project-key MYINSTANCE --dry-run",
+			"dss app permissions-restore --file app-permissions.json --snapshot-key-file app-permissions.key --project-key MYINSTANCE --dry-run",
 		],
 	},
 },);

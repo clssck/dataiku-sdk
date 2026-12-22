@@ -296,6 +296,7 @@ export const VALUE_FLAGS = new Set([
 	"sql",
 	"schema",
 	"schema-file",
+	"snapshot-key-file",
 	"sql-file",
 	"start-commit",
 	"start-retries",
