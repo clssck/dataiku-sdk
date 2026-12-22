@@ -97,6 +97,44 @@ describe("CLI auth commands", () => {
 		}
 	});
 
+	it("dss auth login --plan rejects valid and malformed URL userinfo", async () => {
+		const tmpDir = join(tmpdir(), `dss-cli-auth-userinfo-plan-${Date.now()}`,);
+		const secret = "USERINFO_SECRET_SHOULD_NOT_APPEAR";
+		mkdirSync(tmpDir, { recursive: true, },);
+		try {
+			for (const url of [
+				`https://embedded-user:${secret}@dss.invalid/`,
+				`https://embedded-user:${secret}@[invalid`,
+			]) {
+				const failure = await dssFailure([
+					"auth",
+					"login",
+					"--url",
+					url,
+					"--api-key",
+					"test-key",
+					"--plan",
+				], {
+					env: {
+						PATH: process.env.PATH,
+						HOME: process.env.HOME,
+						DSS_CONFIG_DIR: tmpDir,
+						DATAIKU_DISABLE_ENV: "1",
+					},
+				},);
+				expect(failure.code,).toBe(1,);
+				expect(`${failure.stdout}${failure.stderr}`,).not.toContain(secret,);
+				expect(JSON.parse(failure.stdout,),).toMatchObject({
+					code: "validation_failed",
+					details: { urlHasEmbeddedUserinfo: true, },
+				},);
+			}
+			expect(readFileExists(join(tmpDir, "credentials.json",),),).toBe(false,);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
 	it("dss auth status and logout are rejected", async () => {
 		for (const action of ["status", "logout",]) {
 			const failure = await dssFailure(["auth", action,],);
