@@ -559,11 +559,25 @@ function isLiteralSecretValue(value: unknown,): boolean {
 
 /** True for null, empty strings and containers holding only such values. */
 function isEmptyJsonValue(value: unknown,): boolean {
-	if (value === null || value === undefined) return true;
-	if (typeof value === "string") return value.trim().length === 0;
-	if (Array.isArray(value,)) return value.every(isEmptyJsonValue,);
-	if (typeof value === "object") return Object.values(value,).every(isEmptyJsonValue,);
-	return false;
+	const pending: unknown[] = [value,];
+	while (pending.length > 0) {
+		const current = pending.pop();
+		if (current === null || current === undefined) continue;
+		if (typeof current === "string") {
+			if (current.trim().length > 0) return false;
+			continue;
+		}
+		if (Array.isArray(current,)) {
+			for (const item of current) pending.push(item,);
+			continue;
+		}
+		if (typeof current === "object") {
+			for (const item of Object.values(current,)) pending.push(item,);
+			continue;
+		}
+		return false;
+	}
+	return true;
 }
 
 function jsonPathSegment(key: string,): string {

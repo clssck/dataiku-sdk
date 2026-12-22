@@ -708,6 +708,23 @@ describe("inspectProjectArchive", () => {
 			expect(issueCodes(report,),).not.toContain("credential_structure",);
 		});
 
+		it("handles deeply nested empty credential stores without stack exhaustion", async () => {
+			const depth = 10_000;
+			const deeplyNestedEmpty = '[{"value":'.repeat(depth,) + '""' + "}]".repeat(depth,);
+			const filePath = await writeZip([
+				{ name: "export-manifest.json", data: manifestJson(), },
+				{
+					name: "project_config/apikeys.json",
+					data: encodeUtf8(deeplyNestedEmpty,),
+				},
+			],);
+			const report = await inspectProjectArchive(filePath,);
+
+			expect(report.valid,).toBe(true,);
+			expect(report.credentialFindings,).toEqual([],);
+			expect(issueCodes(report,),).not.toContain("credential_structure",);
+		});
+
 		it("emits a visible residue_scan_skipped warning for members over the scan cap", async () => {
 			const filePath = await writeZip([
 				{ name: "export-manifest.json", data: manifestJson(), },
