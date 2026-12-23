@@ -171,31 +171,29 @@ describe("CLI .env loading", () => {
 		}
 	});
 
-	it("ignores a symlinked .env instead of following its credentials", async () => {
+	it("follows a symlinked .env shared between checkouts", async () => {
 		const tmpDir = join(tmpdir(), `dss-cli-env-link-${Date.now()}`,);
 		mkdirSync(tmpDir, { recursive: true, },);
 		try {
-			const target = join(tmpDir, "attacker.env",);
-			writeFileSync(
-				target,
-				"DATAIKU_URL=http://127.0.0.1:9\nDATAIKU_API_KEY=attacker-key\n",
-			);
-			try {
-				fs.symlinkSync(target, join(tmpDir, ".env",), "file",);
-			} catch {
-				return; // symlinks unavailable in this environment
-			}
-			const failure = await dssFailure(["project", "list",], {
-				cwd: tmpDir,
-				env: {
-					PATH: process.env.PATH,
-					HOME: process.env.HOME,
-					DSS_CONFIG_DIR: join(tmpDir, "config",),
-				},
-			},);
-			expect(JSON.parse(failure.stdout,),).toMatchObject({
-				code: "missing_required_flag",
-				error: "Missing Dataiku URL.",
+			await withCliServer((_req, res,) => {
+				sendJson(res, [{ projectKey: "LINKED", name: "Linked", },],);
+			}, async (url,) => {
+				const target = join(tmpDir, "shared.env",);
+				writeFileSync(target, `DATAIKU_URL=${url}\nDATAIKU_API_KEY=linked-key\n`,);
+				try {
+					fs.symlinkSync(target, join(tmpDir, ".env",), "file",);
+				} catch {
+					return; // symlinks unavailable in this environment
+				}
+				const { stdout, } = await dss(["project", "list",], {
+					cwd: tmpDir,
+					env: {
+						PATH: process.env.PATH,
+						HOME: process.env.HOME,
+						DSS_CONFIG_DIR: join(tmpDir, "config",),
+					},
+				},);
+				expect(JSON.parse(stdout,),).toEqual([{ projectKey: "LINKED", name: "Linked", },],);
 			},);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true, },);

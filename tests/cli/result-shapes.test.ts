@@ -624,7 +624,7 @@ describe("scenario last-runs compact shape", () => {
 	it("omits next when server identifiers are unsafe command arguments", () => {
 		const failedRun = lastRunsFixture()[0];
 		const hostile = "--output=/tmp/agent-owned";
-		const runs = [
+		const runs: Array<Record<string, unknown>> = [
 			{ ...failedRun, runId: hostile, },
 			{ ...failedRun, scenario: { id: hostile, projectKey: "TEST", }, },
 			{ ...failedRun, scenario: { id: "nightly", projectKey: hostile, }, },
@@ -636,7 +636,7 @@ describe("scenario last-runs compact shape", () => {
 				[run,],
 				NO_FLAGS,
 			) as Array<Record<string, unknown>>;
-			expect(compact,).toMatchObject({ runId: run.runId, outcome: "FAILED", },);
+			expect(compact,).toMatchObject({ runId: run["runId"], outcome: "FAILED", },);
 			expect(compact,).not.toHaveProperty("next",);
 		}
 	});

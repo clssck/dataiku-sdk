@@ -38,50 +38,61 @@ const RESOURCE_SECRET_SANITIZERS: Record<string, () => ValueSanitizer> = {
 /** Usage placeholders that mark an inline JSON value: `JSON`, `'{...}'`, `'{"k":"v"}'`. */
 const JSON_VALUE_PLACEHOLDER = /^(?:JSON$|'[[{])/;
 
-let jsonValueFlags: Set<string> | undefined;
+interface ValueFlags {
+	json: Set<string>;
+	/** Flags some command declares with a plain value; `--content` is both. */
+	plain: Set<string>;
+}
 
-function collectJsonValueFlags(nodes: SyntaxNode[], found: Set<string>,): void {
+let valueFlags: ValueFlags | undefined;
+
+function collectValueFlags(nodes: SyntaxNode[], found: ValueFlags,): void {
 	for (const node of nodes) {
 		if (typeof node === "string" || "arg" in node) continue;
 		if ("flag" in node) {
-			if (node.value !== undefined && JSON_VALUE_PLACEHOLDER.test(node.value,)) {
-				found.add(FLAG_ALIASES[node.flag] ?? node.flag,);
+			if (node.value !== undefined) {
+				const kind = JSON_VALUE_PLACEHOLDER.test(node.value,) ? found.json : found.plain;
+				kind.add(FLAG_ALIASES[node.flag] ?? node.flag,);
 			}
 			continue;
 		}
 		for (const alternative of "optional" in node ? node.optional : node.oneOf) {
-			collectJsonValueFlags(alternative, found,);
+			collectValueFlags(alternative, found,);
 		}
 	}
 }
 
 /**
- * Flags any command's usage line declares as inline JSON. The union across
+ * Flags any command's usage line declares with a value. The union across
  * commands applies to every step, so a step naming an unknown command still
  * cannot echo a credential.
  */
-function inlineJsonFlags(): Set<string> {
-	if (!jsonValueFlags) {
-		jsonValueFlags = new Set();
+function declaredValueFlags(): ValueFlags {
+	if (!valueFlags) {
+		valueFlags = { json: new Set(), plain: new Set(), };
 		for (const key of commandSyntaxKeys()) {
 			const [resource = "", action = "",] = key.split(".",);
-			collectJsonValueFlags(commandSyntaxTree(resource, action,) ?? [], jsonValueFlags,);
+			collectValueFlags(commandSyntaxTree(resource, action,) ?? [], valueFlags,);
 		}
 	}
-	return jsonValueFlags;
+	return valueFlags;
 }
 
 /**
  * Redact credentials inside an inline JSON value while keeping the rest
- * readable. A value declared as JSON but not parseable is opaque and cannot
- * be safely inspected, so it is replaced in full.
+ * readable. An unparseable value cannot be inspected safely, so it is replaced
+ * in full unless the flag also takes plain text (`wiki --content TEXT`).
  */
-function redactInlineJson(value: string, resource: string | undefined,): string {
+function redactInlineJson(
+	value: string,
+	flagName: string,
+	resource: string | undefined,
+): string {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(value,);
 	} catch {
-		return "***";
+		return declaredValueFlags().plain.has(flagName,) ? redactLogText(value,) : "***";
 	}
 	const sanitizer = resource !== undefined && Object.hasOwn(RESOURCE_SECRET_SANITIZERS, resource,)
 		? RESOURCE_SECRET_SANITIZERS[resource]()
@@ -99,8 +110,8 @@ export function redactArgv(argv: string[],): string[] {
 	const redactValue = (flagName: string, value: string,): string =>
 		SENSITIVE_ARGV_VALUE_FLAGS[flagName] === true
 			? "***"
-			: inlineJsonFlags().has(flagName,)
-			? redactInlineJson(value, resource,)
+			: declaredValueFlags().json.has(flagName,)
+			? redactInlineJson(value, flagName, resource,)
 			: redactLogText(value,);
 	const redacted: string[] = [];
 	for (let index = 0; index < argv.length; index++) {
@@ -117,13 +128,15 @@ export function redactArgv(argv: string[],): string[] {
 		const rawFlagName = eqIdx === -1 ? arg.slice(2,) : arg.slice(2, eqIdx,);
 		const flagName = FLAG_ALIASES[rawFlagName] ?? rawFlagName;
 		if (eqIdx !== -1) {
-			redacted.push(
-				redactLogText(`${arg.slice(0, eqIdx + 1,)}${redactValue(flagName, arg.slice(eqIdx + 1,),)}`,),
-			);
+			const token = `${arg.slice(0, eqIdx + 1,)}${redactValue(flagName, arg.slice(eqIdx + 1,),)}`;
+			// A masked value keeps its `***`; other tokens may still name a credential (`--password=x`).
+			redacted.push(SENSITIVE_ARGV_VALUE_FLAGS[flagName] === true ? token : redactLogText(token,),);
 			continue;
 		}
 		redacted.push(redactLogText(arg,),);
-		if (SENSITIVE_ARGV_VALUE_FLAGS[flagName] !== true && !inlineJsonFlags().has(flagName,)) continue;
+		if (
+			SENSITIVE_ARGV_VALUE_FLAGS[flagName] !== true && !declaredValueFlags().json.has(flagName,)
+		) continue;
 		const next = argv[index + 1];
 		if (next !== undefined && isFlagValueToken(next,)) {
 			redacted.push(redactValue(flagName, next,),);

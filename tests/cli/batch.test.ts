@@ -40,6 +40,10 @@ describe("CLI batch command", () => {
 			"https://example.invalid/a@b",
 		];
 
+		expect(redactArgv(["wiki", "create", "Home", "--content", "Release notes for May",],),).toEqual(
+			["wiki", "create", "Home", "--content", "Release notes for May",],
+		);
+
 		expect(redactArgv(argv,),).toEqual([
 			"dataset",
 			"update",

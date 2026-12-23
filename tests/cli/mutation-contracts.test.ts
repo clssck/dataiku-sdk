@@ -581,6 +581,10 @@ describe("CLI agent-readiness mutation contracts", () => {
 		try {
 			await withCliServer((req, res,) => {
 				const url = new URL(req.url ?? "/", "http://localhost",);
+				if (req.method === "GET" && url.pathname === "/public/api/projects/TEST/") {
+					sendJson(res, CLEANUP_PROJECT_DETAILS,);
+					return;
+				}
 				if (req.method === "POST" && url.pathname === "/public/api/projects/TEST/flow/zones") {
 					sendJson(res, { name: "Raw", color: "#2ab1ac", },);
 					return;
@@ -1019,6 +1023,48 @@ describe("CLI agent-readiness mutation contracts", () => {
 				},);
 			},);
 			expect(requests,).toEqual([],);
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true, },);
+		}
+	});
+
+	it("finishes child cleanup when the containing project is already gone", async () => {
+		const tmpDir = join(tmpdir(), `dss-cleanup-child-gone-${Date.now()}`,);
+		mkdirSync(tmpDir, { recursive: true, },);
+		const ledgerPath = join(tmpDir, "cleanup.jsonl",);
+		const requests: string[] = [];
+		try {
+			await withCliServer((req, res,) => {
+				requests.push(req.method ?? "",);
+				res.statusCode = 404;
+				res.end(`{"message":"not found"}`,);
+			}, async (url,) => {
+				writeFileSync(
+					ledgerPath,
+					`${
+						JSON.stringify({
+							ts: "2026-05-07T00:00:00.000Z",
+							action: "create",
+							resource: "dataset",
+							name: "orders",
+							projectKey: "TEST",
+							projectIncarnationHash: CLEANUP_PROJECT_INCARNATION,
+							dssUrl: url,
+							cleanup: {
+								argv: ["dataset", "delete", "orders", "--if-exists", "--project-key", "TEST",],
+							},
+						},)
+					}\n`,
+				);
+				const { stdout, } = await dss(["cleanup", "--file", ledgerPath, "--apply",], {
+					env: cliEnv(url,),
+				},);
+				expect(JSON.parse(stdout,),).toMatchObject({
+					applied: true,
+					results: [{ result: { skipped: "orders", reason: "missing", }, },],
+				},);
+			},);
+			expect(requests,).not.toContain("DELETE",);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true, },);
 		}

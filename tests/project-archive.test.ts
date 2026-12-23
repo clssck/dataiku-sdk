@@ -710,7 +710,7 @@ describe("inspectProjectArchive", () => {
 
 		it("handles deeply nested empty credential stores without stack exhaustion", async () => {
 			const depth = 10_000;
-			const deeplyNestedEmpty = '[{"value":'.repeat(depth,) + '""' + "}]".repeat(depth,);
+			const deeplyNestedEmpty = `${'[{"value":'.repeat(depth,)}""${"}]".repeat(depth,)}`;
 			const filePath = await writeZip([
 				{ name: "export-manifest.json", data: manifestJson(), },
 				{

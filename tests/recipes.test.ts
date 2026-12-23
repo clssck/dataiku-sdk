@@ -663,9 +663,12 @@ describe("RecipesResource", () => {
 
 			await withRecipeServer((req, res,) => {
 				const url = new URL(req.url ?? "/", "http://localhost",);
-				sendJson(res, url.searchParams.has("includePayload",)
-					? { recipe, payload: "print('downloaded')\n", }
-					: recipe,);
+				sendJson(
+					res,
+					url.searchParams.has("includePayload",)
+						? { recipe, payload: "print('downloaded')\n", }
+						: recipe,
+				);
 			}, async (url,) => {
 				const client = createClient(url,);
 				expect(await client.recipes.downloadCode("linked-recipe",),).toBe(codeOutput,);

@@ -21,6 +21,7 @@ import {
 	enqueueCliWarning,
 	flushCliWarnings,
 	isFailedWaitResult,
+	isNotFoundError,
 	outputFileActive,
 	planResult,
 	projectResultFields,
@@ -52,8 +53,8 @@ import {
 	UsageError,
 } from "./cli/usage.js";
 import { cliVersionResult, } from "./cli/version.js";
-import type { DataikuClient, } from "./client.js";
 import { assertDataikuUrlHasNoUserinfo, } from "./client-url.js";
+import type { DataikuClient, } from "./client.js";
 import { getCredentialsPath, } from "./config.js";
 import {
 	ClientValidationError,
@@ -222,13 +223,21 @@ async function findProjectCleanupIncarnationViolation(
 	bindings: ProjectScopedCleanupBinding[],
 ): Promise<CleanupLifecycleViolation | undefined> {
 	const currentHashes = new Map<string, string | undefined>();
+	const missingProjects = new Set<string>();
 	for (const binding of bindings) {
+		if (missingProjects.has(binding.projectKey,)) continue;
 		let current = currentHashes.get(binding.projectKey,);
 		if (!currentHashes.has(binding.projectKey,)) {
 			try {
 				const details = await client.projects.get(binding.projectKey,);
 				current = projectIncarnationHash(binding.projectKey, details,);
-			} catch {
+			} catch (error) {
+				// A deleted project took its children with it, so there is no
+				// replacement to protect: each step reports its own missing object.
+				if (isNotFoundError(error,)) {
+					missingProjects.add(binding.projectKey,);
+					continue;
+				}
 				return { ...binding, reason: "unverifiable", field: "project-incarnation", };
 			}
 			currentHashes.set(binding.projectKey, current,);
@@ -356,14 +365,12 @@ async function runCleanup(flags: Record<string, string | boolean>,): Promise<{
 					...(lifecycleViolation.expectedProjectIncarnationHash === undefined
 						? {}
 						: {
-							expectedProjectIncarnationHash:
-								lifecycleViolation.expectedProjectIncarnationHash,
+							expectedProjectIncarnationHash: lifecycleViolation.expectedProjectIncarnationHash,
 						}),
 					...(lifecycleViolation.currentProjectIncarnationHash === undefined
 						? {}
 						: {
-							currentProjectIncarnationHash:
-								lifecycleViolation.currentProjectIncarnationHash,
+							currentProjectIncarnationHash: lifecycleViolation.currentProjectIncarnationHash,
 						}),
 				},
 			},

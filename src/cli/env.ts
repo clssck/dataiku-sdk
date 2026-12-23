@@ -50,27 +50,18 @@ const allowedEnvKeys = new Set<string>(["NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_
 /** Keep startup parsing bounded well below typical process environment limits. */
 const MAX_ENV_FILE_BYTES = 64 * 1024;
 
-const noFollowFlag = fs.constants.O_NOFOLLOW;
-const nonBlockFlag = fs.constants.O_NONBLOCK;
-const ENV_FILE_OPEN_FLAGS = typeof noFollowFlag === "number" && noFollowFlag !== 0
-	&& typeof nonBlockFlag === "number" && nonBlockFlag !== 0
-	? fs.constants.O_RDONLY | noFollowFlag | nonBlockFlag
-	: undefined;
+/** `O_NONBLOCK`, where the platform defines it, keeps a pipe named `.env` from hanging the open. */
+const ENV_FILE_OPEN_FLAGS = fs.constants.O_RDONLY
+	| (typeof fs.constants.O_NONBLOCK === "number" ? fs.constants.O_NONBLOCK : 0);
 
 /**
- * Read a small regular file without following a workspace-controlled link.
- * Unsupported platforms fail closed instead of falling back to a racy open.
+ * Read a small regular file, or undefined for a pipe, device or oversized file.
+ * Symlinks are followed: a shared `.env` linked into several checkouts is
+ * ordinary, and the target passes the same checks and key allowlist.
  */
 function readEnvFile(path: string,): string | undefined {
-	if (ENV_FILE_OPEN_FLAGS === undefined) return undefined;
-	let fd: number | undefined;
+	const fd = fs.openSync(path, ENV_FILE_OPEN_FLAGS,);
 	try {
-		// Reject known links, devices, pipes, directories, and oversized files before
-		// opening. The descriptor checks below repeat the controls after any path race.
-		const pathStats = fs.lstatSync(path,);
-		if (!pathStats.isFile() || pathStats.size > MAX_ENV_FILE_BYTES) return undefined;
-
-		fd = fs.openSync(path, ENV_FILE_OPEN_FLAGS,);
 		const fileStats = fs.fstatSync(fd,);
 		if (!fileStats.isFile() || fileStats.size > MAX_ENV_FILE_BYTES) return undefined;
 
@@ -85,16 +76,8 @@ function readEnvFile(path: string,): string | undefined {
 		}
 		if (length > MAX_ENV_FILE_BYTES) return undefined;
 		return bytes.toString("utf-8", 0, length,);
-	} catch {
-		return undefined;
 	} finally {
-		if (fd !== undefined) {
-			try {
-				fs.closeSync(fd,);
-			} catch {
-				// Preserve the loader's existing best-effort behavior on filesystem errors.
-			}
-		}
+		fs.closeSync(fd,);
 	}
 }
 

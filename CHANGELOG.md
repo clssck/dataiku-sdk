@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `--record-cleanup` on an object inside a project reads the project first and records its identity; `dss cleanup --apply` refuses the whole ledger if a project key now belongs to a different project. Ledgers with project objects recorded by an earlier version have no identity and are refused: delete those objects by hand.
+- Batch previews and results redact credentials in every echoed argument, including positional values and URLs. Unparseable JSON values are shown as `***`. `auth login --plan` rejects a URL with embedded credentials.
+- A `.env` over 64 KiB, or one that is not a regular file, is ignored instead of being read at startup. Symlinks to regular files still work.
+- `scenario delete` rejects `.` and `..` as a scenario ID before any request, and `scenario last-runs` omits `next` when a returned ID is not safe to use as a command argument.
+- `recipe download` and `recipe download-code` replace the file atomically: a failed write keeps the previous file, and a symlink at the destination is replaced rather than followed.
+- Project archive inspection no longer overflows the stack on deeply nested credential files.
+
 ## 4.5.0
 
 - `dataset import-file --native` uploads the original file and lets DSS detect its format and schema (JSON, JSON lines, Avro, XML with `--root-path`, Excel with `--sheet`, xls, gzip CSV, fixed width with `--format-type`/`--format-params`). Unknown extensions use native mode; Parquet and ORC are refused before anything is created (use `--format parquet`). `dataset update` restores the previous format when DSS would store an unknown `formatType` without parameters.
