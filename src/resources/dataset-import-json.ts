@@ -53,7 +53,7 @@ function assertSourceTextSupport(datasetName: string,): void {
 		throw invalidInput(
 			"This runtime's JSON.parse does not expose number source text, so exact numbers cannot be preserved.",
 			datasetName,
-			"Upgrade Bun to 1.4.3 or newer.",
+			"Upgrade Bun to 1.5.0 or newer.",
 		);
 	}
 }

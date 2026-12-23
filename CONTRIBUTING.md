@@ -4,7 +4,7 @@ Thanks for your interest in improving the Dataiku DSS SDK & CLI. This guide cove
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) >= 1.4.3 — primary package manager, source runtime, and test runner
+- [Bun](https://bun.sh) >= 1.5.0 — primary package manager, source runtime, and test runner
 - [Node.js](https://nodejs.org) 24 with npm — release tooling only; the SDK and CLI run under Bun
 - Git
 
@@ -41,7 +41,7 @@ Before opening a pull request, all of these must be green:
 
 1. `bun run verify` — TypeScript is clean (no errors) and generated files are current
 2. `bun run format:check` — dprint formatting is applied
-3. `bun run lint` — oxlint (type-aware, through the pinned `oxlint-tsgolint`) reports no errors and no warnings; warnings fail the script
+3. `bun run lint` — `bun lint` (type-aware, configured in `.oxlintrc.json`) reports no errors and no warnings; warnings fail the script
 4. `bun run test` — the unit suite passes
 5. `bun run test:platform` — the packed artifact runs under Bun, preserves JSON errors, installs the skill, and exercises binary imports, native apps and administration against a local test server
 

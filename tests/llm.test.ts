@@ -170,16 +170,16 @@ describe("LlmsResource", () => {
 			res.end("must not be called",);
 		}, async (url,) => {
 			const client = createClient(url,);
-			expect(
+			await expect(
 				client.llms.completions({ llmId: "", queries: [{},], },),
 			).rejects.toThrow("llmId must be a non-empty string.",);
-			expect(
+			await expect(
 				client.llms.embeddings({ llmId: "x", queries: [], },),
 			).rejects.toThrow("queries must be a non-empty array",);
-			expect(
+			await expect(
 				client.llms.completions({ llmId: "x", queries: ["not-an-object" as never,], },),
 			).rejects.toThrow("queries[0] must be an object.",);
-			expect(
+			await expect(
 				client.llms.completions({ llmId: "x", queries: [{},], settings: 42 as never, },),
 			).rejects.toThrow("settings must be an object.",);
 		},);
@@ -191,7 +191,7 @@ describe("LlmsResource", () => {
 			res.end("must not be called",);
 		}, async (url,) => {
 			const client = new DataikuClient({ url, apiKey: "test-key", },);
-			expect(client.llms.list(),).rejects.toThrow("projectKey is required",);
+			await expect(client.llms.list(),).rejects.toThrow("projectKey is required",);
 		},);
 	});
 });

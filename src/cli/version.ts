@@ -154,7 +154,7 @@ export function buildMetadataRevision(packageRoot: string | undefined,): string 
 
 /**
  * Whether compiled CLI output predates any source input. The build metadata
- * file is written after `tsc`, so its mtime is the build-completion marker.
+ * file is written after the compile step, so its mtime is the build-completion marker.
  * Installed packages omit `src/`; without both sides there is no drift claim.
  */
 export function sourceTreeNewerThanBuild(packageRoot: string | undefined,): boolean {

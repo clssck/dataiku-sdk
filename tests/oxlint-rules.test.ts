@@ -53,7 +53,8 @@ async function lintFixtures(): Promise<Diagnostic[]> {
 		const child = Bun.spawn([
 			process.execPath,
 			"--no-env-file",
-			resolve("node_modules/oxlint/bin/oxlint",),
+			"lint",
+			"--no-script",
 			"--config",
 			config,
 			"--format",
@@ -72,7 +73,9 @@ async function lintFixtures(): Promise<Diagnostic[]> {
 		const exit = await child.exited;
 		const output = await stdout.text();
 		const errors = await stderr.text();
-		const context = `Oxlint exit ${exit} (signal ${child.signalCode ?? "none"}):\n${errors}${output}`;
+		const context = `bun lint exit ${exit} (signal ${
+			child.signalCode ?? "none"
+		}):\n${errors}${output}`;
 		expect(errors, context,).toBe("",);
 		expect(exit, context,).toBe(1,);
 		let report: { diagnostics: Diagnostic[]; number_of_files: number; };

@@ -504,10 +504,10 @@ describe("ScenariosResource abort / last runs / run details / log / payload / li
 			res.statusCode = 500;
 			res.end("no request expected",);
 		}, async (client,) => {
-			expect(client.scenarios.getLastRuns("nightly", { limit: 0, },),).rejects.toThrow(
+			await expect(client.scenarios.getLastRuns("nightly", { limit: 0, },),).rejects.toThrow(
 				"positive integer",
 			);
-			expect(client.scenarios.getLastRuns("nightly", { limit: 1.5, },),).rejects.toThrow(
+			await expect(client.scenarios.getLastRuns("nightly", { limit: 1.5, },),).rejects.toThrow(
 				"positive integer",
 			);
 		},);

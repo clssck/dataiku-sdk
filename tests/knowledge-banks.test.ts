@@ -144,22 +144,22 @@ describe("KnowledgeBanksResource", () => {
 			res.end("must not be called",);
 		}, async (url,) => {
 			const client = createClient(url,);
-			expect(client.knowledgeBanks.search("", { query: "q", },),).rejects.toThrow(
+			await expect(client.knowledgeBanks.search("", { query: "q", },),).rejects.toThrow(
 				"knowledgeBankId must be a non-empty string.",
 			);
-			expect(client.knowledgeBanks.clear("  ",),).rejects.toThrow(
+			await expect(client.knowledgeBanks.clear("  ",),).rejects.toThrow(
 				"knowledgeBankId must be a non-empty string.",
 			);
-			expect(client.knowledgeBanks.search("kb", { query: "", },),).rejects.toThrow(
+			await expect(client.knowledgeBanks.search("kb", { query: "", },),).rejects.toThrow(
 				"query must be a non-empty string.",
 			);
-			expect(
+			await expect(
 				client.knowledgeBanks.search("kb", {
 					query: "q",
 					params: { maxDocuments: "many" as never, },
 				},),
 			).rejects.toThrow("params.maxDocuments must be a finite number.",);
-			expect(
+			await expect(
 				client.knowledgeBanks.search("kb", {
 					query: "q",
 					params: { useAdvancedReranking: "yes" as never, },

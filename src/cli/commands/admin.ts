@@ -68,27 +68,28 @@ export function sanitizeAdminRead<T,>(value: T,): T {
 	},);
 }
 
+function redactDiagnosticNode(node: unknown, credential: boolean,): unknown {
+	if (typeof node === "string") {
+		return credential && node.length > 0 ? SECRET_REDACTED : redactAnySchemeUrlUserinfo(node,);
+	}
+	if (Array.isArray(node,)) return node.map((item,) => redactDiagnosticNode(item, credential,),);
+	if (isRecord(node,)) {
+		const out: Record<string, unknown> = {};
+		for (const [key, item,] of Object.entries(node,)) {
+			out[key] = redactDiagnosticNode(item, credential || isCredentialKey(key,),);
+		}
+		return out;
+	}
+	return node;
+}
+
 /**
  * Diagnostic readouts (metrics, counters): a string under a credential-like key
  * (at any depth below it) and URL userinfo in any string are redacted; numbers,
  * booleans, ids, and every other string are kept as measurements.
  */
 export function sanitizeDiagnosticJson<T,>(value: T,): T {
-	const walk = (node: unknown, credential: boolean,): unknown => {
-		if (typeof node === "string") {
-			return credential && node.length > 0 ? SECRET_REDACTED : redactAnySchemeUrlUserinfo(node,);
-		}
-		if (Array.isArray(node,)) return node.map((item,) => walk(item, credential,),);
-		if (isRecord(node,)) {
-			const out: Record<string, unknown> = {};
-			for (const [key, item,] of Object.entries(node,)) {
-				out[key] = walk(item, credential || isCredentialKey(key,),);
-			}
-			return out;
-		}
-		return node;
-	};
-	return walk(value, false,) as T;
+	return redactDiagnosticNode(value, false,) as T;
 }
 
 const PROMETHEUS_LABEL_PAIR = /([A-Za-z_][A-Za-z0-9_]*)="((?:[^"\\]|\\.)*)"/g;

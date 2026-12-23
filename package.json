@@ -24,13 +24,13 @@
 		"packages/*"
 	],
 	"scripts": {
-		"build": "bun scripts/generate-action-output-schemas.mjs && tsc && bun scripts/generate-build-metadata.mjs",
-		"prepack": "bun scripts/sync-plugin-version.mjs --check && bun scripts/generate-action-output-schemas.mjs --check && tsc && bun scripts/generate-build-metadata.mjs",
+		"build": "bun scripts/generate-action-output-schemas.mjs && bun scripts/build-dist.mjs && bun scripts/generate-build-metadata.mjs",
+		"prepack": "bun scripts/sync-plugin-version.mjs --check && bun scripts/generate-action-output-schemas.mjs --check && bun scripts/build-dist.mjs && bun scripts/generate-build-metadata.mjs",
 		"prepublishOnly": "bun run prepack",
 		"verify": "bun check -p tsconfig.json && bun check -p tools/oxlint/tsconfig.json && bun run check:tests && bun scripts/generate-action-output-schemas.mjs --check && bun scripts/sync-plugin-version.mjs --check && bun scripts/cut-changelog.mjs --check",
 		"version": "bun scripts/sync-plugin-version.mjs && bun scripts/cut-changelog.mjs && git add plugin.json CHANGELOG.md",
-		"lint": "oxlint --deny-warnings src/ tools/oxlint/ scripts/ tests/",
-		"lint:fix": "oxlint --fix src/ tools/oxlint/ scripts/ tests/",
+		"lint": "bun lint --deny-warnings src/ tools/oxlint/ scripts/ tests/",
+		"lint:fix": "bun lint --fix src/ tools/oxlint/ scripts/ tests/",
 		"format": "dprint fmt",
 		"format:check": "dprint check",
 		"test": "bun --no-env-file test --parallel --timeout 30000",
@@ -51,19 +51,17 @@
 	},
 	"devDependencies": {
 		"@oxlint/plugins": "1.97.0",
-		"@types/bun": "^1.4.5",
+		"@types/bun": "^1.5.0",
 		"dprint": "^0.67.1",
 		"hyparquet-writer": "^0.18.9",
 		"js-tiktoken": "1.0.21",
-		"oxlint": "1.97.0",
-		"oxlint-tsgolint": "7.0.2009",
 		"typescript": "^7.0.2"
 	},
 	"bundleDependencies": [
 		"@sinclair/typebox"
 	],
 	"engines": {
-		"bun": ">=1.4.3"
+		"bun": ">=1.5.0"
 	},
 	"publishConfig": {
 		"access": "public"

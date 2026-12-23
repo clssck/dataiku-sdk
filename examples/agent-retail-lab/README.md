@@ -27,7 +27,7 @@ It is a synthetic retail analytics lab that exercises most of what the CLI can i
 
 - A fresh DSS trial (DSS 15) with the `dataiku-managed-storage` connection, which trials
   provide. Your user needs to be able to create projects and code environments.
-- Bun 1.4.3 or later and the `dss` CLI on `PATH`, configured for the trial
+- Bun 1.5.0 or later and the `dss` CLI on `PATH`, configured for the trial
   (`npm install --global dataiku-sdk`, then `dss auth login` or `DATAIKU_URL` and
   `DATAIKU_API_KEY`).
   Check the connection with `dss doctor`.
