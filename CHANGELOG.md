@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 5.0.0
+
 - **Breaking:** Bun 1.5.0 is now the minimum supported version (`engines.bun >=1.5.0`); CI and release run 1.5.0. On an older Bun, `dss` exits 2 with a JSON error that tells you to run `bun upgrade`.
 - Contributors: linting runs on Bun's built-in `bun lint` with the same rules, and `dist/` is compiled by Bun instead of `tsc`. Formatting uses `bun fmt`. `oxlint`, `oxlint-tsgolint` and `dprint` are removed; `typescript` remains only for the editor language server.
 - `--record-cleanup` on an object inside a project reads the project first and records its identity; `dss cleanup --apply` refuses the whole ledger if a project key now belongs to a different project. Ledgers with project objects recorded by an earlier version have no identity and are refused: delete those objects by hand.
