@@ -1,11 +1,11 @@
-import type { DataikuClient, } from "../client.js";
-import { type DssTask, dssTask, } from "./futures.js";
+import type { DataikuClient } from "../client.js";
+import { type DssTask, dssTask } from "./futures.js";
 
 /** Documentation template: the DSS default, an uploaded docx, or a docx in a managed folder. */
 export type DocumentationTemplate =
-	| { kind: "default"; }
-	| { kind: "file"; filePath: string; }
-	| { kind: "folder"; folderId: string; path: string; };
+	| { kind: "default" }
+	| { kind: "file"; filePath: string }
+	| { kind: "folder"; folderId: string; path: string };
 
 /** The three generation endpoints of one documented object (flow, lab model, saved-model version). */
 export interface DocumentationRoutes {
@@ -26,11 +26,11 @@ export async function startDocumentation(
 	operation: string,
 ): Promise<DssTask> {
 	if (template.kind === "file") {
-		return dssTask(await client.uploadJson<unknown>(routes.file, template.filePath,), operation,);
+		return dssTask(await client.uploadJson<unknown>(routes.file, template.filePath), operation);
 	}
 	if (template.kind === "folder") {
-		const query = new URLSearchParams({ folderId: template.folderId, path: template.path, },);
-		return dssTask(await client.post(`${routes.folder}?${query}`,), operation,);
+		const query = new URLSearchParams({ folderId: template.folderId, path: template.path });
+		return dssTask(await client.post(`${routes.folder}?${query}`), operation);
 	}
-	return dssTask(await client.post(routes.default,), operation,);
+	return dssTask(await client.post(routes.default), operation);
 }

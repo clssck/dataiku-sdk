@@ -1,4 +1,4 @@
-import { BaseResource, } from "./base.js";
+import { BaseResource } from "./base.js";
 
 /**
  * Optional, documented parameters of the bundle-export endpoint:
@@ -33,9 +33,9 @@ export interface BundleActivateOptions {
 
 export class BundlesResource extends BaseResource {
 	/** List bundles exported from a project on the Design node. */
-	async listExported(projectKey?: string,): Promise<Record<string, unknown>[]> {
-		const res = await this.client.get<{ bundles?: Record<string, unknown>[]; }>(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/exported`,
+	async listExported(projectKey?: string): Promise<Record<string, unknown>[]> {
+		const res = await this.client.get<{ bundles?: Record<string, unknown>[] }>(
+			`/public/api/projects/${this.enc(projectKey)}/bundles/exported`,
 		);
 		return res.bundles ?? [];
 	}
@@ -57,42 +57,42 @@ export class BundlesResource extends BaseResource {
 		options: BundleExportOptions = {},
 	): Promise<void> {
 		const params = new URLSearchParams();
-		if (options.releaseNotes !== undefined) params.set("releaseNotes", options.releaseNotes,);
+		if (options.releaseNotes !== undefined) params.set("releaseNotes", options.releaseNotes);
 		params.set(
 			"evaluateProjectStandardsChecks",
-			String(options.evaluateProjectStandardsChecks ?? true,),
+			String(options.evaluateProjectStandardsChecks ?? true),
 		);
 		await this.client.putVoidNoBody(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/exported/${
-				encodeURIComponent(bundleId,)
-			}?${params.toString()}`,
+			`/public/api/projects/${this.enc(projectKey)}/bundles/exported/${encodeURIComponent(
+				bundleId,
+			)}?${params.toString()}`,
 		);
 	}
 
 	/** Delete an exported Design-node bundle. */
-	async deleteExported(bundleId: string, projectKey?: string,): Promise<void> {
+	async deleteExported(bundleId: string, projectKey?: string): Promise<void> {
 		await this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/exported/${
-				encodeURIComponent(bundleId,)
-			}`,
+			`/public/api/projects/${this.enc(projectKey)}/bundles/exported/${encodeURIComponent(
+				bundleId,
+			)}`,
 		);
 	}
 
 	/** Download an exported Design-node bundle archive. */
-	async downloadExportedArchive(bundleId: string, projectKey?: string,): Promise<Response> {
+	async downloadExportedArchive(bundleId: string, projectKey?: string): Promise<Response> {
 		return this.client.stream(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/exported/${
-				encodeURIComponent(bundleId,)
-			}/archive`,
+			`/public/api/projects/${this.enc(projectKey)}/bundles/exported/${encodeURIComponent(
+				bundleId,
+			)}/archive`,
 		);
 	}
 
 	/** Get an exported Design-node bundle's details (content summary, export manifest, changelog). */
-	async getExported(bundleId: string, projectKey?: string,): Promise<Record<string, unknown>> {
+	async getExported(bundleId: string, projectKey?: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/exported/${
-				encodeURIComponent(bundleId,)
-			}`,
+			`/public/api/projects/${this.enc(projectKey)}/bundles/exported/${encodeURIComponent(
+				bundleId,
+			)}`,
 		);
 	}
 
@@ -102,19 +102,19 @@ export class BundlesResource extends BaseResource {
 	 * node host (`archivePath`). `projectFolderId` places the new project.
 	 */
 	async createProjectFromBundle(
-		source: { filePath: string; } | { archivePath: string; },
+		source: { filePath: string } | { archivePath: string },
 		projectFolderId?: string,
 	): Promise<Record<string, unknown> | undefined> {
 		const query = new URLSearchParams();
-		if ("archivePath" in source) query.set("archivePath", source.archivePath,);
-		if (projectFolderId) query.set("projectFolderId", projectFolderId,);
+		if ("archivePath" in source) query.set("archivePath", source.archivePath);
+		if (projectFolderId) query.set("projectFolderId", projectFolderId);
 		const suffix = query.size > 0 ? `?${query}` : "";
 		if ("archivePath" in source) {
 			return this.client.post<Record<string, unknown> | undefined>(
 				`/public/api/projectsFromBundle/fromArchive${suffix}`,
 			);
 		}
-		await this.client.upload(`/public/api/projectsFromBundle/${suffix}`, source.filePath,);
+		await this.client.upload(`/public/api/projectsFromBundle/${suffix}`, source.filePath);
 		return undefined;
 	}
 
@@ -133,21 +133,21 @@ export class BundlesResource extends BaseResource {
 	): Promise<Record<string, unknown>> {
 		const params = new URLSearchParams();
 		if (options.publishedProjectKey !== undefined) {
-			params.set("publishedProjectKey", options.publishedProjectKey,);
+			params.set("publishedProjectKey", options.publishedProjectKey);
 		}
 		const query = params.size > 0 ? `?${params.toString()}` : "";
 		return this.client.post<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/${
-				encodeURIComponent(bundleId,)
-			}/publish${query}`,
+			`/public/api/projects/${this.enc(projectKey)}/bundles/${encodeURIComponent(
+				bundleId,
+			)}/publish${query}`,
 			{},
 		);
 	}
 
 	/** List bundles imported into a project on the Automation node. */
-	async listImported(projectKey?: string,): Promise<Record<string, unknown>[]> {
-		const res = await this.client.get<{ bundles?: Record<string, unknown>[]; }>(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/imported`,
+	async listImported(projectKey?: string): Promise<Record<string, unknown>[]> {
+		const res = await this.client.get<{ bundles?: Record<string, unknown>[] }>(
+			`/public/api/projects/${this.enc(projectKey)}/bundles/imported`,
 		);
 		return res.bundles ?? [];
 	}
@@ -158,17 +158,17 @@ export class BundlesResource extends BaseResource {
 		projectKey?: string,
 	): Promise<Record<string, unknown>> {
 		return this.client.post<Record<string, unknown>>(
-			`/public/api/projects/${
-				this.enc(projectKey,)
-			}/bundles/imported/actions/importFromArchive?archivePath=${encodeURIComponent(archivePath,)}`,
+			`/public/api/projects/${this.enc(
+				projectKey,
+			)}/bundles/imported/actions/importFromArchive?archivePath=${encodeURIComponent(archivePath)}`,
 			{},
 		);
 	}
 
 	/** Import a local bundle archive stream into an Automation-node project. */
-	async importFromStream(filePath: string, projectKey?: string,): Promise<void> {
+	async importFromStream(filePath: string, projectKey?: string): Promise<void> {
 		await this.client.upload(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/imported/actions/importFromStream`,
+			`/public/api/projects/${this.enc(projectKey)}/bundles/imported/actions/importFromStream`,
 			filePath,
 		);
 	}
@@ -184,34 +184,34 @@ export class BundlesResource extends BaseResource {
 		projectKey?: string,
 		options: BundleActivateOptions = {},
 	): Promise<Record<string, unknown>> {
-		const body = options.scenariosToEnable !== undefined
-				&& Object.keys(options.scenariosToEnable,).length > 0
-			? { scenariosActiveOnActivation: options.scenariosToEnable, }
-			: {};
+		const body =
+			options.scenariosToEnable !== undefined && Object.keys(options.scenariosToEnable).length > 0
+				? { scenariosActiveOnActivation: options.scenariosToEnable }
+				: {};
 		return this.client.post<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/imported/${
-				encodeURIComponent(bundleId,)
-			}/actions/activate`,
+			`/public/api/projects/${this.enc(projectKey)}/bundles/imported/${encodeURIComponent(
+				bundleId,
+			)}/actions/activate`,
 			body,
 		);
 	}
 
 	/** Preload an imported Automation-node bundle. */
-	async preload(bundleId: string, projectKey?: string,): Promise<Record<string, unknown>> {
+	async preload(bundleId: string, projectKey?: string): Promise<Record<string, unknown>> {
 		return this.client.post<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/imported/${
-				encodeURIComponent(bundleId,)
-			}/actions/preload`,
+			`/public/api/projects/${this.enc(projectKey)}/bundles/imported/${encodeURIComponent(
+				bundleId,
+			)}/actions/preload`,
 			{},
 		);
 	}
 
 	/** Delete an imported Automation-node bundle. */
-	async deleteImported(bundleId: string, projectKey?: string,): Promise<void> {
+	async deleteImported(bundleId: string, projectKey?: string): Promise<void> {
 		await this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/bundles/imported/${
-				encodeURIComponent(bundleId,)
-			}`,
+			`/public/api/projects/${this.enc(projectKey)}/bundles/imported/${encodeURIComponent(
+				bundleId,
+			)}`,
 		);
 	}
 }
@@ -219,38 +219,33 @@ export class BundlesResource extends BaseResource {
 export class ProjectDeployerResource extends BaseResource {
 	/** List published projects in the Project Deployer. */
 	async listProjects(): Promise<Record<string, unknown>[]> {
-		return this.client.get<Record<string, unknown>[]>("/public/api/project-deployer/projects",);
+		return this.client.get<Record<string, unknown>[]>("/public/api/project-deployer/projects");
 	}
 
 	/** Create a Project Deployer published project. */
-	async createProject(body: Record<string, unknown>,): Promise<Record<string, unknown>> {
-		return this.client.post<Record<string, unknown>>(
-			"/public/api/project-deployer/projects",
-			body,
-		);
+	async createProject(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+		return this.client.post<Record<string, unknown>>("/public/api/project-deployer/projects", body);
 	}
 
 	/** Upload a project bundle archive to the Project Deployer. */
-	async uploadBundle(filePath: string,): Promise<void> {
-		await this.client.upload("/public/api/project-deployer/projects/bundles", filePath,);
+	async uploadBundle(filePath: string): Promise<void> {
+		await this.client.upload("/public/api/project-deployer/projects/bundles", filePath);
 	}
 
 	/** Get a Project Deployer published project's status. */
-	async getProjectStatus(publishedProjectKey: string,): Promise<Record<string, unknown>> {
+	async getProjectStatus(publishedProjectKey: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey,)}`,
+			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey)}`,
 		);
 	}
 
 	/** List Project Deployer deployments. */
 	async listDeployments(): Promise<Record<string, unknown>[]> {
-		return this.client.get<Record<string, unknown>[]>(
-			"/public/api/project-deployer/deployments",
-		);
+		return this.client.get<Record<string, unknown>[]>("/public/api/project-deployer/deployments");
 	}
 
 	/** Create a Project Deployer deployment. */
-	async createDeployment(body: Record<string, unknown>,): Promise<Record<string, unknown>> {
+	async createDeployment(body: Record<string, unknown>): Promise<Record<string, unknown>> {
 		return this.client.post<Record<string, unknown>>(
 			"/public/api/project-deployer/deployments",
 			body,
@@ -258,94 +253,88 @@ export class ProjectDeployerResource extends BaseResource {
 	}
 
 	/** Get a Project Deployer deployment. */
-	async getDeployment(deploymentId: string,): Promise<Record<string, unknown>> {
+	async getDeployment(deploymentId: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId,)}`,
+			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId)}`,
 		);
 	}
 
 	/** Get a Project Deployer deployment's full status. */
-	async getDeploymentStatus(deploymentId: string,): Promise<Record<string, unknown>> {
+	async getDeploymentStatus(deploymentId: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId,)}/status`,
+			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId)}/status`,
 		);
 	}
 
 	/** Save Project Deployer deployment settings. */
-	async saveDeploymentSettings(
-		deploymentId: string,
-		body: Record<string, unknown>,
-	): Promise<void> {
+	async saveDeploymentSettings(deploymentId: string, body: Record<string, unknown>): Promise<void> {
 		await this.client.putVoid(
-			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId,)}/settings`,
+			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId)}/settings`,
 			body,
 		);
 	}
 
 	/** Start a Project Deployer deployment update. */
-	async startUpdate(deploymentId: string,): Promise<Record<string, unknown>> {
+	async startUpdate(deploymentId: string): Promise<Record<string, unknown>> {
 		return this.client.post<Record<string, unknown>>(
-			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId,)}/actions/update`,
+			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId)}/actions/update`,
 			{},
 		);
 	}
 
 	/** Delete a Project Deployer deployment. */
-	async deleteDeployment(deploymentId: string,): Promise<void> {
+	async deleteDeployment(deploymentId: string): Promise<void> {
 		await this.client.del(
-			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId,)}`,
+			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId)}`,
 		);
 	}
 
 	/** List Project Deployer infrastructures. */
 	async listInfras(): Promise<Record<string, unknown>[]> {
-		return this.client.get<Record<string, unknown>[]>("/public/api/project-deployer/infras",);
+		return this.client.get<Record<string, unknown>[]>("/public/api/project-deployer/infras");
 	}
 
 	/** Create a Project Deployer infrastructure. */
-	async createInfra(body: Record<string, unknown>,): Promise<Record<string, unknown>> {
-		return this.client.post<Record<string, unknown>>(
-			"/public/api/project-deployer/infras",
-			body,
-		);
+	async createInfra(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+		return this.client.post<Record<string, unknown>>("/public/api/project-deployer/infras", body);
 	}
 
 	/** Get a Project Deployer infrastructure (basic info, deployments). */
-	async getInfra(infraId: string,): Promise<Record<string, unknown>> {
+	async getInfra(infraId: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/project-deployer/infras/${encodeURIComponent(infraId,)}`,
+			`/public/api/project-deployer/infras/${encodeURIComponent(infraId)}`,
 		);
 	}
 
 	/** Get an infrastructure's settings (permissions, automation node, remappings). */
-	async getInfraSettings(infraId: string,): Promise<Record<string, unknown>> {
+	async getInfraSettings(infraId: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/project-deployer/infras/${encodeURIComponent(infraId,)}/settings`,
+			`/public/api/project-deployer/infras/${encodeURIComponent(infraId)}/settings`,
 		);
 	}
 
 	/** Save infrastructure settings obtained from `getInfraSettings`, edited. */
-	async saveInfraSettings(infraId: string, body: Record<string, unknown>,): Promise<void> {
+	async saveInfraSettings(infraId: string, body: Record<string, unknown>): Promise<void> {
 		await this.client.putVoid(
-			`/public/api/project-deployer/infras/${encodeURIComponent(infraId,)}/settings`,
+			`/public/api/project-deployer/infras/${encodeURIComponent(infraId)}/settings`,
 			body,
 		);
 	}
 
 	/** Delete an infrastructure no deployment uses. */
-	async deleteInfra(infraId: string,): Promise<void> {
-		await this.client.del(`/public/api/project-deployer/infras/${encodeURIComponent(infraId,)}`,);
+	async deleteInfra(infraId: string): Promise<void> {
+		await this.client.del(`/public/api/project-deployer/infras/${encodeURIComponent(infraId)}`);
 	}
 
 	/** List the Project Deployer stages (Development, Test, Production, ...). */
 	async listStages(): Promise<Record<string, unknown>[]> {
-		return this.client.get<Record<string, unknown>[]>("/public/api/project-deployer/stages",);
+		return this.client.get<Record<string, unknown>[]>("/public/api/project-deployer/stages");
 	}
 
 	/** Get a deployment's settings (infra, bundle, remappings). */
-	async getDeploymentSettings(deploymentId: string,): Promise<Record<string, unknown>> {
+	async getDeploymentSettings(deploymentId: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId,)}/settings`,
+			`/public/api/project-deployer/deployments/${encodeURIComponent(deploymentId)}/settings`,
 		);
 	}
 
@@ -354,11 +343,11 @@ export class ProjectDeployerResource extends BaseResource {
 		deploymentId: string,
 		bundleId?: string,
 	): Promise<Record<string, unknown>> {
-		const query = bundleId ? `?bundleId=${encodeURIComponent(bundleId,)}` : "";
+		const query = bundleId ? `?bundleId=${encodeURIComponent(bundleId)}` : "";
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/project-deployer/deployments/${
-				encodeURIComponent(deploymentId,)
-			}/governance-status${query}`,
+			`/public/api/project-deployer/deployments/${encodeURIComponent(
+				deploymentId,
+			)}/governance-status${query}`,
 		);
 	}
 
@@ -369,16 +358,16 @@ export class ProjectDeployerResource extends BaseResource {
 	 */
 	async getTestingStatus(
 		deploymentId: string,
-		options: { bundleId?: string; automationNodeId?: string; } = {},
+		options: { bundleId?: string; automationNodeId?: string } = {},
 	): Promise<Record<string, unknown>> {
 		const query = new URLSearchParams();
-		if (options.bundleId) query.set("bundleId", options.bundleId,);
-		if (options.automationNodeId) query.set("automationNodeId", options.automationNodeId,);
+		if (options.bundleId) query.set("bundleId", options.bundleId);
+		if (options.automationNodeId) query.set("automationNodeId", options.automationNodeId);
 		const suffix = query.size > 0 ? `?${query.toString()}` : "";
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/project-deployer/deployments/${
-				encodeURIComponent(deploymentId,)
-			}/testing-status${suffix}`,
+			`/public/api/project-deployer/deployments/${encodeURIComponent(
+				deploymentId,
+			)}/testing-status${suffix}`,
 		);
 	}
 
@@ -390,29 +379,29 @@ export class ProjectDeployerResource extends BaseResource {
 	 */
 	async runTestScenarios(
 		deploymentId: string,
-		options: { automationNodeId?: string; } = {},
+		options: { automationNodeId?: string } = {},
 	): Promise<Record<string, unknown>> {
 		const suffix = options.automationNodeId
-			? `?automationNodeId=${encodeURIComponent(options.automationNodeId,)}`
+			? `?automationNodeId=${encodeURIComponent(options.automationNodeId)}`
 			: "";
 		return this.client.post<Record<string, unknown>>(
-			`/public/api/project-deployer/deployments/${
-				encodeURIComponent(deploymentId,)
-			}/run-test-scenarios${suffix}`,
+			`/public/api/project-deployer/deployments/${encodeURIComponent(
+				deploymentId,
+			)}/run-test-scenarios${suffix}`,
 		);
 	}
 
 	/** Delete a published project no deployment uses. */
-	async deleteProject(publishedProjectKey: string,): Promise<void> {
+	async deleteProject(publishedProjectKey: string): Promise<void> {
 		await this.client.del(
-			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey,)}`,
+			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey)}`,
 		);
 	}
 
 	/** Get a published project's settings (permissions, owner). */
-	async getProjectSettings(publishedProjectKey: string,): Promise<Record<string, unknown>> {
+	async getProjectSettings(publishedProjectKey: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey,)}/settings`,
+			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey)}/settings`,
 		);
 	}
 
@@ -422,17 +411,17 @@ export class ProjectDeployerResource extends BaseResource {
 		body: Record<string, unknown>,
 	): Promise<void> {
 		await this.client.putVoid(
-			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey,)}/settings`,
+			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey)}/settings`,
 			body,
 		);
 	}
 
 	/** Delete a bundle of a published project that no deployment uses. */
-	async deleteBundle(publishedProjectKey: string, bundleId: string,): Promise<void> {
+	async deleteBundle(publishedProjectKey: string, bundleId: string): Promise<void> {
 		await this.client.del(
-			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey,)}/bundles/${
-				encodeURIComponent(bundleId,)
-			}`,
+			`/public/api/project-deployer/projects/${encodeURIComponent(publishedProjectKey)}/bundles/${encodeURIComponent(
+				bundleId,
+			)}`,
 		);
 	}
 }

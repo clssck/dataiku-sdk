@@ -1,14 +1,14 @@
-import { requiredJsonInput, } from "../coerce.js";
-import { executionMode, } from "../flags.js";
-import { planResult, } from "../output.js";
-import { commandUsage, withUsage, } from "../syntax.js";
-import type { CommandMeta, } from "../types.js";
-import { requireArgs, UsageError, } from "../usage.js";
+import { requiredJsonInput } from "../coerce.js";
+import { executionMode } from "../flags.js";
+import { planResult } from "../output.js";
+import { commandUsage, withUsage } from "../syntax.js";
+import type { CommandMeta } from "../types.js";
+import { requireArgs, UsageError } from "../usage.js";
 
-const KB_PLAN_EXIT_CODES = { usage: 1, error: 2, transient: 3, };
+const KB_PLAN_EXIT_CODES = { usage: 1, error: 2, transient: 3 };
 
-const KB_SEARCH_USAGE = commandUsage("knowledge-bank", "search",);
-const KB_CLEAR_USAGE = commandUsage("knowledge-bank", "clear",);
+const KB_SEARCH_USAGE = commandUsage("knowledge-bank", "search");
+const KB_CLEAR_USAGE = commandUsage("knowledge-bank", "clear");
 
 /**
  * Validate a search body before any execution mode: the same check runs for
@@ -31,7 +31,7 @@ function requireKnowledgeBankSearchBody(
 	}
 	return body;
 }
-function requireNonEmptyPositional(value: string, usage: string,): string {
+function requireNonEmptyPositional(value: string, usage: string): string {
 	if (value.trim().length === 0) {
 		throw new UsageError(
 			`knowledgeBankId must be a non-empty string.\nUsage: ${usage}`,
@@ -43,25 +43,25 @@ function requireNonEmptyPositional(value: string, usage: string,): string {
 
 export const knowledgeBankCommands: Record<string, CommandMeta> = withUsage("knowledge-bank", {
 	search: {
-		handler: async (c, a, f,) => {
-			const knowledgeBankId = requireNonEmptyPositional(a[0], KB_SEARCH_USAGE,);
-			const body = requireKnowledgeBankSearchBody(f,);
+		handler: async (c, a, f) => {
+			const knowledgeBankId = requireNonEmptyPositional(a[0], KB_SEARCH_USAGE);
+			const body = requireKnowledgeBankSearchBody(f);
 			const projectKey = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return planResult("knowledge-bank", "search", {
 					asyncKind: "none",
 					method: "POST",
-					endpoint: `/public/api/projects/${
-						encodeURIComponent(projectKey ?? c.resolveProjectKey(undefined,),)
-					}/knowledge-banks/${encodeURIComponent(knowledgeBankId,)}/search`,
-					identifiers: { knowledgeBankId, },
+					endpoint: `/public/api/projects/${encodeURIComponent(
+						projectKey ?? c.resolveProjectKey(undefined),
+					)}/knowledge-banks/${encodeURIComponent(knowledgeBankId)}/search`,
+					identifiers: { knowledgeBankId },
 					payload: body,
 					idempotency: "none",
 					exitCodesOnFailure: KB_PLAN_EXIT_CODES,
 					plannedAndDryRun: true,
-				},);
+				});
 			}
-			return c.knowledgeBanks.search(knowledgeBankId, body as never, projectKey,);
+			return c.knowledgeBanks.search(knowledgeBankId, body as never, projectKey);
 		},
 		description:
 			"Search a knowledge bank for documents matching a query. Runs retrieval against the backing vector store. Body: { query, params?: { maxDocuments, searchType, similarityThreshold, mmrK, mmrDiversity, useAdvancedReranking, rrfRankConstant, rrfRankWindowSize } }.",
@@ -71,31 +71,28 @@ export const knowledgeBankCommands: Record<string, CommandMeta> = withUsage("kno
 		],
 	},
 	clear: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, KB_CLEAR_USAGE,);
-			const knowledgeBankId = requireNonEmptyPositional(a[0], KB_CLEAR_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, KB_CLEAR_USAGE);
+			const knowledgeBankId = requireNonEmptyPositional(a[0], KB_CLEAR_USAGE);
 			const projectKey = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return planResult("knowledge-bank", "clear", {
 					asyncKind: "none",
 					method: "POST",
-					endpoint: `/public/api/projects/${
-						encodeURIComponent(projectKey ?? c.resolveProjectKey(undefined,),)
-					}/knowledge-banks/${encodeURIComponent(knowledgeBankId,)}/clear`,
-					identifiers: { knowledgeBankId, },
+					endpoint: `/public/api/projects/${encodeURIComponent(
+						projectKey ?? c.resolveProjectKey(undefined),
+					)}/knowledge-banks/${encodeURIComponent(knowledgeBankId)}/clear`,
+					identifiers: { knowledgeBankId },
 					idempotency: "convergent",
 					exitCodesOnFailure: KB_PLAN_EXIT_CODES,
 					plannedAndDryRun: true,
-				},);
+				});
 			}
-			await c.knowledgeBanks.clear(knowledgeBankId, projectKey,);
-			return { cleared: knowledgeBankId, resource: "knowledge-bank", };
+			await c.knowledgeBanks.clear(knowledgeBankId, projectKey);
+			return { cleared: knowledgeBankId, resource: "knowledge-bank" };
 		},
 		description:
 			"DESTRUCTIVE: clear all data from a knowledge bank. The stored content is removed and cannot be recovered from this command.",
-		examples: [
-			"dss knowledge-bank clear my-kb --dry-run",
-			"dss knowledge-bank clear my-kb",
-		],
+		examples: ["dss knowledge-bank clear my-kb --dry-run", "dss knowledge-bank clear my-kb"],
 	},
-},);
+});

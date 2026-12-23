@@ -1,11 +1,11 @@
-import { ClientValidationError, } from "../errors.js";
+import { ClientValidationError } from "../errors.js";
 
 /**
  * Reject dataset types the public API can create but never populate. An
  * editable (`Inline`) dataset keeps its rows in a DSS config file that no
  * public endpoint writes; without it every downstream build fails.
  */
-export function assertDatasetTypeCreatable(dsType: string,): void {
+export function assertDatasetTypeCreatable(dsType: string): void {
 	if (dsType.toLowerCase() !== "inline") return;
 	throw new ClientValidationError(
 		"Inline (editable) datasets cannot be created here: the DSS public API cannot write their rows, and an Inline dataset without rows fails every downstream build (SourceDatasetNotReadyException). For a small static table, create an UploadedFiles dataset and upload a CSV with dss dataset upload-file, or write the rows from a python recipe into a managed dataset.",
@@ -40,9 +40,9 @@ export const SQL_DATASET_TYPES = [
 	"DatabricksLakebase",
 ] as const;
 
-export function isSqlDatasetType(dsType: string,): boolean {
+export function isSqlDatasetType(dsType: string): boolean {
 	const lower = dsType.toLowerCase();
-	return SQL_DATASET_TYPES.some((type,) => type.toLowerCase() === lower,);
+	return SQL_DATASET_TYPES.some((type) => type.toLowerCase() === lower);
 }
 
 /**
@@ -52,7 +52,7 @@ export function isSqlDatasetType(dsType: string,): boolean {
  */
 export function assertSqlDatasetSource(
 	dsType: string,
-	source: { table?: string; dbSchema?: string; catalog?: string; query?: string; },
+	source: { table?: string; dbSchema?: string; catalog?: string; query?: string },
 ): void {
 	const hasTable = source.table !== undefined;
 	const hasQuery = source.query !== undefined;
@@ -70,16 +70,16 @@ export function assertSqlDatasetSource(
 		);
 	}
 	if (hasTable && source.table!.trim() === "") {
-		throw new ClientValidationError("table must be a non-empty table name.", "invalid_flag_value",);
+		throw new ClientValidationError("table must be a non-empty table name.", "invalid_flag_value");
 	}
 	if (hasQuery && source.query!.trim() === "") {
-		throw new ClientValidationError("query must be a non-empty SQL query.", "invalid_flag_value",);
+		throw new ClientValidationError("query must be a non-empty SQL query.", "invalid_flag_value");
 	}
-	if ((hasTable || hasQuery) && !isSqlDatasetType(dsType,)) {
+	if ((hasTable || hasQuery) && !isSqlDatasetType(dsType)) {
 		throw new ClientValidationError(
 			`A table or query only applies to SQL dataset types, not "${dsType}".`,
 			"validation_failed",
-			`SQL types: ${SQL_DATASET_TYPES.join(", ",)}.`,
+			`SQL types: ${SQL_DATASET_TYPES.join(", ")}.`,
 		);
 	}
 }
@@ -97,18 +97,18 @@ export function buildDatasetCreateBody(opts: {
 	formatType?: string;
 	formatParams?: Record<string, unknown>;
 	managed?: boolean;
-},): Record<string, unknown> {
-	assertDatasetTypeCreatable(opts.dsType,);
+}): Record<string, unknown> {
+	assertDatasetTypeCreatable(opts.dsType);
 	if (opts.dsType.toLowerCase() === "uploadedfiles") {
 		return {
 			projectKey: opts.projectKey,
 			name: opts.datasetName,
 			type: opts.dsType,
-			params: opts.connection ? { uploadConnection: opts.connection, } : {},
+			params: opts.connection ? { uploadConnection: opts.connection } : {},
 		};
 	}
 	if (!opts.connection) {
-		throw new ClientValidationError("connection is required unless dsType is UploadedFiles.",);
+		throw new ClientValidationError("connection is required unless dsType is UploadedFiles.");
 	}
 	if (opts.query !== undefined) {
 		if (opts.table !== undefined) {
@@ -118,13 +118,13 @@ export function buildDatasetCreateBody(opts: {
 			);
 		}
 		if (opts.query.trim() === "") {
-			throw new ClientValidationError("query must be a non-empty SQL query.", "invalid_flag_value",);
+			throw new ClientValidationError("query must be a non-empty SQL query.", "invalid_flag_value");
 		}
 		return {
 			projectKey: opts.projectKey,
 			name: opts.datasetName,
 			type: opts.dsType,
-			params: { connection: opts.connection, mode: "query", query: opts.query, },
+			params: { connection: opts.connection, mode: "query", query: opts.query },
 			managed: opts.managed ?? false,
 		};
 	}

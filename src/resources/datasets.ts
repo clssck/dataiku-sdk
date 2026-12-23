@@ -1,18 +1,18 @@
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
-import { ClientValidationError, DataikuError, } from "../errors.js";
+import { ClientValidationError, DataikuError } from "../errors.js";
 import {
 	DatasetDetailsSchema,
 	DatasetSchemaSchema,
 	DatasetSummaryArraySchema,
 } from "../schemas.js";
-import { deepMerge, } from "../utils/deep-merge.js";
-import { isRecord, } from "../utils/records.js";
-import { writeResponseToFile, } from "../utils/response-file.js";
-import { sanitizeFileName, } from "../utils/sanitize.js";
-import { BaseResource, } from "./base.js";
-import { resolveAdminManagedStorageConnection, } from "./connections.js";
-import { buildDatasetCreateBody, } from "./dataset-create.js";
+import { deepMerge } from "../utils/deep-merge.js";
+import { isRecord } from "../utils/records.js";
+import { writeResponseToFile } from "../utils/response-file.js";
+import { sanitizeFileName } from "../utils/sanitize.js";
+import { BaseResource } from "./base.js";
+import { resolveAdminManagedStorageConnection } from "./connections.js";
+import { buildDatasetCreateBody } from "./dataset-create.js";
 import {
 	assertImportDatasetName,
 	IMPORT_STAGES,
@@ -31,7 +31,7 @@ import {
 	NATIVE_IMPORT_COUNT_CAP,
 	type NativeImportOptions,
 } from "./dataset-native-import.js";
-import { dssTask, } from "./futures.js";
+import { dssTask } from "./futures.js";
 
 import type {
 	DatasetCreateOptions,
@@ -87,7 +87,7 @@ export interface DatasetManagedCreateOptions {
 	 * raw `partitioningOptionId`. `type` defaults to `DATASET` and may be
 	 * `FOLDER`.
 	 */
-	copyPartitioningFrom?: { ref: string; type?: "DATASET" | "FOLDER"; };
+	copyPartitioningFrom?: { ref: string; type?: "DATASET" | "FOLDER" };
 }
 
 /** Result of creating a managed dataset (the endpoint answers 204 with no body). */
@@ -102,7 +102,7 @@ export interface DatasetSqlSchemaDetection {
 	/** True when DSS suggested a schema and it was stored on the dataset. */
 	detected: boolean;
 	/** Stored columns (empty when detection failed). */
-	columns: Array<{ name: string; type: string; }>;
+	columns: Array<{ name: string; type: string }>;
 	/** Why detection failed. */
 	error?: string;
 }
@@ -177,7 +177,7 @@ export interface ImportDatasetFileResult {
 	bytes: number;
 	/** Data rows counted locally; `null` for `xlsx`, whose cells DSS parses. */
 	rows: number | null;
-	columns: Array<{ name: string; type: string; }>;
+	columns: Array<{ name: string; type: string }>;
 	schemaSource: "header" | "explicit" | "inferred" | "detected";
 	bomRemoved: boolean;
 	stages: ImportStage[];
@@ -203,7 +203,7 @@ export interface NativeImportDatasetFileResult {
 	/** Rows DSS read back after the import; a lower bound when `rowsExact` is false. */
 	rows: number;
 	rowsExact: boolean;
-	columns: Array<{ name: string; type: string; }>;
+	columns: Array<{ name: string; type: string }>;
 	schemaSource: "detected";
 	stages: ImportStage[];
 }
@@ -223,23 +223,25 @@ function detectionFailure(
 	fileName: string,
 	requestedType: string | undefined,
 ): ClientValidationError {
-	const as = requestedType !== undefined
-		? `as ${requestedType}`
-		: detection.type !== undefined
-		? `(it detected ${detection.type})`
-		: "in any format it detects";
-	const reason = detection.errorMessage !== undefined
-		? `: ${detection.errorMessage}`
-		: detection.ok && detection.columns.length === 0
-		? ": it found no columns"
-		: "";
+	const as =
+		requestedType !== undefined
+			? `as ${requestedType}`
+			: detection.type !== undefined
+				? `(it detected ${detection.type})`
+				: "in any format it detects";
+	const reason =
+		detection.errorMessage !== undefined
+			? `: ${detection.errorMessage}`
+			: detection.ok && detection.columns.length === 0
+				? ": it found no columns"
+				: "";
 	return new ClientValidationError(
 		`DSS could not read ${fileName} ${as}${reason}.`,
 		"validation_failed",
 		undefined,
 		{
-			...(detection.type !== undefined ? { detectedFormatType: detection.type, } : {}),
-			...(requestedType !== undefined ? { requestedFormatType: requestedType, } : {}),
+			...(detection.type !== undefined ? { detectedFormatType: detection.type } : {}),
+			...(requestedType !== undefined ? { requestedFormatType: requestedType } : {}),
 		},
 	);
 }
@@ -263,7 +265,7 @@ interface TsvLimits {
 	maxResponseBytes: number;
 }
 
-function formatLimitBytes(bytes: number,): string {
+function formatLimitBytes(bytes: number): string {
 	if (bytes >= 1024 * 1024 * 1024) return `${bytes / (1024 * 1024 * 1024)} GiB`;
 	if (bytes >= 1024 * 1024) return `${bytes / (1024 * 1024)} MiB`;
 	return `${bytes} B`;
@@ -277,13 +279,14 @@ const TSV_ERROR_COLUMN_NAME_MAX = 40;
  * column index. Error summaries are bounded (~200 chars), so the name is
  * shortened to keep the `--columns` hint inside the visible message.
  */
-function describeTsvColumn(state: TsvStreamState,): string {
+function describeTsvColumn(state: TsvStreamState): string {
 	const index = state.currentRow.length;
 	const name = state.header?.[index];
 	if (name === undefined) return `column index ${index}`;
-	const shown = name.length > TSV_ERROR_COLUMN_NAME_MAX
-		? `${name.slice(0, TSV_ERROR_COLUMN_NAME_MAX,)}...`
-		: name;
+	const shown =
+		name.length > TSV_ERROR_COLUMN_NAME_MAX
+			? `${name.slice(0, TSV_ERROR_COLUMN_NAME_MAX)}...`
+			: name;
 	return `column "${shown}"`;
 }
 
@@ -297,17 +300,17 @@ function tsvLimitError(
 	limit: number,
 	state: TsvStreamState,
 ): ClientValidationError {
-	const exceeded = `Dataset TSV ${what} exceeded ${formatLimitBytes(limit,)}`;
-	const cellLimit = formatLimitBytes(state.limits.maxFieldBytes,);
+	const exceeded = `Dataset TSV ${what} exceeded ${formatLimitBytes(limit)}`;
+	const cellLimit = formatLimitBytes(state.limits.maxFieldBytes);
 	let message: string;
 	if (what === "field") {
-		message = `${exceeded} in ${
-			describeTsvColumn(state,)
-		} (a single cell is limited to ${cellLimit}); exclude it with --columns.`;
+		message = `${exceeded} in ${describeTsvColumn(
+			state,
+		)} (a single cell is limited to ${cellLimit}); exclude it with --columns.`;
 	} else if (what === "row") {
-		message = `${exceeded} (a single cell is limited to ${cellLimit}); reached in ${
-			describeTsvColumn(state,)
-		}. Exclude large columns with --columns.`;
+		message = `${exceeded} (a single cell is limited to ${cellLimit}); reached in ${describeTsvColumn(
+			state,
+		)}. Exclude large columns with --columns.`;
 	} else {
 		message = `${exceeded}; streaming was aborted to guard against unbounded memory use.`;
 	}
@@ -329,11 +332,11 @@ const FORMULA_SIGILS = "=+-@";
  * Spreadsheet applications evaluate such cells even when CSV-quoted, so an
  * untrusted dataset producer could plant formulas that execute on open.
  */
-function hasFormulaPrefix(field: string,): boolean {
+function hasFormulaPrefix(field: string): boolean {
 	for (let i = 0; i < field.length; i++) {
-		const code = field.charCodeAt(i,);
+		const code = field.charCodeAt(i);
 		if (code <= 0x20 || (code >= 0x7f && code <= 0x9f)) continue;
-		return FORMULA_SIGILS.includes(field[i],);
+		return FORMULA_SIGILS.includes(field[i]);
 	}
 	return false;
 }
@@ -344,18 +347,18 @@ function hasFormulaPrefix(field: string,): boolean {
  * sigil gets a leading apostrophe so spreadsheet importers show text instead
  * of executing it; `rawData: true` (CLI `--raw-data`) preserves exact bytes.
  */
-function csvEscape(field: string, spreadsheetSafe: boolean,): string {
-	if (spreadsheetSafe && hasFormulaPrefix(field,)) {
+function csvEscape(field: string, spreadsheetSafe: boolean): string {
+	if (spreadsheetSafe && hasFormulaPrefix(field)) {
 		field = `'${field}`;
 	}
 	if (
-		field.includes(",",)
-		|| field.includes('"',)
-		|| field.includes("\n",)
-		|| field.includes("\r",)
-		|| field.includes("\t",)
+		field.includes(",") ||
+		field.includes('"') ||
+		field.includes("\n") ||
+		field.includes("\r") ||
+		field.includes("\t")
 	) {
-		return `"${field.replace(/"/g, '""',)}"`;
+		return `"${field.replace(/"/g, '""')}"`;
 	}
 	return field;
 }
@@ -394,46 +397,46 @@ function createTsvStreamState(
 }
 
 /** Append decoded field data, bounding field/row bytes and failing closed. */
-function appendFieldText(state: TsvStreamState, text: string,): void {
+function appendFieldText(state: TsvStreamState, text: string): void {
 	if (text.length === 0) return;
-	const bytes = Buffer.byteLength(text, "utf-8",);
+	const bytes = Buffer.byteLength(text, "utf-8");
 	state.fieldBytes += bytes;
 	state.rowBytes += bytes;
 	if (state.fieldBytes > state.limits.maxFieldBytes) {
-		throw tsvLimitError("field", state.limits.maxFieldBytes, state,);
+		throw tsvLimitError("field", state.limits.maxFieldBytes, state);
 	}
 	if (state.rowBytes > state.limits.maxRowBytes) {
-		throw tsvLimitError("row", state.limits.maxRowBytes, state,);
+		throw tsvLimitError("row", state.limits.maxRowBytes, state);
 	}
 	state.currentField += text;
 }
 
 /** Close a field at a tab/newline delimiter and reset the field byte count. */
-function endField(state: TsvStreamState,): void {
-	state.currentRow.push(state.currentField,);
+function endField(state: TsvStreamState): void {
+	state.currentRow.push(state.currentField);
 	state.currentField = "";
 	state.fieldBytes = 0;
 	state.rowBytes += 1; // count the delimiter byte
 }
 
 /** Hand a completed row to `onRow`, remembering the first non-blank row as the header. */
-function emitRow(state: TsvStreamState, onRow: (row: string[],) => void,): void {
+function emitRow(state: TsvStreamState, onRow: (row: string[]) => void): void {
 	const row = state.currentRow;
 	state.currentRow = [];
 	state.rowBytes = 0;
-	if (state.header === undefined && !isBlankRow(row,)) state.header = row;
-	onRow(row,);
+	if (state.header === undefined && !isBlankRow(row)) state.header = row;
+	onRow(row);
 }
 
 function consumeTsvChunk(
 	text: string,
 	state: TsvStreamState,
-	onRow: (row: string[],) => void,
+	onRow: (row: string[]) => void,
 ): void {
 	// Response budget: bound total decoded bytes regardless of row structure.
-	state.responseBytes += Buffer.byteLength(text, "utf-8",);
+	state.responseBytes += Buffer.byteLength(text, "utf-8");
 	if (state.responseBytes > state.limits.maxResponseBytes) {
-		throw tsvLimitError("response", state.limits.maxResponseBytes, state,);
+		throw tsvLimitError("response", state.limits.maxResponseBytes, state);
 	}
 
 	let i = 0;
@@ -442,27 +445,27 @@ function consumeTsvChunk(
 		state.pendingQuoteInQuotes = false;
 		const first = text[0];
 		if (first === '"') {
-			appendFieldText(state, '"',);
+			appendFieldText(state, '"');
 			i = 1;
 		} else if (first === "\t" || first === "\n" || first === "\r") {
 			state.inQuotes = false;
 		} else if (first !== undefined) {
 			// Ambiguous terminal quote from previous chunk; keep it as data.
-			appendFieldText(state, '"',);
+			appendFieldText(state, '"');
 		}
 	}
 
 	while (i < text.length) {
 		if (state.inQuotes) {
-			const quoteIdx = text.indexOf('"', i,);
+			const quoteIdx = text.indexOf('"', i);
 			if (quoteIdx === -1) {
-				appendFieldText(state, text.slice(i,),);
+				appendFieldText(state, text.slice(i));
 				break;
 			}
-			if (quoteIdx > i) appendFieldText(state, text.slice(i, quoteIdx,),);
+			if (quoteIdx > i) appendFieldText(state, text.slice(i, quoteIdx));
 			const next = text[quoteIdx + 1];
 			if (next === '"') {
-				appendFieldText(state, '"',);
+				appendFieldText(state, '"');
 				i = quoteIdx + 2;
 				continue;
 			}
@@ -476,7 +479,7 @@ function consumeTsvChunk(
 				continue;
 			}
 			// Quote in the middle of quoted field text — keep it literal.
-			appendFieldText(state, '"',);
+			appendFieldText(state, '"');
 			i = quoteIdx + 1;
 			continue;
 		}
@@ -493,7 +496,7 @@ function consumeTsvChunk(
 		}
 		const runEnd = special === -1 ? text.length : special;
 		if (runEnd > i) {
-			appendFieldText(state, text.slice(i, runEnd,),);
+			appendFieldText(state, text.slice(i, runEnd));
 			i = runEnd;
 		}
 		if (special === -1) break;
@@ -503,20 +506,20 @@ function consumeTsvChunk(
 				state.inQuotes = true;
 			} else {
 				// Quote in the middle of unquoted field text — keep it literal.
-				appendFieldText(state, '"',);
+				appendFieldText(state, '"');
 			}
 			i = special + 1;
 			continue;
 		}
 		if (ch === "\t") {
-			endField(state,);
+			endField(state);
 			i = special + 1;
 			continue;
 		}
 		if (ch === "\n") {
-			endField(state,);
+			endField(state);
 			i = special + 1;
-			emitRow(state, onRow,);
+			emitRow(state, onRow);
 			continue;
 		}
 		// "\r" — carriage return: skipped, as in the original parser.
@@ -524,23 +527,23 @@ function consumeTsvChunk(
 	}
 }
 
-function flushTsvStream(state: TsvStreamState, onRow: (row: string[],) => void,): void {
+function flushTsvStream(state: TsvStreamState, onRow: (row: string[]) => void): void {
 	if (state.pendingQuoteInQuotes) {
-		appendFieldText(state, '"',);
+		appendFieldText(state, '"');
 		state.pendingQuoteInQuotes = false;
 	}
 	if (state.currentField.length === 0 && state.currentRow.length === 0) return;
-	state.currentRow.push(state.currentField,);
+	state.currentRow.push(state.currentField);
 	state.currentField = "";
 	state.fieldBytes = 0;
-	emitRow(state, onRow,);
+	emitRow(state, onRow);
 }
 
-function rowToCsv(row: string[], spreadsheetSafe: boolean,): string {
-	return row.map((field,) => csvEscape(field, spreadsheetSafe,),).join(",",);
+function rowToCsv(row: string[], spreadsheetSafe: boolean): string {
+	return row.map((field) => csvEscape(field, spreadsheetSafe)).join(",");
 }
 
-function isBlankRow(row: string[],): boolean {
+function isBlankRow(row: string[]): boolean {
 	return row.length === 1 && row[0].length === 0;
 }
 
@@ -550,26 +553,26 @@ function isBlankRow(row: string[],): boolean {
  */
 export function validateStreamColumns(
 	headerRow: string[],
-	expectedColumns: { name: string; }[],
+	expectedColumns: { name: string }[],
 ): string[] {
 	const warnings: string[] = [];
-	const headerSet = new Set(headerRow,);
-	const expectedSet = new Set(expectedColumns.map((c,) => c.name,),);
+	const headerSet = new Set(headerRow);
+	const expectedSet = new Set(expectedColumns.map((c) => c.name));
 
 	for (const col of expectedColumns) {
-		if (!headerSet.has(col.name,)) {
-			warnings.push(`Missing expected column: "${col.name}"`,);
+		if (!headerSet.has(col.name)) {
+			warnings.push(`Missing expected column: "${col.name}"`);
 		}
 	}
 	for (const col of headerRow) {
-		if (!expectedSet.has(col,)) {
-			warnings.push(`Unexpected column in stream: "${col}"`,);
+		if (!expectedSet.has(col)) {
+			warnings.push(`Unexpected column in stream: "${col}"`);
 		}
 	}
 	return warnings;
 }
 
-function buildStreamTimeoutError(timeoutMs: number, action: string,): DataikuError {
+function buildStreamTimeoutError(timeoutMs: number, action: string): DataikuError {
 	return new DataikuError(
 		0,
 		"Request Timeout",
@@ -583,21 +586,20 @@ async function readChunkWithTimeout(
 	timeoutMs: number,
 	action: string,
 ): Promise<Bun.ReadableStreamDefaultReadResult<Uint8Array>> {
-	const { promise, resolve, reject, } = Promise.withResolvers<
-		Bun.ReadableStreamDefaultReadResult<Uint8Array>
-	>();
+	const { promise, resolve, reject } =
+		Promise.withResolvers<Bun.ReadableStreamDefaultReadResult<Uint8Array>>();
 	const timer = setTimeout(() => {
-		void reader.cancel(buildStreamTimeoutError(timeoutMs, action,),).catch(() => {},);
-		reject(buildStreamTimeoutError(timeoutMs, action,),);
-	}, remainingMs,);
+		void reader.cancel(buildStreamTimeoutError(timeoutMs, action)).catch(() => {});
+		reject(buildStreamTimeoutError(timeoutMs, action));
+	}, remainingMs);
 	reader.read().then(
-		(result,) => {
-			clearTimeout(timer,);
-			resolve(result,);
+		(result) => {
+			clearTimeout(timer);
+			resolve(result);
 		},
-		(error,) => {
-			clearTimeout(timer,);
-			reject(error,);
+		(error) => {
+			clearTimeout(timer);
+			reject(error);
 		},
 	);
 	return promise;
@@ -607,10 +609,10 @@ async function collectPreviewRows(
 	body: ReadableStream<Uint8Array>,
 	maxDataRows: number,
 	timeoutMs: number,
-	onHeader?: (headerRow: string[],) => void,
-): Promise<{ columns: string[]; rows: string[][]; truncated: boolean; }> {
+	onHeader?: (headerRow: string[]) => void,
+): Promise<{ columns: string[]; rows: string[][]; truncated: boolean }> {
 	const state = createTsvStreamState();
-	const decoder = new TextDecoder("utf-8", { ignoreBOM: true, },);
+	const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 	let columns: string[] | undefined;
 	const rows: string[][] = [];
 	let done = false;
@@ -619,48 +621,48 @@ async function collectPreviewRows(
 	const reader = body.getReader();
 
 	let columnCount = 0;
-	const handleRow = (row: string[],): void => {
+	const handleRow = (row: string[]): void => {
 		if (done) return;
 		if (columns === undefined) {
-			if (isBlankRow(row,)) return;
+			if (isBlankRow(row)) return;
 			columns = row;
 			columnCount = row.length;
-			onHeader?.(row,);
+			onHeader?.(row);
 			return;
 		}
-		if (isBlankRow(row,) && columnCount !== 1) return;
+		if (isBlankRow(row) && columnCount !== 1) return;
 		if (rows.length >= maxDataRows) {
 			truncated = true;
 			done = true;
 			return;
 		}
-		rows.push(row,);
+		rows.push(row);
 	};
 
 	try {
 		while (true) {
 			if (done) {
-				void reader.cancel().catch(() => {},);
+				void reader.cancel().catch(() => {});
 				break;
 			}
 			const remainingMs = timeoutMs - (Date.now() - startedAt);
-			if (remainingMs <= 0) throw buildStreamTimeoutError(timeoutMs, "preview",);
-			const result = await readChunkWithTimeout(reader, remainingMs, timeoutMs, "preview",);
+			if (remainingMs <= 0) throw buildStreamTimeoutError(timeoutMs, "preview");
+			const result = await readChunkWithTimeout(reader, remainingMs, timeoutMs, "preview");
 			if (result.done) break;
-			consumeTsvChunk(decoder.decode(result.value, { stream: true, },), state, handleRow,);
+			consumeTsvChunk(decoder.decode(result.value, { stream: true }), state, handleRow);
 		}
 
 		if (!done) {
 			const tail = decoder.decode();
-			if (tail !== "") consumeTsvChunk(tail, state, handleRow,);
-			flushTsvStream(state, handleRow,);
+			if (tail !== "") consumeTsvChunk(tail, state, handleRow);
+			flushTsvStream(state, handleRow);
 		}
 
-		return { columns: columns ?? [], rows, truncated, };
+		return { columns: columns ?? [], rows, truncated };
 	} catch (error) {
 		// Fail closed on TSV byte-limit overflow: cancel the response instead
 		// of retaining partial decoded data.
-		void reader.cancel().catch(() => {},);
+		void reader.cancel().catch(() => {});
 		throw error;
 	} finally {
 		reader.releaseLock();
@@ -677,9 +679,9 @@ async function collectTsvRowCount(
 	body: ReadableStream<Uint8Array>,
 	stopAfter: number,
 	timeoutMs: number,
-): Promise<{ count: number; bounded: boolean; }> {
+): Promise<{ count: number; bounded: boolean }> {
 	const state = createTsvStreamState();
-	const decoder = new TextDecoder("utf-8", { ignoreBOM: true, },);
+	const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 	let headerSeen = false;
 	let count = 0;
 	let bounded = false;
@@ -687,10 +689,10 @@ async function collectTsvRowCount(
 	const reader = body.getReader();
 
 	let columnCount = 0;
-	const handleRow = (row: string[],): void => {
+	const handleRow = (row: string[]): void => {
 		if (bounded) return;
 		if (!headerSeen) {
-			if (isBlankRow(row,)) return;
+			if (isBlankRow(row)) return;
 			headerSeen = true;
 			columnCount = row.length;
 			return;
@@ -700,7 +702,7 @@ async function collectTsvRowCount(
 		// empty line is a real data row carrying an empty string value and
 		// must be counted. The stream parser only emits rows for real line
 		// terminators, so the synthetic trailing newline never produces one.
-		if (isBlankRow(row,) && columnCount !== 1) return;
+		if (isBlankRow(row) && columnCount !== 1) return;
 		count += 1;
 		if (count >= stopAfter) bounded = true;
 	};
@@ -708,12 +710,12 @@ async function collectTsvRowCount(
 	try {
 		while (true) {
 			if (bounded) {
-				void reader.cancel().catch(() => {},);
+				void reader.cancel().catch(() => {});
 				break;
 			}
 			const remainingMs = timeoutMs - (Date.now() - startedAt);
 			if (remainingMs <= 0) {
-				throw buildStreamTimeoutError(timeoutMs, "row count assertion",);
+				throw buildStreamTimeoutError(timeoutMs, "row count assertion");
 			}
 			const result = await readChunkWithTimeout(
 				reader,
@@ -722,20 +724,20 @@ async function collectTsvRowCount(
 				"row count assertion",
 			);
 			if (result.done) break;
-			consumeTsvChunk(decoder.decode(result.value, { stream: true, },), state, handleRow,);
+			consumeTsvChunk(decoder.decode(result.value, { stream: true }), state, handleRow);
 		}
 
 		if (!bounded) {
 			const tail = decoder.decode();
-			if (tail !== "") consumeTsvChunk(tail, state, handleRow,);
-			flushTsvStream(state, handleRow,);
+			if (tail !== "") consumeTsvChunk(tail, state, handleRow);
+			flushTsvStream(state, handleRow);
 		}
 
-		return { count, bounded, };
+		return { count, bounded };
 	} catch (error) {
 		// Fail closed on TSV byte-limit overflow: cancel the response instead
 		// of continuing to consume unbounded decoded data.
-		void reader.cancel().catch(() => {},);
+		void reader.cancel().catch(() => {});
 		throw error;
 	} finally {
 		reader.releaseLock();
@@ -752,15 +754,15 @@ const CSV_BATCH_BYTES = 64 * 1024;
 
 function tsvToCsvTransform(
 	maxDataRows: number,
-	stats: { rows: number; truncated: boolean; },
-	onHeader?: (headerRow: string[],) => void,
+	stats: { rows: number; truncated: boolean },
+	onHeader?: (headerRow: string[]) => void,
 	spreadsheetSafe = true,
 ): TransformStream<Uint8Array, Uint8Array<ArrayBuffer>> {
 	type Target = TransformStreamDefaultController<Uint8Array<ArrayBuffer>>;
 	const state = createTsvStreamState();
-	const decoder = new TextDecoder("utf-8", { ignoreBOM: true, },);
+	const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 	const encoder = new TextEncoder();
-	const maxRows = Math.max(1, maxDataRows,);
+	const maxRows = Math.max(1, maxDataRows);
 	let headerSeen = false;
 	let done = false;
 
@@ -770,71 +772,67 @@ function tsvToCsvTransform(
 	// holds a second copy of the batch) while per-row chunk overhead disappears.
 	let batchLines: string[] = [];
 	let batchBytes = 0;
-	const flushBatch = (target: Target,): void => {
+	const flushBatch = (target: Target): void => {
 		if (batchLines.length === 0) return;
-		const csv = batchLines.join("",);
+		const csv = batchLines.join("");
 		batchLines = [];
 		batchBytes = 0;
-		target.enqueue(encoder.encode(csv,),);
+		target.enqueue(encoder.encode(csv));
 	};
-	const queueLine = (target: Target, line: string,): void => {
-		batchLines.push(line,);
-		batchBytes += Buffer.byteLength(line,);
-		if (batchBytes >= CSV_BATCH_BYTES) flushBatch(target,);
+	const queueLine = (target: Target, line: string): void => {
+		batchLines.push(line);
+		batchBytes += Buffer.byteLength(line);
+		if (batchBytes >= CSV_BATCH_BYTES) flushBatch(target);
 	};
 
 	let columnCount = 0;
-	const handleRow = (row: string[], push: (line: string,) => void,): void => {
+	const handleRow = (row: string[], push: (line: string) => void): void => {
 		if (done) return;
 		if (!headerSeen) {
-			if (isBlankRow(row,)) return;
+			if (isBlankRow(row)) return;
 			headerSeen = true;
 			columnCount = row.length;
-			onHeader?.(row,);
-			push(`${rowToCsv(row, spreadsheetSafe,)}\n`,);
+			onHeader?.(row);
+			push(`${rowToCsv(row, spreadsheetSafe)}\n`);
 			return;
 		}
-		if (isBlankRow(row,) && columnCount !== 1) return;
+		if (isBlankRow(row) && columnCount !== 1) return;
 		if (stats.rows >= maxRows) {
 			stats.truncated = true;
 			done = true;
 			return;
 		}
-		push(`${rowToCsv(row, spreadsheetSafe,)}\n`,);
+		push(`${rowToCsv(row, spreadsheetSafe)}\n`);
 		stats.rows += 1;
 	};
 
 	// A byte-limit overflow throws out of transform/flush: the stream errors,
 	// which cancels the response and makes download() remove the partial file.
 	return new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({
-		transform(chunk, controller,) {
-			consumeTsvChunk(
-				decoder.decode(chunk, { stream: true, },),
-				state,
-				(row,) => handleRow(row, (line,) => queueLine(controller, line,),),
+		transform(chunk, controller) {
+			consumeTsvChunk(decoder.decode(chunk, { stream: true }), state, (row) =>
+				handleRow(row, (line) => queueLine(controller, line)),
 			);
 			if (done) {
 				// Truncation reached: emit the batch queued so far, end the output,
 				// and cancel the rest of the response.
-				flushBatch(controller,);
+				flushBatch(controller);
 				controller.terminate();
 			}
 		},
-		flush(controller,) {
+		flush(controller) {
 			const tail = decoder.decode();
 			if (tail !== "") {
-				consumeTsvChunk(
-					tail,
-					state,
-					(row,) => handleRow(row, (line,) => queueLine(controller, line,),),
+				consumeTsvChunk(tail, state, (row) =>
+					handleRow(row, (line) => queueLine(controller, line)),
 				);
 			}
-			flushTsvStream(state, (row,) => handleRow(row, (line,) => queueLine(controller, line,),),);
+			flushTsvStream(state, (row) => handleRow(row, (line) => queueLine(controller, line)));
 			// Emit the trailing partial batch; without this the last rows of a
 			// download (below the batch budget) would be silently dropped.
-			flushBatch(controller,);
+			flushBatch(controller);
 		},
-	},);
+	});
 }
 
 // ---------------------------------------------------------------------------
@@ -844,23 +842,23 @@ function tsvToCsvTransform(
 const DEFAULT_DATABASE_DATASET_TYPE = "Snowflake";
 const DEFAULT_FILESYSTEM_DATASET_TYPE = "Filesystem";
 
-function shouldRetryWithConnectionInferredType(error: unknown,): error is DataikuError {
+function shouldRetryWithConnectionInferredType(error: unknown): error is DataikuError {
 	if (!(error instanceof DataikuError)) return false;
 	if (error.category !== "validation" && error.category !== "unknown") return false;
 	const detail = `${error.statusText ?? ""}\n${error.body ?? ""}`.toLowerCase();
 	return (
-		detail.includes("connection",)
-		|| detail.includes("dataset type",)
-		|| detail.includes("invalid type",)
-		|| detail.includes("illegal argument",)
+		detail.includes("connection") ||
+		detail.includes("dataset type") ||
+		detail.includes("invalid type") ||
+		detail.includes("illegal argument")
 	);
 }
-function isMissingUploadedFilesTargetConnection(error: unknown,): error is DataikuError {
+function isMissingUploadedFilesTargetConnection(error: unknown): error is DataikuError {
 	if (!(error instanceof DataikuError)) return false;
 	const detail = error.body.toLowerCase();
 	return (
-		detail.includes("without a target connection",)
-		|| detail.includes("target connection is required",)
+		detail.includes("without a target connection") ||
+		detail.includes("target connection is required")
 	);
 }
 
@@ -876,10 +874,11 @@ const DATASET_CLONE_PARAM_KEYS = [
 	"mode",
 ] as const;
 
-function cloneDatasetParams(params: DatasetDetails["params"],): Record<string, unknown> {
-	const sourceParams = params && typeof params === "object" && !Array.isArray(params,)
-		? params as Record<string, unknown>
-		: {};
+function cloneDatasetParams(params: DatasetDetails["params"]): Record<string, unknown> {
+	const sourceParams =
+		params && typeof params === "object" && !Array.isArray(params)
+			? (params as Record<string, unknown>)
+			: {};
 	const cloned: Record<string, unknown> = {};
 	for (const key of DATASET_CLONE_PARAM_KEYS) {
 		const value = sourceParams[key];
@@ -889,47 +888,47 @@ function cloneDatasetParams(params: DatasetDetails["params"],): Record<string, u
 }
 
 /** Explain an empty detection result from the first error DSS put in the response body. */
-function describeSqlDetectionFailure(raw: unknown,): string {
-	if (!isRecord(raw,)) return "DSS returned no schema detection result.";
-	for (const [key, value,] of Object.entries(raw,)) {
-		if (!key.endsWith("Error",)) continue;
+function describeSqlDetectionFailure(raw: unknown): string {
+	if (!isRecord(raw)) return "DSS returned no schema detection result.";
+	for (const [key, value] of Object.entries(raw)) {
+		if (!key.endsWith("Error")) continue;
 		if (typeof value === "string" && value !== "") return value;
-		if (isRecord(value,)) {
+		if (isRecord(value)) {
 			const message = value["detailedMessage"] ?? value["message"];
 			if (typeof message === "string" && message !== "") return message;
 		}
 	}
-	const failedChecks = Object.entries(raw,)
-		.filter(([key, value,],) => key.endsWith("OK",) && value === false,)
-		.map(([key,],) => key,);
+	const failedChecks = Object.entries(raw)
+		.filter(([key, value]) => key.endsWith("OK") && value === false)
+		.map(([key]) => key);
 	return failedChecks.length > 0
-		? `DSS detected no columns (failed checks: ${failedChecks.join(", ",)}).`
+		? `DSS detected no columns (failed checks: ${failedChecks.join(", ")}).`
 		: "DSS detected no columns.";
 }
-function parseUploadedFiles(raw: unknown, datasetName: string,): UploadedFileMetadata[] {
-	if (!Array.isArray(raw,)) {
+function parseUploadedFiles(raw: unknown, datasetName: string): UploadedFileMetadata[] {
+	if (!Array.isArray(raw)) {
 		throw new ClientValidationError(
 			`DSS returned an invalid uploaded-files list for dataset ${datasetName}.`,
 			"validation_failed",
 			"Expected an array from the UploadedFiles dataset file endpoint.",
 		);
 	}
-	return raw.map((item, index,) => {
+	return raw.map((item, index) => {
 		if (
-			!item
-			|| typeof item !== "object"
-			|| Array.isArray(item,)
-			|| typeof (item as Record<string, unknown>).filename !== "string"
-			|| (item as Record<string, unknown>).filename === ""
+			!item ||
+			typeof item !== "object" ||
+			Array.isArray(item) ||
+			typeof (item as Record<string, unknown>).filename !== "string" ||
+			(item as Record<string, unknown>).filename === ""
 		) {
 			throw new ClientValidationError(
-				`DSS returned invalid metadata for uploaded file ${String(index,)} in dataset ${datasetName}.`,
+				`DSS returned invalid metadata for uploaded file ${String(index)} in dataset ${datasetName}.`,
 				"validation_failed",
 				"Expected every uploaded file to include a non-empty filename.",
 			);
 		}
 		return item as UploadedFileMetadata;
-	},);
+	});
 }
 
 export function buildDatasetCloneSettings(
@@ -939,34 +938,34 @@ export function buildDatasetCloneSettings(
 	opts: DatasetCloneOptions,
 ): Record<string, unknown> {
 	const params = {
-		...cloneDatasetParams(source.params,),
-		...(opts.path !== undefined ? { path: opts.path, } : {}),
-		...(opts.table !== undefined ? { table: opts.table, mode: "table", } : {}),
+		...cloneDatasetParams(source.params),
+		...(opts.path !== undefined ? { path: opts.path } : {}),
+		...(opts.table !== undefined ? { table: opts.table, mode: "table" } : {}),
 		...(opts.metastoreTableName !== undefined
-			? { metastoreTableName: opts.metastoreTableName, }
+			? { metastoreTableName: opts.metastoreTableName }
 			: {}),
 	};
 	const cloned: Record<string, unknown> = {
 		name: targetName,
 		projectKey,
-		...(source.type !== undefined ? { type: source.type, } : {}),
-		...(source.managed !== undefined ? { managed: source.managed, } : {}),
-		...(Object.keys(params,).length > 0 ? { params, } : {}),
-		...(source.formatType !== undefined ? { formatType: source.formatType, } : {}),
-		...(source.formatParams !== undefined ? { formatParams: source.formatParams, } : {}),
-		...(source.schema !== undefined ? { schema: source.schema, } : {}),
+		...(source.type !== undefined ? { type: source.type } : {}),
+		...(source.managed !== undefined ? { managed: source.managed } : {}),
+		...(Object.keys(params).length > 0 ? { params } : {}),
+		...(source.formatType !== undefined ? { formatType: source.formatType } : {}),
+		...(source.formatParams !== undefined ? { formatParams: source.formatParams } : {}),
+		...(source.schema !== undefined ? { schema: source.schema } : {}),
 	};
-	const settings = opts.overrides ? deepMerge(cloned, opts.overrides,) : cloned;
+	const settings = opts.overrides ? deepMerge(cloned, opts.overrides) : cloned;
 	const settingsParams =
-		settings.params && typeof settings.params === "object" && !Array.isArray(settings.params,)
-			? settings.params as Record<string, unknown>
+		settings.params && typeof settings.params === "object" && !Array.isArray(settings.params)
+			? (settings.params as Record<string, unknown>)
 			: {};
 	const sourcePath = typeof source.params?.path === "string" ? source.params.path : undefined;
 	if (
-		opts.allowSamePath !== true
-		&& source.managed === true
-		&& sourcePath !== undefined
-		&& settingsParams.path === sourcePath
+		opts.allowSamePath !== true &&
+		source.managed === true &&
+		sourcePath !== undefined &&
+		settingsParams.path === sourcePath
 	) {
 		throw new ClientValidationError(
 			`Refusing to clone managed dataset "${source.name}" with the same storage path. Pass a new path or allowSamePath: true.`,
@@ -982,29 +981,27 @@ export function buildDatasetCloneSettings(
 
 export class DatasetsResource extends BaseResource {
 	/** List all datasets in a project. */
-	async list(projectKey?: string,): Promise<DatasetSummary[]> {
-		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/`,
-		);
-		return this.client.safeParse(DatasetSummaryArraySchema, raw, "datasets.list",);
+	async list(projectKey?: string): Promise<DatasetSummary[]> {
+		const raw = await this.client.get(`/public/api/projects/${this.enc(projectKey)}/datasets/`);
+		return this.client.safeParse(DatasetSummaryArraySchema, raw, "datasets.list");
 	}
 
 	/** Get full dataset details. */
-	async get(datasetName: string, projectKey?: string,): Promise<DatasetDetails> {
-		const dsEnc = encodeURIComponent(datasetName,);
+	async get(datasetName: string, projectKey?: string): Promise<DatasetDetails> {
+		const dsEnc = encodeURIComponent(datasetName);
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}`,
 		);
-		return this.client.safeParse(DatasetDetailsSchema, raw, "datasets.get",);
+		return this.client.safeParse(DatasetDetailsSchema, raw, "datasets.get");
 	}
 
 	/** Get dataset schema (column names and types). */
-	async schema(datasetName: string, projectKey?: string,): Promise<DatasetSchema> {
-		const dsEnc = encodeURIComponent(datasetName,);
+	async schema(datasetName: string, projectKey?: string): Promise<DatasetSchema> {
+		const dsEnc = encodeURIComponent(datasetName);
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}/schema`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}/schema`,
 		);
-		return this.client.safeParse(DatasetSchemaSchema, raw, "datasets.schema",);
+		return this.client.safeParse(DatasetSchemaSchema, raw, "datasets.schema");
 	}
 
 	/** Replace dataset schema columns directly through the schema endpoint. */
@@ -1013,10 +1010,10 @@ export class DatasetsResource extends BaseResource {
 		columns: DatasetSchemaColumnInput[],
 		projectKey?: string,
 	): Promise<void> {
-		const dsEnc = encodeURIComponent(datasetName,);
+		const dsEnc = encodeURIComponent(datasetName);
 		await this.client.put<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}/schema`,
-			{ columns, },
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}/schema`,
+			{ columns },
 		);
 	}
 
@@ -1032,32 +1029,28 @@ export class DatasetsResource extends BaseResource {
 		datasetName: string,
 		projectKey?: string,
 	): Promise<DatasetSqlSchemaDetection> {
-		const base = `/public/api/projects/${this.enc(projectKey,)}/datasets/${
-			encodeURIComponent(datasetName,)
-		}`;
+		const base = `/public/api/projects/${this.enc(projectKey)}/datasets/${encodeURIComponent(
+			datasetName,
+		)}`;
 		try {
-			const raw = await this.client.post(
-				`${base}/actions/testAndDetectSettings/externalSQL`,
-			);
-			const detection = isRecord(raw,) ? raw["schemaDetection"] : undefined;
-			const newSchema = isRecord(detection,) ? detection["newSchema"] : undefined;
-			const rawColumns = isRecord(newSchema,) && Array.isArray(newSchema["columns"],)
-				? newSchema["columns"]
-				: [];
-			const columns = rawColumns.flatMap((column: unknown,) =>
-				isRecord(column,) && typeof column["name"] === "string"
-					&& typeof column["type"] === "string"
-					? [{ name: column["name"], type: column["type"], },]
+			const raw = await this.client.post(`${base}/actions/testAndDetectSettings/externalSQL`);
+			const detection = isRecord(raw) ? raw["schemaDetection"] : undefined;
+			const newSchema = isRecord(detection) ? detection["newSchema"] : undefined;
+			const rawColumns =
+				isRecord(newSchema) && Array.isArray(newSchema["columns"]) ? newSchema["columns"] : [];
+			const columns = rawColumns.flatMap((column: unknown) =>
+				isRecord(column) && typeof column["name"] === "string" && typeof column["type"] === "string"
+					? [{ name: column["name"], type: column["type"] }]
 					: [],
 			);
-			if (!isRecord(newSchema,) || columns.length === 0) {
-				return { detected: false, columns: [], error: describeSqlDetectionFailure(raw,), };
+			if (!isRecord(newSchema) || columns.length === 0) {
+				return { detected: false, columns: [], error: describeSqlDetectionFailure(raw) };
 			}
-			await this.client.put(`${base}/schema`, newSchema,);
-			return { detected: true, columns, };
+			await this.client.put(`${base}/schema`, newSchema);
+			return { detected: true, columns };
 		} catch (error) {
 			if (error instanceof DataikuError) {
-				return { detected: false, columns: [], error: error.message.split("\n",)[0] ?? "", };
+				return { detected: false, columns: [], error: error.message.split("\n")[0] ?? "" };
 			}
 			throw error;
 		}
@@ -1067,11 +1060,9 @@ export class DatasetsResource extends BaseResource {
 	 * Get the raw dataset schema object exactly as the DSS schema endpoint
 	 * returns it, without schema validation — used for deterministic comparison.
 	 */
-	async getSchemaObject(datasetName: string, projectKey?: string,): Promise<unknown> {
-		const dsEnc = encodeURIComponent(datasetName,);
-		return this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}/schema`,
-		);
+	async getSchemaObject(datasetName: string, projectKey?: string): Promise<unknown> {
+		const dsEnc = encodeURIComponent(datasetName);
+		return this.client.get(`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}/schema`);
 	}
 
 	/**
@@ -1085,25 +1076,25 @@ export class DatasetsResource extends BaseResource {
 		limit: number,
 		projectKey: string | undefined,
 		selection: DatasetDataSelection | undefined,
-	): Promise<{ res: Response; readSessionId: string; }> {
+	): Promise<{ res: Response; readSessionId: string }> {
 		const readSessionId = crypto.randomUUID();
-		const path = `/public/api/projects/${this.enc(projectKey,)}/datasets/${
-			encodeURIComponent(datasetName,)
-		}/data/`;
+		const path = `/public/api/projects/${this.enc(projectKey)}/datasets/${encodeURIComponent(
+			datasetName,
+		)}/data/`;
 		if (!selection?.columns?.length && !selection?.partitions) {
 			const res = await this.client.stream(
 				`${path}?format=tsv-excel-header&limit=${limit}&readSessionId=${readSessionId}`,
 			);
-			return { res, readSessionId, };
+			return { res, readSessionId };
 		}
 		const res = await this.client.postStream(path, {
 			format: "tsv-excel-header",
-			...(selection.columns?.length ? { columns: selection.columns, } : {}),
-			...(selection.partitions ? { partitions: selection.partitions, } : {}),
-			sampling: { samplingMethod: "HEAD_SEQUENTIAL", maxRecords: limit, },
+			...(selection.columns?.length ? { columns: selection.columns } : {}),
+			...(selection.partitions ? { partitions: selection.partitions } : {}),
+			sampling: { samplingMethod: "HEAD_SEQUENTIAL", maxRecords: limit },
 			readSessionId,
-		},);
-		return { res, readSessionId, };
+		});
+		return { res, readSessionId };
 	}
 
 	/**
@@ -1120,9 +1111,9 @@ export class DatasetsResource extends BaseResource {
 		readSessionId: string,
 	): Promise<void> {
 		await this.client.getTextLimited(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${
-				encodeURIComponent(datasetName,)
-			}/finish-streaming/?readSessionId=${readSessionId}`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${encodeURIComponent(
+				datasetName,
+			)}/finish-streaming/?readSessionId=${readSessionId}`,
 			64 * 1024,
 		);
 	}
@@ -1144,46 +1135,46 @@ export class DatasetsResource extends BaseResource {
 		opts?: {
 			maxRows?: number;
 			projectKey?: string;
-			validateColumns?: { name: string; }[];
+			validateColumns?: { name: string }[];
 			timeoutMs?: number;
 		} & DatasetDataSelection,
 	): Promise<{
-		columns: Array<{ name: string; }>;
+		columns: Array<{ name: string }>;
 		rows: string[][];
 		rowCount: number;
 		truncated: boolean;
 		limit: number;
 	}> {
-		const maxRows = Math.max(1, Math.min(opts?.maxRows ?? 50, 500,),);
-		const timeoutMs = Math.max(1, opts?.timeoutMs ?? this.client.getRequestTimeoutMs(),);
+		const maxRows = Math.max(1, Math.min(opts?.maxRows ?? 50, 500));
+		const timeoutMs = Math.max(1, opts?.timeoutMs ?? this.client.getRequestTimeoutMs());
 		// Probe one row past the cap so callers learn whether the dataset holds
 		// more rows than requested without materializing the full dataset.
-		const { res, readSessionId, } = await this.dataStream(
+		const { res, readSessionId } = await this.dataStream(
 			datasetName,
 			maxRows + 1,
 			opts?.projectKey,
 			opts,
 		);
 		const onHeader = opts?.validateColumns
-			? (headerRow: string[],) => {
-				const warnings = validateStreamColumns(headerRow, opts.validateColumns!,);
-				if (warnings.length > 0) {
-					this.client.warn(`datasets.preview(${datasetName})`, warnings,);
+			? (headerRow: string[]) => {
+					const warnings = validateStreamColumns(headerRow, opts.validateColumns!);
+					if (warnings.length > 0) {
+						this.client.warn(`datasets.preview(${datasetName})`, warnings);
+					}
 				}
-			}
 			: undefined;
 		if (!res.body) {
-			return { columns: [], rows: [], rowCount: 0, truncated: false, limit: maxRows, };
+			return { columns: [], rows: [], rowCount: 0, truncated: false, limit: maxRows };
 		}
-		const { columns, rows, truncated, } = await collectPreviewRows(
+		const { columns, rows, truncated } = await collectPreviewRows(
 			res.body,
 			maxRows,
 			timeoutMs,
 			onHeader,
 		);
-		if (!truncated) await this.verifyStreamComplete(datasetName, opts?.projectKey, readSessionId,);
+		if (!truncated) await this.verifyStreamComplete(datasetName, opts?.projectKey, readSessionId);
 		return {
-			columns: columns.map((name,) => ({ name, }),),
+			columns: columns.map((name) => ({ name })),
 			rows,
 			rowCount: rows.length,
 			truncated,
@@ -1206,8 +1197,8 @@ export class DatasetsResource extends BaseResource {
 		datasetName: string,
 		expected: number,
 		projectKey?: string,
-	): Promise<{ expected: number; count: number; exact: boolean; satisfied: boolean; }> {
-		if (!Number.isSafeInteger(expected,) || expected < 0) {
+	): Promise<{ expected: number; count: number; exact: boolean; satisfied: boolean }> {
+		if (!Number.isSafeInteger(expected) || expected < 0) {
 			throw new ClientValidationError(
 				"expected row count must be a non-negative safe integer",
 				"validation_failed",
@@ -1215,25 +1206,21 @@ export class DatasetsResource extends BaseResource {
 		}
 		const target = expected;
 		const probe = target + 1;
-		const timeoutMs = Math.max(1, this.client.getRequestTimeoutMs(),);
-		const { res, readSessionId, } = await this.dataStream(datasetName, probe, projectKey, undefined,);
+		const timeoutMs = Math.max(1, this.client.getRequestTimeoutMs());
+		const { res, readSessionId } = await this.dataStream(datasetName, probe, projectKey, undefined);
 		if (!res.body) {
-			return { expected: target, count: 0, exact: true, satisfied: target === 0, };
+			return { expected: target, count: 0, exact: true, satisfied: target === 0 };
 		}
-		const { count, bounded, } = await collectTsvRowCount(
-			res.body,
-			probe,
-			timeoutMs,
-		);
-		if (!bounded) await this.verifyStreamComplete(datasetName, projectKey, readSessionId,);
-		return { expected: target, count, exact: !bounded, satisfied: !bounded && count === target, };
+		const { count, bounded } = await collectTsvRowCount(res.body, probe, timeoutMs);
+		if (!bounded) await this.verifyStreamComplete(datasetName, projectKey, readSessionId);
+		return { expected: target, count, exact: !bounded, satisfied: !bounded && count === target };
 	}
 
 	/** Get dataset metadata (tags, custom fields, checklists). */
-	async metadata(datasetName: string, projectKey?: string,): Promise<Record<string, unknown>> {
-		const dsEnc = encodeURIComponent(datasetName,);
+	async metadata(datasetName: string, projectKey?: string): Promise<Record<string, unknown>> {
+		const dsEnc = encodeURIComponent(datasetName);
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}/metadata`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}/metadata`,
 		);
 	}
 
@@ -1250,12 +1237,12 @@ export class DatasetsResource extends BaseResource {
 		metadata: Record<string, unknown>,
 		projectKey?: string,
 	): Promise<Record<string, unknown>> {
-		if (metadata === null || Array.isArray(metadata,)) {
-			throw new ClientValidationError("metadata must be a JSON object.",);
+		if (metadata === null || Array.isArray(metadata)) {
+			throw new ClientValidationError("metadata must be a JSON object.");
 		}
-		const dsEnc = encodeURIComponent(datasetName,);
+		const dsEnc = encodeURIComponent(datasetName);
 		return this.client.put<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}/metadata`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}/metadata`,
 			metadata,
 		);
 	}
@@ -1264,11 +1251,11 @@ export class DatasetsResource extends BaseResource {
 	 * Create or update the Hive table of an HDFS dataset so it matches the
 	 * dataset schema (POST /actions/synchronizeHiveMetastore).
 	 */
-	async synchronizeHiveMetastore(datasetName: string, projectKey?: string,): Promise<void> {
+	async synchronizeHiveMetastore(datasetName: string, projectKey?: string): Promise<void> {
 		await this.client.post(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${
-				encodeURIComponent(datasetName,)
-			}/actions/synchronizeHiveMetastore`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${encodeURIComponent(
+				datasetName,
+			)}/actions/synchronizeHiveMetastore`,
 		);
 	}
 
@@ -1276,11 +1263,11 @@ export class DatasetsResource extends BaseResource {
 	 * Update an HDFS dataset (path, schema, partitioning, format) from its
 	 * Hive table (POST /actions/updateFromHive).
 	 */
-	async updateFromHive(datasetName: string, projectKey?: string,): Promise<void> {
+	async updateFromHive(datasetName: string, projectKey?: string): Promise<void> {
 		await this.client.post(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${
-				encodeURIComponent(datasetName,)
-			}/actions/updateFromHive`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${encodeURIComponent(
+				datasetName,
+			)}/actions/updateFromHive`,
 		);
 	}
 
@@ -1297,11 +1284,11 @@ export class DatasetsResource extends BaseResource {
 	): Promise<DatasetManagedCreateResult> {
 		const name = typeof opts.name === "string" ? opts.name.trim() : "";
 		if (name === "") {
-			throw new ClientValidationError("name must be a non-empty dataset name.",);
+			throw new ClientValidationError("name must be a non-empty dataset name.");
 		}
 		const connection = typeof opts.connection === "string" ? opts.connection.trim() : "";
 		if (connection === "") {
-			throw new ClientValidationError("connection must be a non-empty connection name.",);
+			throw new ClientValidationError("connection must be a non-empty connection name.");
 		}
 		if (opts.partitioningOptionId !== undefined && opts.copyPartitioningFrom !== undefined) {
 			throw new ClientValidationError(
@@ -1309,21 +1296,22 @@ export class DatasetsResource extends BaseResource {
 			);
 		}
 		if (
-			opts.copyPartitioningFrom !== undefined
-			&& (typeof opts.copyPartitioningFrom.ref !== "string"
-				|| opts.copyPartitioningFrom.ref.trim() === "")
+			opts.copyPartitioningFrom !== undefined &&
+			(typeof opts.copyPartitioningFrom.ref !== "string" ||
+				opts.copyPartitioningFrom.ref.trim() === "")
 		) {
 			throw new ClientValidationError(
 				"copyPartitioningFrom.ref must be a non-empty dataset or folder name.",
 			);
 		}
 
-		const pk = this.resolveProjectKey(projectKey,);
-		const creationSettings: Record<string, unknown> = { connectionId: connection, };
+		const pk = this.resolveProjectKey(projectKey);
+		const creationSettings: Record<string, unknown> = { connectionId: connection };
 		if (opts.typeOptionId !== undefined) creationSettings.typeOptionId = opts.typeOptionId;
 		if (
-			opts.formatOptionId !== undefined || opts.partitioningOptionId !== undefined
-			|| opts.copyPartitioningFrom !== undefined
+			opts.formatOptionId !== undefined ||
+			opts.partitioningOptionId !== undefined ||
+			opts.copyPartitioningFrom !== undefined
 		) {
 			const specificSettings: Record<string, unknown> = {};
 			if (opts.formatOptionId !== undefined) {
@@ -1338,11 +1326,11 @@ export class DatasetsResource extends BaseResource {
 			creationSettings.specificSettings = specificSettings;
 		}
 
-		await this.client.post(
-			`/public/api/projects/${encodeURIComponent(pk,)}/datasets/managed`,
-			{ name, creationSettings, },
-		);
-		return { datasetName: name, projectKey: pk, creationSettings, };
+		await this.client.post(`/public/api/projects/${encodeURIComponent(pk)}/datasets/managed`, {
+			name,
+			creationSettings,
+		});
+		return { datasetName: name, projectKey: pk, creationSettings };
 	}
 
 	/**
@@ -1350,10 +1338,10 @@ export class DatasetsResource extends BaseResource {
 	 * information, schema, etc.). The server returns a complex opaque object;
 	 * it is surfaced without validation.
 	 */
-	async info(datasetName: string, projectKey?: string,): Promise<Record<string, unknown>> {
-		const dsEnc = encodeURIComponent(datasetName,);
+	async info(datasetName: string, projectKey?: string): Promise<Record<string, unknown>> {
+		const dsEnc = encodeURIComponent(datasetName);
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}/info`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}/info`,
 		);
 	}
 
@@ -1371,30 +1359,28 @@ export class DatasetsResource extends BaseResource {
 	async getColumnLineage(
 		datasetName: string,
 		column: string,
-		opts: { maxDatasetCount?: number; projectKey?: string; } = {},
+		opts: { maxDatasetCount?: number; projectKey?: string } = {},
 	): Promise<unknown> {
 		const trimmed = typeof column === "string" ? column.trim() : "";
 		if (trimmed === "") {
-			throw new ClientValidationError("column must be a non-empty column name.",);
+			throw new ClientValidationError("column must be a non-empty column name.");
 		}
 		const maxDatasetCount = opts.maxDatasetCount;
 		if (
-			maxDatasetCount !== undefined
-			&& (!Number.isSafeInteger(maxDatasetCount,) || maxDatasetCount <= 0)
+			maxDatasetCount !== undefined &&
+			(!Number.isSafeInteger(maxDatasetCount) || maxDatasetCount <= 0)
 		) {
-			throw new ClientValidationError(
-				"maxDatasetCount must be a positive integer.",
-			);
+			throw new ClientValidationError("maxDatasetCount must be a positive integer.");
 		}
-		const dsEnc = encodeURIComponent(datasetName,);
-		const params: string[] = [`columnName=${encodeURIComponent(trimmed,)}`,];
+		const dsEnc = encodeURIComponent(datasetName);
+		const params: string[] = [`columnName=${encodeURIComponent(trimmed)}`];
 		if (maxDatasetCount !== undefined) {
-			params.push(`maxDatasetCount=${encodeURIComponent(String(maxDatasetCount,),)}`,);
+			params.push(`maxDatasetCount=${encodeURIComponent(String(maxDatasetCount))}`);
 		}
 		return this.client.get(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/datasets/${dsEnc}/column-lineage?${
-				params.join("&",)
-			}`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/datasets/${dsEnc}/column-lineage?${params.join(
+				"&",
+			)}`,
 		);
 	}
 
@@ -1419,60 +1405,61 @@ export class DatasetsResource extends BaseResource {
 		opts?: {
 			outputPath?: string;
 			projectKey?: string;
-			validateColumns?: { name: string; }[];
+			validateColumns?: { name: string }[];
 			limit?: number;
 			/** Preserve exact cell bytes (no spreadsheet-safe formula neutralization), default false. */
 			rawData?: boolean;
 		} & DatasetDataSelection,
-	): Promise<{ path: string; rows: number; truncated: boolean; limit: number; }> {
-		const limit = Math.max(1, opts?.limit ?? 100_000,);
-		const { res, readSessionId, } = await this.dataStream(
+	): Promise<{ path: string; rows: number; truncated: boolean; limit: number }> {
+		const limit = Math.max(1, opts?.limit ?? 100_000);
+		const { res, readSessionId } = await this.dataStream(
 			datasetName,
 			limit + 1,
 			opts?.projectKey,
 			opts,
 		);
 
-		const safeDatasetName = sanitizeFileName(datasetName, "dataset",);
-		const filePath = opts?.outputPath?.endsWith(".gz",) || opts?.outputPath?.endsWith(".csv",)
-			? nodePath.resolve(opts.outputPath,)
-			: nodePath.resolve(opts?.outputPath ?? process.cwd(), `${safeDatasetName}.csv.gz`,);
+		const safeDatasetName = sanitizeFileName(datasetName, "dataset");
+		const filePath =
+			opts?.outputPath?.endsWith(".gz") || opts?.outputPath?.endsWith(".csv")
+				? nodePath.resolve(opts.outputPath)
+				: nodePath.resolve(opts?.outputPath ?? process.cwd(), `${safeDatasetName}.csv.gz`);
 
 		const onHeader = opts?.validateColumns
-			? (headerRow: string[],) => {
-				const warnings = validateStreamColumns(headerRow, opts.validateColumns!,);
-				if (warnings.length > 0) {
-					this.client.warn(`datasets.download(${datasetName})`, warnings,);
+			? (headerRow: string[]) => {
+					const warnings = validateStreamColumns(headerRow, opts.validateColumns!);
+					if (warnings.length > 0) {
+						this.client.warn(`datasets.download(${datasetName})`, warnings);
+					}
 				}
-			}
 			: undefined;
 
-		const shouldGzip = filePath.endsWith(".gz",);
-		const stats = { rows: 0, truncated: false, };
+		const shouldGzip = filePath.endsWith(".gz");
+		const stats = { rows: 0, truncated: false };
 		let csv = res.body!.pipeThrough(
-			tsvToCsvTransform(limit, stats, onHeader, opts?.rawData !== true,),
+			tsvToCsvTransform(limit, stats, onHeader, opts?.rawData !== true),
 		);
-		if (shouldGzip) csv = csv.pipeThrough(new CompressionStream("gzip",),);
+		if (shouldGzip) csv = csv.pipeThrough(new CompressionStream("gzip"));
 
 		// Stage next to the destination so a failed or incomplete export never
 		// touches a previous file at the destination, and readers never see a
 		// partial one. writeResponseToFile is the shared FileHandle-based writer
 		// (Bun.write(Bun.file(fd), response) can end the process on Windows).
 		const stagedPath = nodePath.join(
-			nodePath.dirname(filePath,),
-			`.${nodePath.basename(filePath,)}.download-${crypto.randomUUID()}`,
+			nodePath.dirname(filePath),
+			`.${nodePath.basename(filePath)}.download-${crypto.randomUUID()}`,
 		);
 		try {
-			await writeResponseToFile(stagedPath, new Response(csv,), "preserve",);
+			await writeResponseToFile(stagedPath, new Response(csv), "preserve");
 			if (!stats.truncated) {
-				await this.verifyStreamComplete(datasetName, opts?.projectKey, readSessionId,);
+				await this.verifyStreamComplete(datasetName, opts?.projectKey, readSessionId);
 			}
-			await fs.promises.rename(stagedPath, filePath,);
+			await fs.promises.rename(stagedPath, filePath);
 		} finally {
-			await fs.promises.rm(stagedPath, { force: true, },);
+			await fs.promises.rm(stagedPath, { force: true });
 		}
 
-		return { path: filePath, rows: stats.rows, truncated: stats.truncated, limit, };
+		return { path: filePath, rows: stats.rows, truncated: stats.truncated, limit };
 	}
 
 	/**
@@ -1482,13 +1469,14 @@ export class DatasetsResource extends BaseResource {
 	 * is specified. On failure, the method retries once using a type inferred
 	 * from existing datasets on the same connection.
 	 */
-	async create(opts: DatasetCreateOptions,): Promise<Record<string, unknown>> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
-		const enc = encodeURIComponent(pk,);
+	async create(opts: DatasetCreateOptions): Promise<Record<string, unknown>> {
+		const pk = this.resolveProjectKey(opts.projectKey);
+		const enc = encodeURIComponent(pk);
 
 		const explicitType = opts.dsType;
-		let dsType = explicitType
-			?? (opts.table || opts.query ? DEFAULT_DATABASE_DATASET_TYPE : DEFAULT_FILESYSTEM_DATASET_TYPE);
+		let dsType =
+			explicitType ??
+			(opts.table || opts.query ? DEFAULT_DATABASE_DATASET_TYPE : DEFAULT_FILESYSTEM_DATASET_TYPE);
 
 		let body = buildDatasetCreateBody({
 			projectKey: pk,
@@ -1502,7 +1490,7 @@ export class DatasetsResource extends BaseResource {
 			formatType: opts.formatType,
 			formatParams: opts.formatParams,
 			managed: opts.managed,
-		},);
+		});
 
 		try {
 			return await this.client.post<Record<string, unknown>>(
@@ -1511,9 +1499,9 @@ export class DatasetsResource extends BaseResource {
 			);
 		} catch (error) {
 			if (
-				explicitType?.toLowerCase() === "uploadedfiles"
-				&& !opts.connection
-				&& isMissingUploadedFilesTargetConnection(error,)
+				explicitType?.toLowerCase() === "uploadedfiles" &&
+				!opts.connection &&
+				isMissingUploadedFilesTargetConnection(error)
 			) {
 				let uploadConnection = await resolveAdminManagedStorageConnection(
 					this.client,
@@ -1521,14 +1509,15 @@ export class DatasetsResource extends BaseResource {
 					"filesystem_managed",
 				);
 				if (!uploadConnection) {
-					const existing = await this.list(pk,);
+					const existing = await this.list(pk);
 					uploadConnection = [
 						...new Set(
 							existing
-								.filter((dataset,) => dataset.managed === true,)
-								.map((dataset,) => dataset.params?.connection,)
-								.filter((connection,): connection is string =>
-									typeof connection === "string" && connection.length > 0,
+								.filter((dataset) => dataset.managed === true)
+								.map((dataset) => dataset.params?.connection)
+								.filter(
+									(connection): connection is string =>
+										typeof connection === "string" && connection.length > 0,
 								),
 						),
 					].sort()[0];
@@ -1547,24 +1536,24 @@ export class DatasetsResource extends BaseResource {
 					formatType: opts.formatType,
 					formatParams: opts.formatParams,
 					managed: opts.managed,
-				},);
+				});
 				return this.client.post<Record<string, unknown>>(
 					`/public/api/projects/${enc}/datasets/`,
 					body,
 				);
 			}
 
-			if (explicitType || !shouldRetryWithConnectionInferredType(error,)) {
+			if (explicitType || !shouldRetryWithConnectionInferredType(error)) {
 				throw error;
 			}
 
 			// Infer type from existing datasets on the same connection.
 			const existing = await this.client.get<
-				Array<{ type?: string; params?: { connection?: string; }; }>
-			>(`/public/api/projects/${enc}/datasets/`,);
+				Array<{ type?: string; params?: { connection?: string } }>
+			>(`/public/api/projects/${enc}/datasets/`);
 
 			const inferredType = existing.find(
-				(d,) => d.params?.connection === opts.connection && d.type,
+				(d) => d.params?.connection === opts.connection && d.type,
 			)?.type;
 
 			if (!inferredType || inferredType === dsType) {
@@ -1584,7 +1573,7 @@ export class DatasetsResource extends BaseResource {
 				formatType: opts.formatType,
 				formatParams: opts.formatParams,
 				managed: opts.managed,
-			},);
+			});
 
 			return this.client.post<Record<string, unknown>>(
 				`/public/api/projects/${enc}/datasets/`,
@@ -1598,31 +1587,30 @@ export class DatasetsResource extends BaseResource {
 		datasetName: string,
 		projectKey?: string,
 	): Promise<DatasetBuildValidationResult> {
-		const pk = this.resolveProjectKey(projectKey,);
-		const details = await this.get(datasetName, pk,);
+		const pk = this.resolveProjectKey(projectKey);
+		const details = await this.get(datasetName, pk);
 		const params = details.params ?? {};
 		const type = details.type ?? null;
-		const path = typeof params.path === "string" && params.path.trim().length > 0
-			? params.path
-			: null;
-		const table = typeof params.table === "string" && params.table.trim().length > 0
-			? params.table
-			: null;
+		const path =
+			typeof params.path === "string" && params.path.trim().length > 0 ? params.path : null;
+		const table =
+			typeof params.table === "string" && params.table.trim().length > 0 ? params.table : null;
 		const normalizedType = (type ?? "").toLowerCase();
-		const uploadedFiles = normalizedType.includes("uploaded",);
-		const fileBacked = !table
-			&& (normalizedType.includes("filesystem",)
-				|| normalizedType.includes("uploaded",)
-				|| normalizedType.includes("s3",)
-				|| path !== null);
+		const uploadedFiles = normalizedType.includes("uploaded");
+		const fileBacked =
+			!table &&
+			(normalizedType.includes("filesystem") ||
+				normalizedType.includes("uploaded") ||
+				normalizedType.includes("s3") ||
+				path !== null);
 		const formatType = details.formatType ?? null;
 		const warnings: string[] = [];
 
 		if (fileBacked && !uploadedFiles && !path) {
-			warnings.push("File-backed dataset has no writable storage path configured.",);
+			warnings.push("File-backed dataset has no writable storage path configured.");
 		}
 		if (fileBacked && !formatType) {
-			warnings.push("File-backed dataset has no formatType configured.",);
+			warnings.push("File-backed dataset has no formatType configured.");
 		}
 
 		return {
@@ -1635,8 +1623,7 @@ export class DatasetsResource extends BaseResource {
 			warnings,
 			validationScope: "configuration",
 			materializationChecked: false,
-			note:
-				"Validates build configuration only; it does not verify storage file existence or materialized data.",
+			note: "Validates build configuration only; it does not verify storage file existence or materialized data.",
 		};
 	}
 	/** List files stored by an UploadedFiles dataset. */
@@ -1645,11 +1632,11 @@ export class DatasetsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<UploadedFileMetadata[]> {
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${
-				encodeURIComponent(datasetName,)
-			}/uploaded/files`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${encodeURIComponent(
+				datasetName,
+			)}/uploaded/files`,
 		);
-		return parseUploadedFiles(raw, datasetName,);
+		return parseUploadedFiles(raw, datasetName);
 	}
 
 	/** Add a new file to an UploadedFiles dataset and verify its byte length. */
@@ -1660,15 +1647,15 @@ export class DatasetsResource extends BaseResource {
 	): Promise<UploadDatasetFileResult> {
 		const fileName = opts.fileName.trim();
 		if (fileName === "") {
-			throw new ClientValidationError("fileName must be a non-empty uploaded filename.",);
+			throw new ClientValidationError("fileName must be a non-empty uploaded filename.");
 		}
-		const localFile = await fs.promises.stat(localPath,);
+		const localFile = await fs.promises.stat(localPath);
 		if (!localFile.isFile()) {
-			throw new ClientValidationError(`${localPath} is not a regular file.`,);
+			throw new ClientValidationError(`${localPath} is not a regular file.`);
 		}
 
-		const projectKey = this.resolveProjectKey(opts.projectKey,);
-		const details = await this.get(datasetName, projectKey,);
+		const projectKey = this.resolveProjectKey(opts.projectKey);
+		const details = await this.get(datasetName, projectKey);
 		if (details.type?.toLowerCase() !== "uploadedfiles") {
 			throw new ClientValidationError(
 				`Dataset ${datasetName} is ${details.type ?? "an unknown type"}, not UploadedFiles.`,
@@ -1677,8 +1664,9 @@ export class DatasetsResource extends BaseResource {
 			);
 		}
 
-		const existing = (await this.listUploadedFiles(datasetName, projectKey,))
-			.filter((file,) => file.filename === fileName,);
+		const existing = (await this.listUploadedFiles(datasetName, projectKey)).filter(
+			(file) => file.filename === fileName,
+		);
 		if (existing.length !== 0) {
 			throw new ClientValidationError(
 				`Uploaded file ${fileName} already exists in dataset ${datasetName}.`,
@@ -1687,19 +1675,16 @@ export class DatasetsResource extends BaseResource {
 			);
 		}
 
-		const endpoint = `/public/api/projects/${encodeURIComponent(projectKey,)}/datasets/${
-			encodeURIComponent(datasetName,)
-		}/uploaded/files`;
-		await this.client.upload(endpoint, localPath, fileName,);
+		const endpoint = `/public/api/projects/${encodeURIComponent(projectKey)}/datasets/${encodeURIComponent(
+			datasetName,
+		)}/uploaded/files`;
+		await this.client.upload(endpoint, localPath, fileName);
 
-		const afterMatches = (await this.listUploadedFiles(datasetName, projectKey,))
-			.filter((file,) => file.filename === fileName,);
+		const afterMatches = (await this.listUploadedFiles(datasetName, projectKey)).filter(
+			(file) => file.filename === fileName,
+		);
 		const after = afterMatches[0];
-		if (
-			afterMatches.length !== 1
-			|| after === undefined
-			|| after.length !== localFile.size
-		) {
+		if (afterMatches.length !== 1 || after === undefined || after.length !== localFile.size) {
 			throw new ClientValidationError(
 				`DSS did not verify upload of ${fileName} to dataset ${datasetName}.`,
 				"ambiguous_outcome",
@@ -1736,74 +1721,79 @@ export class DatasetsResource extends BaseResource {
 		localPath: string,
 		opts: ImportDatasetFileOptions = {},
 	): Promise<ImportDatasetFileResult> {
-		const projectKey = this.resolveProjectKey(opts.projectKey,);
-		assertImportDatasetName(datasetName,);
-		const input = await loadImportInput(localPath, datasetName, opts.format, opts.columns,);
+		const projectKey = this.resolveProjectKey(opts.projectKey);
+		assertImportDatasetName(datasetName);
+		const input = await loadImportInput(localPath, datasetName, opts.format, opts.columns);
 		const payload = input.payload!;
-		const stages = importStagesFor(input.format,);
-		const completed: ImportStage[] = ["validate",];
+		const stages = importStagesFor(input.format);
+		const completed: ImportStage[] = ["validate"];
 		let stage: ImportStage = "check";
 		let created = false;
 		const fileName = input.fileName;
-		const dsEnc = encodeURIComponent(datasetName,);
-		const base = `/public/api/projects/${encodeURIComponent(projectKey,)}/datasets/${dsEnc}`;
-		let columns = input.columns?.map(({ name, type, },) => ({ name, type, }),) ?? [];
-		let format = importStoredFormat(input.format,);
+		const dsEnc = encodeURIComponent(datasetName);
+		const base = `/public/api/projects/${encodeURIComponent(projectKey)}/datasets/${dsEnc}`;
+		let columns = input.columns?.map(({ name, type }) => ({ name, type })) ?? [];
+		let format = importStoredFormat(input.format);
 		try {
-			const existing = (await this.list(projectKey,)).find((dataset,) =>
-				dataset.name === datasetName,
+			const existing = (await this.list(projectKey)).find(
+				(dataset) => dataset.name === datasetName,
 			);
-			if (existing) throw importCollisionError(datasetName, projectKey,);
-			completed.push("check",);
+			if (existing) throw importCollisionError(datasetName, projectKey);
+			completed.push("check");
 			stage = "create";
-			await this.create({ datasetName, dsType: "UploadedFiles", projectKey, },);
+			await this.create({ datasetName, dsType: "UploadedFiles", projectKey });
 			created = true;
-			completed.push("create",);
+			completed.push("create");
 			stage = "upload";
-			await this.client.uploadBytes(`${base}/uploaded/files`, payload, fileName,);
-			const stored = await this.listUploadedFiles(datasetName, projectKey,);
+			await this.client.uploadBytes(`${base}/uploaded/files`, payload, fileName);
+			const stored = await this.listUploadedFiles(datasetName, projectKey);
 			if (
-				stored.length !== 1 || stored[0].filename !== fileName
-				|| stored[0].length !== payload.byteLength
+				stored.length !== 1 ||
+				stored[0].filename !== fileName ||
+				stored[0].length !== payload.byteLength
 			) {
 				throw new ClientValidationError(
 					`DSS did not verify upload of ${fileName} to dataset ${datasetName}.`,
 					"validation_failed",
 					undefined,
-					{ expectedBytes: payload.byteLength, storedFiles: stored.length, },
+					{ expectedBytes: payload.byteLength, storedFiles: stored.length },
 				);
 			}
-			completed.push("upload",);
+			completed.push("upload");
 			let schemaColumns: DatasetSchemaColumnInput[] = input.columns ?? [];
 			if (input.format === "xlsx") {
 				stage = "detect";
-				const detected = await this.detectUploadedFormat(datasetName, projectKey,);
-				format = { formatType: detected.formatType, formatParams: detected.formatParams, };
+				const detected = await this.detectUploadedFormat(datasetName, projectKey);
+				format = { formatType: detected.formatType, formatParams: detected.formatParams };
 				schemaColumns = detected.columns;
-				columns = detected.columns.map(({ name, type, },) => ({ name, type, }),);
-				completed.push("detect",);
+				columns = detected.columns.map(({ name, type }) => ({ name, type }));
+				completed.push("detect");
 			}
 			stage = "schema";
-			await this.updateSchema(datasetName, schemaColumns, projectKey,);
-			completed.push("schema",);
+			await this.updateSchema(datasetName, schemaColumns, projectKey);
+			completed.push("schema");
 			stage = "format";
-			await this.update(datasetName, format!, projectKey,);
-			completed.push("format",);
+			await this.update(datasetName, format!, projectKey);
+			completed.push("format");
 			stage = "verify";
-			const details = await this.get(datasetName, projectKey,);
+			const details = await this.get(datasetName, projectKey);
 			const storedColumns = details.schema?.columns ?? [];
 			const storedParams = details.formatParams ?? {};
 			if (
-				details.type?.toLowerCase() !== "uploadedfiles"
-				|| details.formatType !== format!.formatType
-				|| (input.format !== "xlsx"
-					&& Object.entries(format!.formatParams,).some(([key, value,],) =>
-						key !== "escapeChar" && key !== "style" && key !== "charset"
-						&& Reflect.get(storedParams, key,) !== value,
-					))
-				|| storedColumns.length !== columns.length
-				|| storedColumns.some((column, index,) =>
-					column.name !== columns[index].name || column.type !== columns[index].type,
+				details.type?.toLowerCase() !== "uploadedfiles" ||
+				details.formatType !== format!.formatType ||
+				(input.format !== "xlsx" &&
+					Object.entries(format!.formatParams).some(
+						([key, value]) =>
+							key !== "escapeChar" &&
+							key !== "style" &&
+							key !== "charset" &&
+							Reflect.get(storedParams, key) !== value,
+					)) ||
+				storedColumns.length !== columns.length ||
+				storedColumns.some(
+					(column, index) =>
+						column.name !== columns[index].name || column.type !== columns[index].type,
 				)
 			) {
 				throw new ClientValidationError(
@@ -1811,7 +1801,7 @@ export class DatasetsResource extends BaseResource {
 					"validation_failed",
 				);
 			}
-			completed.push("verify",);
+			completed.push("verify");
 		} catch (error) {
 			throw importStageError(
 				error,
@@ -1821,7 +1811,7 @@ export class DatasetsResource extends BaseResource {
 				datasetName,
 				projectKey,
 				stages,
-				format ? { ...format, } : undefined,
+				format ? { ...format } : undefined,
 			);
 		}
 		return {
@@ -1837,7 +1827,7 @@ export class DatasetsResource extends BaseResource {
 			columns,
 			schemaSource: input.schemaSource,
 			bomRemoved: input.bomRemoved,
-			stages: [...stages,],
+			stages: [...stages],
 		};
 	}
 
@@ -1860,96 +1850,100 @@ export class DatasetsResource extends BaseResource {
 		localPath: string,
 		opts: NativeImportDatasetFileOptions = {},
 	): Promise<NativeImportDatasetFileResult> {
-		const projectKey = this.resolveProjectKey(opts.projectKey,);
-		assertImportDatasetName(datasetName,);
-		const input = inspectNativeImportInput(localPath, datasetName, opts,);
+		const projectKey = this.resolveProjectKey(opts.projectKey);
+		assertImportDatasetName(datasetName);
+		const input = inspectNativeImportInput(localPath, datasetName, opts);
 		const stages = IMPORT_STAGES;
-		const completed: ImportStage[] = ["validate",];
+		const completed: ImportStage[] = ["validate"];
 		let stage: ImportStage = "check";
 		let created = false;
-		const base = `/public/api/projects/${encodeURIComponent(projectKey,)}/datasets/${
-			encodeURIComponent(datasetName,)
-		}`;
-		let format: { formatType: string; formatParams: Record<string, unknown>; } | undefined;
-		let columns: Array<{ name: string; type: string; }> = [];
+		const base = `/public/api/projects/${encodeURIComponent(projectKey)}/datasets/${encodeURIComponent(
+			datasetName,
+		)}`;
+		let format: { formatType: string; formatParams: Record<string, unknown> } | undefined;
+		let columns: Array<{ name: string; type: string }> = [];
 		let rows = 0;
 		let rowsExact = true;
 		try {
-			const existing = (await this.list(projectKey,)).find((dataset,) =>
-				dataset.name === datasetName,
+			const existing = (await this.list(projectKey)).find(
+				(dataset) => dataset.name === datasetName,
 			);
-			if (existing) throw importCollisionError(datasetName, projectKey,);
-			completed.push("check",);
+			if (existing) throw importCollisionError(datasetName, projectKey);
+			completed.push("check");
 			stage = "create";
-			await this.create({ datasetName, dsType: "UploadedFiles", projectKey, },);
+			await this.create({ datasetName, dsType: "UploadedFiles", projectKey });
 			created = true;
-			completed.push("create",);
+			completed.push("create");
 			stage = "upload";
-			await this.client.upload(`${base}/uploaded/files`, localPath, input.fileName,);
-			const stored = await this.listUploadedFiles(datasetName, projectKey,);
+			await this.client.upload(`${base}/uploaded/files`, localPath, input.fileName);
+			const stored = await this.listUploadedFiles(datasetName, projectKey);
 			if (
-				stored.length !== 1 || stored[0].filename !== input.fileName
-				|| stored[0].length !== input.bytes
+				stored.length !== 1 ||
+				stored[0].filename !== input.fileName ||
+				stored[0].length !== input.bytes
 			) {
 				throw new ClientValidationError(
 					`DSS did not verify upload of ${input.fileName} to dataset ${datasetName}.`,
 					"validation_failed",
 					undefined,
-					{ expectedBytes: input.bytes, storedFiles: stored.length, },
+					{ expectedBytes: input.bytes, storedFiles: stored.length },
 				);
 			}
-			completed.push("upload",);
+			completed.push("upload");
 			stage = "detect";
-			let detection = await this.detectFileFormat(datasetName, projectKey, true,);
+			let detection = await this.detectFileFormat(datasetName, projectKey, true);
 			if (input.formatParams !== undefined) {
 				const type = input.formatType ?? (detection.ok ? detection.type : undefined);
-				if (type === undefined) throw detectionFailure(detection, input.fileName, undefined,);
+				if (type === undefined) throw detectionFailure(detection, input.fileName, undefined);
 				const formatParams = {
 					...(detection.ok && detection.type === type ? detection.params : undefined),
 					...input.formatParams,
 				};
-				await this.update(datasetName, { formatType: type, formatParams, }, projectKey,);
-				detection = await this.detectFileFormat(datasetName, projectKey, false,);
+				await this.update(datasetName, { formatType: type, formatParams }, projectKey);
+				detection = await this.detectFileFormat(datasetName, projectKey, false);
 				if (detection.ok && detection.type !== type) {
 					throw new ClientValidationError(
 						`DSS read ${input.fileName} as format "${detection.type}" instead of the requested "${type}".`,
 						"validation_failed",
 					);
 				}
-				if (!detection.ok) throw detectionFailure(detection, input.fileName, type,);
+				if (!detection.ok) throw detectionFailure(detection, input.fileName, type);
 			}
 			if (
-				!detection.ok || detection.type === undefined || detection.params === undefined
-				|| detection.columns.length === 0
+				!detection.ok ||
+				detection.type === undefined ||
+				detection.params === undefined ||
+				detection.columns.length === 0
 			) {
-				throw detectionFailure(detection, input.fileName, input.formatType,);
+				throw detectionFailure(detection, input.fileName, input.formatType);
 			}
-			format = { formatType: detection.type, formatParams: detection.params, };
-			columns = detection.columns.map(({ name, type, },) => ({ name, type, }),);
+			format = { formatType: detection.type, formatParams: detection.params };
+			columns = detection.columns.map(({ name, type }) => ({ name, type }));
 			const schemaColumns = detection.columns;
-			completed.push("detect",);
+			completed.push("detect");
 			stage = "schema";
-			await this.updateSchema(datasetName, schemaColumns, projectKey,);
-			completed.push("schema",);
+			await this.updateSchema(datasetName, schemaColumns, projectKey);
+			completed.push("schema");
 			stage = "format";
-			await this.update(datasetName, format, projectKey,);
-			completed.push("format",);
+			await this.update(datasetName, format, projectKey);
+			completed.push("format");
 			stage = "verify";
-			const details = await this.get(datasetName, projectKey,);
+			const details = await this.get(datasetName, projectKey);
 			const storedColumns = details.schema?.columns ?? [];
-			const storedParams: Record<string, unknown> = isRecord(details.formatParams,)
+			const storedParams: Record<string, unknown> = isRecord(details.formatParams)
 				? details.formatParams
 				: {};
 			if (
-				details.type?.toLowerCase() !== "uploadedfiles"
-				|| details.formatType !== format.formatType
-				|| !isRecord(details.formatParams,)
-				|| Object.entries(input.formatParams ?? {},).some(([key, value,],) =>
-					JSON.stringify(storedParams[key],) !== JSON.stringify(value,),
-				)
-				|| storedColumns.length !== columns.length
-				|| storedColumns.some((column, index,) =>
-					column.name !== columns[index].name || column.type !== columns[index].type,
+				details.type?.toLowerCase() !== "uploadedfiles" ||
+				details.formatType !== format.formatType ||
+				!isRecord(details.formatParams) ||
+				Object.entries(input.formatParams ?? {}).some(
+					([key, value]) => JSON.stringify(storedParams[key]) !== JSON.stringify(value),
+				) ||
+				storedColumns.length !== columns.length ||
+				storedColumns.some(
+					(column, index) =>
+						column.name !== columns[index].name || column.type !== columns[index].type,
 				)
 			) {
 				throw new ClientValidationError(
@@ -1957,7 +1951,7 @@ export class DatasetsResource extends BaseResource {
 					"validation_failed",
 				);
 			}
-			const { res, readSessionId, } = await this.dataStream(
+			const { res, readSessionId } = await this.dataStream(
 				datasetName,
 				NATIVE_IMPORT_COUNT_CAP + 1,
 				projectKey,
@@ -1967,13 +1961,13 @@ export class DatasetsResource extends BaseResource {
 				const counted = await collectTsvRowCount(
 					res.body,
 					NATIVE_IMPORT_COUNT_CAP + 1,
-					Math.max(1, this.client.getRequestTimeoutMs(),),
+					Math.max(1, this.client.getRequestTimeoutMs()),
 				);
 				rows = counted.count;
 				rowsExact = !counted.bounded;
-				if (rowsExact) await this.verifyStreamComplete(datasetName, projectKey, readSessionId,);
+				if (rowsExact) await this.verifyStreamComplete(datasetName, projectKey, readSessionId);
 			}
-			completed.push("verify",);
+			completed.push("verify");
 		} catch (error) {
 			throw importStageError(
 				error,
@@ -1983,7 +1977,7 @@ export class DatasetsResource extends BaseResource {
 				datasetName,
 				projectKey,
 				stages,
-				format ? { ...format, } : undefined,
+				format ? { ...format } : undefined,
 				true,
 			);
 		}
@@ -2000,7 +1994,7 @@ export class DatasetsResource extends BaseResource {
 			rowsExact,
 			columns,
 			schemaSource: "detected",
-			stages: [...stages,],
+			stages: [...stages],
 		};
 	}
 
@@ -2015,40 +2009,44 @@ export class DatasetsResource extends BaseResource {
 		projectKey: string,
 		detectPossibleFormats: boolean,
 	): Promise<FormatDetection> {
-		const endpoint = `/public/api/projects/${encodeURIComponent(projectKey,)}/datasets/${
-			encodeURIComponent(datasetName,)
-		}/actions/testAndDetectSettings/fsLike`;
+		const endpoint = `/public/api/projects/${encodeURIComponent(projectKey)}/datasets/${encodeURIComponent(
+			datasetName,
+		)}/actions/testAndDetectSettings/fsLike`;
 		const task = dssTask(
-			await this.client.post(endpoint, { detectPossibleFormats, inferStorageTypes: true, },),
+			await this.client.post(endpoint, { detectPossibleFormats, inferStorageTypes: true }),
 			"Format detection",
 		);
-		const settled = await this.client.futures.waitTask(task, { timeoutMs: 120_000, },);
+		const settled = await this.client.futures.waitTask(task, { timeoutMs: 120_000 });
 		if ("success" in settled && settled.success === false) {
 			throw new ClientValidationError(
-				`DSS format detection did not finish (state ${String(settled.state,)}).`,
+				`DSS format detection did not finish (state ${String(settled.state)}).`,
 				"validation_failed",
 			);
 		}
 		const result = settled.result;
-		const format = isRecord(result,) ? result["format"] : undefined;
-		const detection = isRecord(format,) ? format["schemaDetection"] : undefined;
-		const newSchema = isRecord(detection,) ? detection["newSchema"] : undefined;
-		const rawColumns = isRecord(newSchema,) ? newSchema["columns"] : undefined;
-		const columns = Array.isArray(rawColumns,)
-				&& rawColumns.every((column,) =>
-					isRecord(column,) && typeof column["name"] === "string"
-					&& typeof column["type"] === "string",
-				)
-			? rawColumns as DatasetSchemaColumnInput[]
-			: [];
+		const format = isRecord(result) ? result["format"] : undefined;
+		const detection = isRecord(format) ? format["schemaDetection"] : undefined;
+		const newSchema = isRecord(detection) ? detection["newSchema"] : undefined;
+		const rawColumns = isRecord(newSchema) ? newSchema["columns"] : undefined;
+		const columns =
+			Array.isArray(rawColumns) &&
+			rawColumns.every(
+				(column) =>
+					isRecord(column) &&
+					typeof column["name"] === "string" &&
+					typeof column["type"] === "string",
+			)
+				? (rawColumns as DatasetSchemaColumnInput[])
+				: [];
 		return {
-			ok: isRecord(format,) && format["ok"] === true,
-			type: isRecord(format,) && typeof format["type"] === "string" ? format["type"] : undefined,
-			params: isRecord(format,) && isRecord(format["params"],) ? format["params"] : undefined,
+			ok: isRecord(format) && format["ok"] === true,
+			type: isRecord(format) && typeof format["type"] === "string" ? format["type"] : undefined,
+			params: isRecord(format) && isRecord(format["params"]) ? format["params"] : undefined,
 			columns,
-			errorMessage: isRecord(format,) && typeof format["errorMessage"] === "string"
-				? format["errorMessage"]
-				: undefined,
+			errorMessage:
+				isRecord(format) && typeof format["errorMessage"] === "string"
+					? format["errorMessage"]
+					: undefined,
 		};
 	}
 
@@ -2064,10 +2062,12 @@ export class DatasetsResource extends BaseResource {
 		formatParams: Record<string, unknown>;
 		columns: DatasetSchemaColumnInput[];
 	}> {
-		const detection = await this.detectFileFormat(datasetName, projectKey, true,);
+		const detection = await this.detectFileFormat(datasetName, projectKey, true);
 		if (
-			!detection.ok || detection.type === undefined || detection.params === undefined
-			|| detection.columns.length === 0
+			!detection.ok ||
+			detection.type === undefined ||
+			detection.params === undefined ||
+			detection.columns.length === 0
 		) {
 			throw new ClientValidationError(
 				"DSS could not detect a format and schema for the uploaded workbook.",
@@ -2093,18 +2093,18 @@ export class DatasetsResource extends BaseResource {
 		targetName: string,
 		opts: DatasetCloneOptions = {},
 	): Promise<DatasetCloneResult> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const settings = buildDatasetCloneSettings(
-			await this.get(sourceName, pk,),
+			await this.get(sourceName, pk),
 			targetName,
 			pk,
 			opts,
 		);
 		const created = await this.client.post<Record<string, unknown>>(
-			`/public/api/projects/${encodeURIComponent(pk,)}/datasets/`,
+			`/public/api/projects/${encodeURIComponent(pk)}/datasets/`,
 			settings,
 		);
-		return { source: sourceName, target: targetName, projectKey: pk, created, settings, };
+		return { source: sourceName, target: targetName, projectKey: pk, created, settings };
 	}
 
 	/**
@@ -2119,23 +2119,23 @@ export class DatasetsResource extends BaseResource {
 		data: Record<string, unknown>,
 		projectKey?: string,
 	): Promise<void> {
-		const dsEnc = encodeURIComponent(datasetName,);
-		const pkEnc = this.enc(projectKey,);
+		const dsEnc = encodeURIComponent(datasetName);
+		const pkEnc = this.enc(projectKey);
 		const endpoint = `/public/api/projects/${pkEnc}/datasets/${dsEnc}`;
-		const current = await this.client.get<Record<string, unknown>>(endpoint,);
-		const merged = deepMerge(current, data,);
-		await this.client.put<Record<string, unknown>>(endpoint, merged,);
+		const current = await this.client.get<Record<string, unknown>>(endpoint);
+		const merged = deepMerge(current, data);
+		await this.client.put<Record<string, unknown>>(endpoint, merged);
 		const formatType = data["formatType"];
 		if (typeof formatType !== "string") return;
-		const after = await this.client.get<Record<string, unknown>>(endpoint,);
-		if (after["formatType"] === formatType && isRecord(after["formatParams"],)) return;
-		const knownFormatTypes = [...KNOWN_DSS_FORMAT_TYPES,];
-		const hint = `Use a formatType DSS knows (built in: ${
-			knownFormatTypes.join(", ",)
-		}; plugins can add more) with a formatParams object. To copy working settings, read formatType and formatParams from a dataset DSS detected (dss dataset get OTHER) or let dss dataset import-file --native detect them.`;
+		const after = await this.client.get<Record<string, unknown>>(endpoint);
+		if (after["formatType"] === formatType && isRecord(after["formatParams"])) return;
+		const knownFormatTypes = [...KNOWN_DSS_FORMAT_TYPES];
+		const hint = `Use a formatType DSS knows (built in: ${knownFormatTypes.join(
+			", ",
+		)}; plugins can add more) with a formatParams object. To copy working settings, read formatType and formatParams from a dataset DSS detected (dss dataset get OTHER) or let dss dataset import-file --native detect them.`;
 		let restored = true;
 		try {
-			await this.client.put<Record<string, unknown>>(endpoint, current,);
+			await this.client.put<Record<string, unknown>>(endpoint, current);
 		} catch {
 			restored = false;
 		}
@@ -2147,38 +2147,38 @@ export class DatasetsResource extends BaseResource {
 			}`,
 			"validation_failed",
 			hint,
-			{ datasetName, formatType, knownFormatTypes, restored, },
+			{ datasetName, formatType, knownFormatTypes, restored },
 		);
 	}
 
 	/** Delete a dataset. */
-	async delete(datasetName: string, projectKey?: string,): Promise<void> {
-		const dsEnc = encodeURIComponent(datasetName,);
-		await this.client.del(`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}`,);
+	async delete(datasetName: string, projectKey?: string): Promise<void> {
+		const dsEnc = encodeURIComponent(datasetName);
+		await this.client.del(`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}`);
 	}
 
 	/** List all partitions of a partitioned dataset. */
-	async listPartitions(datasetName: string, projectKey?: string,): Promise<string[]> {
-		const dsEnc = encodeURIComponent(datasetName,);
+	async listPartitions(datasetName: string, projectKey?: string): Promise<string[]> {
+		const dsEnc = encodeURIComponent(datasetName);
 		return this.client.get<string[]>(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}/partitions`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}/partitions`,
 		);
 	}
 
 	/** Clear a dataset's data. Omit `partitions` to clear the whole dataset. */
-	async clear(datasetName: string, partitions?: string, projectKey?: string,): Promise<void> {
-		const dsEnc = encodeURIComponent(datasetName,);
-		const query = partitions ? `?partitions=${encodeURIComponent(partitions,)}` : "";
+	async clear(datasetName: string, partitions?: string, projectKey?: string): Promise<void> {
+		const dsEnc = encodeURIComponent(datasetName);
+		const query = partitions ? `?partitions=${encodeURIComponent(partitions)}` : "";
 		await this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/datasets/${dsEnc}/data${query}`,
+			`/public/api/projects/${this.enc(projectKey)}/datasets/${dsEnc}/data${query}`,
 		);
 	}
 
 	/** Rename a dataset, updating downstream flow references. */
-	async rename(oldName: string, newName: string, projectKey?: string,): Promise<void> {
+	async rename(oldName: string, newName: string, projectKey?: string): Promise<void> {
 		await this.client.postText(
-			`/public/api/projects/${this.enc(projectKey,)}/actions/renameDataset`,
-			{ oldName, newName, },
+			`/public/api/projects/${this.enc(projectKey)}/actions/renameDataset`,
+			{ oldName, newName },
 		);
 	}
 }

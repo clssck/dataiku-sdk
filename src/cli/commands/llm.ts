@@ -1,14 +1,14 @@
-import { requiredJsonInput, } from "../coerce.js";
-import { executionMode, } from "../flags.js";
-import { planResult, } from "../output.js";
-import { commandUsage, withUsage, } from "../syntax.js";
-import type { CommandMeta, } from "../types.js";
-import { UsageError, } from "../usage.js";
+import { requiredJsonInput } from "../coerce.js";
+import { executionMode } from "../flags.js";
+import { planResult } from "../output.js";
+import { commandUsage, withUsage } from "../syntax.js";
+import type { CommandMeta } from "../types.js";
+import { UsageError } from "../usage.js";
 
-const LLM_PLAN_EXIT_CODES = { usage: 1, error: 2, transient: 3, };
+const LLM_PLAN_EXIT_CODES = { usage: 1, error: 2, transient: 3 };
 
-const LLM_COMPLETIONS_USAGE = commandUsage("llm", "completions",);
-const LLM_EMBEDDINGS_USAGE = commandUsage("llm", "embeddings",);
+const LLM_COMPLETIONS_USAGE = commandUsage("llm", "completions");
+const LLM_EMBEDDINGS_USAGE = commandUsage("llm", "embeddings");
 
 /**
  * Validate a completions/embeddings payload before any execution mode: the
@@ -31,7 +31,7 @@ function requireLlmInferenceBody(
 		);
 	}
 	const queries = body["queries"];
-	if (!Array.isArray(queries,) || queries.length === 0) {
+	if (!Array.isArray(queries) || queries.length === 0) {
 		throw new UsageError(
 			`queries is required and must be a non-empty array of query objects.\nUsage: ${usage}`,
 			"invalid_flag_value",
@@ -42,28 +42,28 @@ function requireLlmInferenceBody(
 
 export const llmCommands: Record<string, CommandMeta> = withUsage("llm", {
 	list: {
-		handler: (c, _a, f,) => {
+		handler: (c, _a, f) => {
 			const purpose = f["purpose"] as string | undefined;
 			return c.llms.list({
 				purpose,
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 		},
 		description:
 			"List LLMs available in a project (includes Retrieval-Augmented Generation ones). Does not invoke any LLM.",
-		examples: ["dss llm list", "dss llm list --purpose TEXT_EMBEDDING_EXTRACTION",],
+		examples: ["dss llm list", "dss llm list --purpose TEXT_EMBEDDING_EXTRACTION"],
 	},
 	completions: {
-		handler: async (c, _a, f,) => {
-			const body = requireLlmInferenceBody(f, LLM_COMPLETIONS_USAGE,);
+		handler: async (c, _a, f) => {
+			const body = requireLlmInferenceBody(f, LLM_COMPLETIONS_USAGE);
 			const projectKey = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return planResult("llm", "completions", {
 					asyncKind: "none",
 					method: "POST",
-					endpoint: `/public/api/projects/${
-						encodeURIComponent(projectKey ?? c.resolveProjectKey(undefined,),)
-					}/llms/completions`,
+					endpoint: `/public/api/projects/${encodeURIComponent(
+						projectKey ?? c.resolveProjectKey(undefined),
+					)}/llms/completions`,
 					identifiers: {
 						llmId: typeof body["llmId"] === "string" ? body["llmId"] : undefined,
 					},
@@ -71,9 +71,9 @@ export const llmCommands: Record<string, CommandMeta> = withUsage("llm", {
 					idempotency: "none",
 					exitCodesOnFailure: LLM_PLAN_EXIT_CODES,
 					plannedAndDryRun: true,
-				},);
+				});
 			}
-			return c.llms.completions(body as never, projectKey,);
+			return c.llms.completions(body as never, projectKey);
 		},
 		description:
 			"Perform completions on an LLM. COST-BEARING: invokes the LLM provider and may incur charges. Body: { llmId, queries: [{ messages: [...] }], settings?: {...} }.",
@@ -83,16 +83,16 @@ export const llmCommands: Record<string, CommandMeta> = withUsage("llm", {
 		],
 	},
 	embeddings: {
-		handler: async (c, _a, f,) => {
-			const body = requireLlmInferenceBody(f, LLM_EMBEDDINGS_USAGE,);
+		handler: async (c, _a, f) => {
+			const body = requireLlmInferenceBody(f, LLM_EMBEDDINGS_USAGE);
 			const projectKey = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return planResult("llm", "embeddings", {
 					asyncKind: "none",
 					method: "POST",
-					endpoint: `/public/api/projects/${
-						encodeURIComponent(projectKey ?? c.resolveProjectKey(undefined,),)
-					}/llms/embeddings`,
+					endpoint: `/public/api/projects/${encodeURIComponent(
+						projectKey ?? c.resolveProjectKey(undefined),
+					)}/llms/embeddings`,
 					identifiers: {
 						llmId: typeof body["llmId"] === "string" ? body["llmId"] : undefined,
 					},
@@ -100,9 +100,9 @@ export const llmCommands: Record<string, CommandMeta> = withUsage("llm", {
 					idempotency: "none",
 					exitCodesOnFailure: LLM_PLAN_EXIT_CODES,
 					plannedAndDryRun: true,
-				},);
+				});
 			}
-			return c.llms.embeddings(body as never, projectKey,);
+			return c.llms.embeddings(body as never, projectKey);
 		},
 		description:
 			'Perform embeddings on an LLM. COST-BEARING: invokes the LLM provider and may incur charges. Body: { llmId, queries: [{ text: "..." }] }.',
@@ -111,4 +111,4 @@ export const llmCommands: Record<string, CommandMeta> = withUsage("llm", {
 			'dss llm embeddings --data \'{"llmId":"x","queries":[{"text":"y"}]}\' --dry-run',
 		],
 	},
-},);
+});

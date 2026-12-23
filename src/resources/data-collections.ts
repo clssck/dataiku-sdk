@@ -1,4 +1,4 @@
-import { BaseResource, } from "./base.js";
+import { BaseResource } from "./base.js";
 
 /**
  * Data collections are instance-level curated groupings of DSS objects
@@ -99,7 +99,7 @@ export interface DataCollectionObject extends Record<string, unknown> {
 export class DataCollectionsResource extends BaseResource {
 	/** List the collections on which the API key has READ privilege. */
 	async list(): Promise<DataCollectionSummary[]> {
-		return this.client.get<DataCollectionSummary[]>("/public/api/data-collections/",);
+		return this.client.get<DataCollectionSummary[]>("/public/api/data-collections/");
 	}
 
 	/**
@@ -107,22 +107,17 @@ export class DataCollectionsResource extends BaseResource {
 	 * Requires the mayCreateDataCollections global permission. DSS returns
 	 * `{ msg, id }`; the created id is surfaced to the caller.
 	 */
-	async create(
-		body: DataCollectionCreateRequest,
-	): Promise<{ msg?: string; id?: string; }> {
-		return this.client.post<{ msg?: string; id?: string; }>(
-			"/public/api/data-collections/",
-			body,
-		);
+	async create(body: DataCollectionCreateRequest): Promise<{ msg?: string; id?: string }> {
+		return this.client.post<{ msg?: string; id?: string }>("/public/api/data-collections/", body);
 	}
 
 	/**
 	 * Get the settings of a collection. Requires READ on the collection; the
 	 * permissions array is omitted unless the caller is an ADMIN.
 	 */
-	async get(dataCollectionId: string,): Promise<DataCollectionSettings> {
+	async get(dataCollectionId: string): Promise<DataCollectionSettings> {
 		return this.client.get<DataCollectionSettings>(
-			`/public/api/data-collections/${encodeURIComponent(dataCollectionId,)}`,
+			`/public/api/data-collections/${encodeURIComponent(dataCollectionId)}`,
 		);
 	}
 
@@ -135,24 +130,20 @@ export class DataCollectionsResource extends BaseResource {
 		settings: DataCollectionSettings,
 	): Promise<DataCollectionSettings> {
 		return this.client.put<DataCollectionSettings>(
-			`/public/api/data-collections/${encodeURIComponent(dataCollectionId,)}`,
+			`/public/api/data-collections/${encodeURIComponent(dataCollectionId)}`,
 			settings,
 		);
 	}
 
 	/** Permanently delete a collection. Requires ADMIN on the collection. */
-	async delete(dataCollectionId: string,): Promise<void> {
-		await this.client.del(
-			`/public/api/data-collections/${encodeURIComponent(dataCollectionId,)}`,
-		);
+	async delete(dataCollectionId: string): Promise<void> {
+		await this.client.del(`/public/api/data-collections/${encodeURIComponent(dataCollectionId)}`);
 	}
 
 	/** List the objects in a collection. Requires READ on the collection. */
-	async listObjects(
-		dataCollectionId: string,
-	): Promise<DataCollectionObject[]> {
+	async listObjects(dataCollectionId: string): Promise<DataCollectionObject[]> {
 		return this.client.get<DataCollectionObject[]>(
-			`/public/api/data-collections/${encodeURIComponent(dataCollectionId,)}/objects`,
+			`/public/api/data-collections/${encodeURIComponent(dataCollectionId)}/objects`,
 		);
 	}
 
@@ -161,12 +152,9 @@ export class DataCollectionsResource extends BaseResource {
 	 * collection, the mayPublishToDataCollections global group permission, and
 	 * publishToDataCollections on the project hosting the object (if relevant).
 	 */
-	async addObject(
-		dataCollectionId: string,
-		object: DataCollectionObject,
-	): Promise<void> {
+	async addObject(dataCollectionId: string, object: DataCollectionObject): Promise<void> {
 		await this.client.post(
-			`/public/api/data-collections/${encodeURIComponent(dataCollectionId,)}/objects`,
+			`/public/api/data-collections/${encodeURIComponent(dataCollectionId)}/objects`,
 			object,
 		);
 	}
@@ -178,9 +166,9 @@ export class DataCollectionsResource extends BaseResource {
 		datasetName: string,
 	): Promise<void> {
 		await this.client.del(
-			`/public/api/data-collections/${encodeURIComponent(dataCollectionId,)}/objects/dataset/${
-				encodeURIComponent(projectKey,)
-			}/${encodeURIComponent(datasetName,)}`,
+			`/public/api/data-collections/${encodeURIComponent(dataCollectionId)}/objects/dataset/${encodeURIComponent(
+				projectKey,
+			)}/${encodeURIComponent(datasetName)}`,
 		);
 	}
 }

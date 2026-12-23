@@ -1,4 +1,4 @@
-import type { FlowMapResult, } from "../resources/projects.js";
+import type { FlowMapResult } from "../resources/projects.js";
 import type {
 	AnalyzedFlowMap,
 	AnalyzedFlowNode,
@@ -18,9 +18,10 @@ export type CompactFlowMapNode = Omit<AnalyzedFlowNode, "zoneName">;
 export type CompactFlowMapZone = Omit<FlowMapZone, "nodeIds">;
 export type CompactFlowMapComponent = Omit<FlowMapComponent, "nodeIds">;
 
-export interface CompactFlowMap
-	extends Omit<AnalyzedFlowMap, "nodes" | "zones" | "components" | "warnings">
-{
+export interface CompactFlowMap extends Omit<
+	AnalyzedFlowMap,
+	"nodes" | "zones" | "components" | "warnings"
+> {
 	nodes: CompactFlowMapNode[];
 	zones: CompactFlowMapZone[];
 	components: CompactFlowMapComponent[];
@@ -32,24 +33,24 @@ export interface CompactFlowMapResult extends Omit<FlowMapResult, "map" | "trunc
 	truncation?: FlowMapResult["truncation"];
 }
 
-function compactNode(node: AnalyzedFlowNode,): CompactFlowMapNode {
+function compactNode(node: AnalyzedFlowNode): CompactFlowMapNode {
 	const { zoneName: _zoneName, name, ...rest } = node;
-	return name === undefined || name === node.id ? rest : { ...rest, name, };
+	return name === undefined || name === node.id ? rest : { ...rest, name };
 }
 
-export function compactProjectMapOutput(result: FlowMapResult,): CompactFlowMapResult {
+export function compactProjectMapOutput(result: FlowMapResult): CompactFlowMapResult {
 	const { nodes, zones, components, warnings, ...mapRest } = result.map;
 	const map: CompactFlowMap = {
 		...mapRest,
-		nodes: nodes.map(compactNode,),
-		zones: zones.map(({ nodeIds: _nodeIds, ...zone },) => zone,),
-		components: components.map(({ nodeIds: _nodeIds, ...component },) => component,),
+		nodes: nodes.map(compactNode),
+		zones: zones.map(({ nodeIds: _nodeIds, ...zone }) => zone),
+		components: components.map(({ nodeIds: _nodeIds, ...component }) => component),
 	};
 	if (warnings.length > 0) map.warnings = warnings;
 	const { map: _map, truncation, ...resultRest } = result;
 	return {
 		map,
-		...(truncation.truncated ? { truncation, } : {}),
+		...(truncation.truncated ? { truncation } : {}),
 		...resultRest,
 	};
 }

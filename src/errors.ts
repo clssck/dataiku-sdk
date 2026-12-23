@@ -1,12 +1,7 @@
-import { redactAnySchemeUrlUserinfo, } from "./utils/secret-sanitize.js";
+import { redactAnySchemeUrlUserinfo } from "./utils/secret-sanitize.js";
 
 export type DataikuErrorCategory =
-	| "not_found"
-	| "forbidden"
-	| "validation"
-	| "transient"
-	| "unexpected_response"
-	| "unknown";
+	"not_found" | "forbidden" | "validation" | "transient" | "unexpected_response" | "unknown";
 
 export type StableErrorCode =
 	| "usage_error"
@@ -28,7 +23,7 @@ export type StableErrorCode =
 	| "unexpected_response"
 	| "internal_error";
 
-export function dataikuErrorCode(category: DataikuErrorCategory,): StableErrorCode {
+export function dataikuErrorCode(category: DataikuErrorCategory): StableErrorCode {
 	switch (category) {
 		case "not_found":
 			return "not_found";
@@ -105,7 +100,7 @@ const CANONICAL_STATUS_TEXT: Record<number, string> = {
 	504: "Gateway Timeout",
 };
 
-export function canonicalStatusText(status: number,): string {
+export function canonicalStatusText(status: number): string {
 	return CANONICAL_STATUS_TEXT[status] ?? (status === 0 ? "Network Error" : "HTTP Error");
 }
 
@@ -121,7 +116,7 @@ export class ClientValidationError extends Error {
 		details?: Record<string, unknown>,
 		options?: ErrorOptions,
 	) {
-		super(message, options,);
+		super(message, options);
 		this.name = "ClientValidationError";
 		this.code = code;
 		this.hint = hint;
@@ -137,8 +132,8 @@ export class ClientValidationError extends Error {
 export const NON_JSON_RESPONSE_MARKER = "Expected JSON response body but got non-JSON content";
 
 /** Body text for a 2xx response that should have been JSON; truncated to keep envelopes bounded. */
-export function nonJsonResponseBody(text: string,): string {
-	return `${NON_JSON_RESPONSE_MARKER}: ${text.length > 300 ? `${text.slice(0, 300,)}…` : text}`;
+export function nonJsonResponseBody(text: string): string {
+	return `${NON_JSON_RESPONSE_MARKER}: ${text.length > 300 ? `${text.slice(0, 300)}…` : text}`;
 }
 
 /** Prefix for a 2xx DSS response that lacks something the API documents (a body, an id, a job id). */
@@ -148,7 +143,7 @@ export const UNEXPECTED_RESPONSE_MARKER = "Unexpected DSS response";
  * The one representation of a malformed 2xx DSS response: a DataikuError whose
  * body carries {@link UNEXPECTED_RESPONSE_MARKER}, classified `unexpected_response`.
  */
-export function unexpectedResponseError(detail: string, status = 200,): DataikuError {
+export function unexpectedResponseError(detail: string, status = 200): DataikuError {
 	return new DataikuError(
 		status,
 		"Unexpected Response",
@@ -179,14 +174,14 @@ export function redirectNotFollowedError(
 ): DataikuError {
 	const error = new DataikuError(
 		status,
-		canonicalStatusText(status,),
+		canonicalStatusText(status),
 		`${REDIRECT_NOT_FOLLOWED_MARKER}${
 			redirectOrigin ? ` to ${redirectOrigin}` : ""
 		}; the ${method} request was not followed and was not applied.`,
 		retry,
 		requestId,
 	);
-	if (redirectOrigin) error.details = { redirectOrigin, };
+	if (redirectOrigin) error.details = { redirectOrigin };
 	return error;
 }
 
@@ -215,13 +210,15 @@ const MAX_ERROR_SUMMARY_LENGTH = 200;
 const INTERMEDIARY_PAGE_HINT =
 	"An intermediary (corporate proxy, SSO gateway, or firewall) answered with an HTML page instead of the DSS API, so this is not an API-key or DSS-permission refusal. Ask the network team to exempt the DSS host from browser authentication and interception for API clients, or use a network path that reaches DSS directly; do not retry unchanged.";
 
-function isHtmlResponseBody(body: string,): boolean {
-	const lowerTrimmed = body.trimStart().slice(0, 500,).toLowerCase();
-	return lowerTrimmed.startsWith("<",)
-		|| lowerTrimmed.includes("<!doctype html",)
-		|| lowerTrimmed.includes("<html",)
-		|| lowerTrimmed.includes("<body",)
-		|| lowerTrimmed.includes("<title",);
+function isHtmlResponseBody(body: string): boolean {
+	const lowerTrimmed = body.trimStart().slice(0, 500).toLowerCase();
+	return (
+		lowerTrimmed.startsWith("<") ||
+		lowerTrimmed.includes("<!doctype html") ||
+		lowerTrimmed.includes("<html") ||
+		lowerTrimmed.includes("<body") ||
+		lowerTrimmed.includes("<title")
+	);
 }
 
 /**
@@ -230,102 +227,115 @@ function isHtmlResponseBody(body: string,): boolean {
  * intermediary that intercepted the request (corporate proxy, SSO gateway,
  * firewall), not by DSS: it says nothing about the API key or DSS permissions.
  */
-function isIntermediaryAuthPage(status: number, body: string,): boolean {
-	return (status === 401 || status === 403) && isHtmlResponseBody(body,);
+function isIntermediaryAuthPage(status: number, body: string): boolean {
+	return (status === 401 || status === 403) && isHtmlResponseBody(body);
 }
 
-function stripServerFilesystemPaths(text: string,): string {
+function stripServerFilesystemPaths(text: string): string {
 	return text
-		.replace(/\b[A-Za-z]:\\[^\s"'`<>),\]}]+/g, "[server path]",)
+		.replace(/\b[A-Za-z]:\\[^\s"'`<>),\]}]+/g, "[server path]")
 		.replace(
 			/(^|[\s("'`[{])\/(?=[^\s"'`<>),\]}]*\/)(?!(?:public|dip|api|backend|auth|login|projects?|datasets?|recipes?|scenarios?|folders?)(?:\/|$))[^\s"'`<>),\]}]+/g,
 			"$1[server path]",
 		);
 }
 
-function decodeHtmlEntities(text: string,): string {
+function decodeHtmlEntities(text: string): string {
 	return text
-		.replace(/&nbsp;/gi, " ",)
-		.replace(/&amp;/gi, "&",)
-		.replace(/&lt;/gi, "<",)
-		.replace(/&gt;/gi, ">",)
-		.replace(/&quot;/gi, '"',)
-		.replace(/&#39;/g, "'",)
-		.replace(/&apos;/gi, "'",);
+		.replace(/&nbsp;/gi, " ")
+		.replace(/&amp;/gi, "&")
+		.replace(/&lt;/gi, "<")
+		.replace(/&gt;/gi, ">")
+		.replace(/&quot;/gi, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/&apos;/gi, "'");
 }
 
-function firstHtmlTextLine(body: string,): string | undefined {
+function firstHtmlTextLine(body: string): string | undefined {
 	const text = decodeHtmlEntities(
 		body
-			.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ",)
-			.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ",)
-			.replace(/<[^>]+>/g, "\n",),
+			.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+			.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+			.replace(/<[^>]+>/g, "\n"),
 	);
-	for (const match of text.matchAll(/[^\n]+/g,)) {
+	for (const match of text.matchAll(/[^\n]+/g)) {
 		const line = match[0].trim();
 		if (line.length > 0) return line;
 	}
 	return undefined;
 }
 
-function conciseErrorSummary(text: string,): string {
-	const sanitized = redactAnySchemeUrlUserinfo(stripServerFilesystemPaths(text,),);
+function conciseErrorSummary(text: string): string {
+	const sanitized = redactAnySchemeUrlUserinfo(stripServerFilesystemPaths(text));
 	return sanitized.length > MAX_ERROR_SUMMARY_LENGTH
-		? `${sanitized.slice(0, MAX_ERROR_SUMMARY_LENGTH,)}…`
+		? `${sanitized.slice(0, MAX_ERROR_SUMMARY_LENGTH)}…`
 		: sanitized;
 }
 
-function summarizeHtmlErrorBody(body: string, source: string,): string {
-	const textLine = firstHtmlTextLine(body,);
+function summarizeHtmlErrorBody(body: string, source: string): string {
+	const textLine = firstHtmlTextLine(body);
 	if (!textLine) return `HTML error page from ${source}`;
-	return `HTML error page from ${source}: ${conciseErrorSummary(textLine,)}`;
+	return `HTML error page from ${source}: ${conciseErrorSummary(textLine)}`;
 }
 
-function summarizeErrorText(text: string,): string {
-	if (isHtmlResponseBody(text,)) return summarizeHtmlErrorBody(text, "DSS",);
-	return conciseErrorSummary(text,);
+function summarizeErrorText(text: string): string {
+	if (isHtmlResponseBody(text)) return summarizeHtmlErrorBody(text, "DSS");
+	return conciseErrorSummary(text);
 }
 
-function isCertificateTrustFailure(lowerBody: string,): boolean {
-	return lowerBody.includes("unable to verify the first certificate",)
-		|| lowerBody.includes("unable to get local issuer certificate",)
-		|| lowerBody.includes("unable to verify leaf signature",)
-		|| lowerBody.includes("self-signed certificate",)
-		|| lowerBody.includes("self signed certificate",)
-		|| lowerBody.includes("depth_zero_self_signed_cert",)
-		|| lowerBody.includes("certificate has expired",)
-		|| lowerBody.includes("cert_has_expired",)
-		|| lowerBody.includes("self_signed_cert_in_chain",)
-		|| lowerBody.includes("unable_to_verify_leaf_signature",)
-		|| lowerBody.includes("err_tls_cert_altname_invalid",)
-		|| (lowerBody.includes("certificate",) && lowerBody.includes("verify",));
+function isCertificateTrustFailure(lowerBody: string): boolean {
+	return (
+		lowerBody.includes("unable to verify the first certificate") ||
+		lowerBody.includes("unable to get local issuer certificate") ||
+		lowerBody.includes("unable to verify leaf signature") ||
+		lowerBody.includes("self-signed certificate") ||
+		lowerBody.includes("self signed certificate") ||
+		lowerBody.includes("depth_zero_self_signed_cert") ||
+		lowerBody.includes("certificate has expired") ||
+		lowerBody.includes("cert_has_expired") ||
+		lowerBody.includes("self_signed_cert_in_chain") ||
+		lowerBody.includes("unable_to_verify_leaf_signature") ||
+		lowerBody.includes("err_tls_cert_altname_invalid") ||
+		(lowerBody.includes("certificate") && lowerBody.includes("verify"))
+	);
 }
 
-function hasDelimitedPath(body: string, path: string,): boolean {
-	let index = body.indexOf(path,);
+function hasDelimitedPath(body: string, path: string): boolean {
+	let index = body.indexOf(path);
 	while (index !== -1) {
 		const after = body[index + path.length];
 		if (
-			after === undefined || after === "\n" || after === "\r" || after === " " || after === "\t"
-			|| after === '"' || after === "'" || after === "`" || after === "}" || after === ")"
-			|| after === "]"
-		) return true;
-		index = body.indexOf(path, index + path.length,);
+			after === undefined ||
+			after === "\n" ||
+			after === "\r" ||
+			after === " " ||
+			after === "\t" ||
+			after === '"' ||
+			after === "'" ||
+			after === "`" ||
+			after === "}" ||
+			after === ")" ||
+			after === "]"
+		)
+			return true;
+		index = body.indexOf(path, index + path.length);
 	}
 	return false;
 }
 
-function isBusinessAppsApiRootNotFound(lowerBody: string,): boolean {
-	return hasDelimitedPath(lowerBody, "/public/api/business-apps/",)
-		|| hasDelimitedPath(lowerBody, "/dip/publicapi/business-apps/",)
-		|| hasDelimitedPath(lowerBody, "/publicapi/business-apps/",);
+function isBusinessAppsApiRootNotFound(lowerBody: string): boolean {
+	return (
+		hasDelimitedPath(lowerBody, "/public/api/business-apps/") ||
+		hasDelimitedPath(lowerBody, "/dip/publicapi/business-apps/") ||
+		hasDelimitedPath(lowerBody, "/publicapi/business-apps/")
+	);
 }
 
-export function classifyDataikuError(status: number, body: string,): DataikuErrorTaxonomy {
+export function classifyDataikuError(status: number, body: string): DataikuErrorTaxonomy {
 	const lowerBody = body.toLowerCase();
 
 	if (status === 0) {
-		if (isCertificateTrustFailure(lowerBody,)) {
+		if (isCertificateTrustFailure(lowerBody)) {
 			return {
 				category: "validation",
 				retryable: false,
@@ -335,7 +345,7 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		// The same URL fails the same way on every attempt: nothing listens on
 		// the port, the host name does not resolve, or the URL is malformed.
 		if (
-			/\b(?:connectionrefused|econnrefused|enotfound|err_invalid_url|bad port)\b/.test(lowerBody,)
+			/\b(?:connectionrefused|econnrefused|enotfound|err_invalid_url|bad port)\b/.test(lowerBody)
 		) {
 			return {
 				category: "validation",
@@ -357,9 +367,10 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 	// login page, HTML gateway) answered in place of the DSS API. Only the client's
 	// own parse-failure marker produces this prefix.
 	if (
-		status >= 200 && status < 300
-		&& (lowerBody.startsWith(NON_JSON_RESPONSE_MARKER.toLowerCase(),)
-			|| lowerBody.startsWith(UNEXPECTED_RESPONSE_MARKER.toLowerCase(),))
+		status >= 200 &&
+		status < 300 &&
+		(lowerBody.startsWith(NON_JSON_RESPONSE_MARKER.toLowerCase()) ||
+			lowerBody.startsWith(UNEXPECTED_RESPONSE_MARKER.toLowerCase()))
 	) {
 		return {
 			category: "unexpected_response",
@@ -369,13 +380,14 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		};
 	}
 
-	if (isIntermediaryAuthPage(status, body,)) {
-		return { category: "unexpected_response", retryable: false, retryHint: INTERMEDIARY_PAGE_HINT, };
+	if (isIntermediaryAuthPage(status, body)) {
+		return { category: "unexpected_response", retryable: false, retryHint: INTERMEDIARY_PAGE_HINT };
 	}
 
 	if (
-		status >= 300 && status < 400
-		&& lowerBody.startsWith(REDIRECT_NOT_FOLLOWED_MARKER.toLowerCase(),)
+		status >= 300 &&
+		status < 400 &&
+		lowerBody.startsWith(REDIRECT_NOT_FOLLOWED_MARKER.toLowerCase())
 	) {
 		return {
 			category: "unexpected_response",
@@ -387,18 +399,22 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 	// finish-streaming answers 2xx with the server-side failure text when the
 	// query itself failed (bad SQL, missing column, permissions on the source).
 	if (
-		status >= 200 && status < 300 && lowerBody.startsWith(SQL_QUERY_FAILED_MARKER.toLowerCase(),)
+		status >= 200 &&
+		status < 300 &&
+		lowerBody.startsWith(SQL_QUERY_FAILED_MARKER.toLowerCase())
 	) {
 		return {
 			category: "validation",
 			retryable: false,
-			retryHint: "The SQL query failed in DSS. Fix the query or its inputs; do not retry unchanged.",
+			retryHint:
+				"The SQL query failed in DSS. Fix the query or its inputs; do not retry unchanged.",
 		};
 	}
 
-	const isSqlInputConnectionMismatch = (status === 400 || status >= 500)
-		&& lowerBody.includes("s3 dataset",)
-		&& lowerBody.includes("athena connection",);
+	const isSqlInputConnectionMismatch =
+		(status === 400 || status >= 500) &&
+		lowerBody.includes("s3 dataset") &&
+		lowerBody.includes("athena connection");
 	if (isSqlInputConnectionMismatch) {
 		return {
 			category: "validation",
@@ -408,8 +424,7 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		};
 	}
 
-	const isLicenseDenied = status >= 400
-		&& lowerBody.includes("license does not allow",);
+	const isLicenseDenied = status >= 400 && lowerBody.includes("license does not allow");
 	if (isLicenseDenied) {
 		return {
 			category: "forbidden",
@@ -419,9 +434,10 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		};
 	}
 
-	const isMissingDatasetRootPath = status === 500
-		&& lowerBody.includes("root path of the dataset",)
-		&& lowerBody.includes("does not exist",);
+	const isMissingDatasetRootPath =
+		status === 500 &&
+		lowerBody.includes("root path of the dataset") &&
+		lowerBody.includes("does not exist");
 	if (isMissingDatasetRootPath) {
 		return {
 			category: "validation",
@@ -433,9 +449,10 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 
 	// DSS declining to compute a recipe's output schema from its settings is
 	// the same answer on every attempt (e.g. a pivot before its first build).
-	const isSchemaComputationRefused = status >= 500
-		&& (lowerBody.includes("recipeschemacomputer$dontwanttocompute",)
-			|| lowerBody.includes("modality lists stored in output schema",));
+	const isSchemaComputationRefused =
+		status >= 500 &&
+		(lowerBody.includes("recipeschemacomputer$dontwanttocompute") ||
+			lowerBody.includes("modality lists stored in output schema"));
 	if (isSchemaComputationRefused) {
 		return {
 			category: "validation",
@@ -445,8 +462,8 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		};
 	}
 
-	const isReadDirectoryAsFile = status >= 500
-		&& lowerBody.includes("cannot read directory as file",);
+	const isReadDirectoryAsFile =
+		status >= 500 && lowerBody.includes("cannot read directory as file");
 	if (isReadDirectoryAsFile) {
 		return {
 			category: "validation",
@@ -456,9 +473,9 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		};
 	}
 
-	const apostropheNormalizedBody = lowerBody.replace(/\\u0027|\u2019/g, "'",);
-	const isServerObjectMissingContraction = status >= 500
-		&& apostropheNormalizedBody.includes("doesn't exist",);
+	const apostropheNormalizedBody = lowerBody.replace(/\\u0027|\u2019/g, "'");
+	const isServerObjectMissingContraction =
+		status >= 500 && apostropheNormalizedBody.includes("doesn't exist");
 	if (isServerObjectMissingContraction) {
 		return {
 			category: "not_found",
@@ -467,17 +484,19 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		};
 	}
 
-	const hasServerMissingObjectToken = lowerBody.includes("package",)
-		|| lowerBody.includes("directory",);
-	const hasServerMissingObjectLanguage = lowerBody.includes("does not exist",)
-		|| lowerBody.includes("not found",);
-	const isServerFilesystemNotFoundLike = status >= 500
-		&& (lowerBody.includes("not a file",)
-			|| (hasServerMissingObjectToken && hasServerMissingObjectLanguage));
-	const isServerNotFoundLike = status >= 500
-		&& (lowerBody.includes("not found",) || lowerBody.includes("does not exist",))
-		&& ["dataset", "recipe", "scenario", "project", "folder",].some((token,) =>
-			lowerBody.includes(token,),
+	const hasServerMissingObjectToken =
+		lowerBody.includes("package") || lowerBody.includes("directory");
+	const hasServerMissingObjectLanguage =
+		lowerBody.includes("does not exist") || lowerBody.includes("not found");
+	const isServerFilesystemNotFoundLike =
+		status >= 500 &&
+		(lowerBody.includes("not a file") ||
+			(hasServerMissingObjectToken && hasServerMissingObjectLanguage));
+	const isServerNotFoundLike =
+		status >= 500 &&
+		(lowerBody.includes("not found") || lowerBody.includes("does not exist")) &&
+		["dataset", "recipe", "scenario", "project", "folder"].some((token) =>
+			lowerBody.includes(token),
 		);
 	if (isServerFilesystemNotFoundLike || isServerNotFoundLike) {
 		return {
@@ -491,10 +510,11 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 	// A parse failure is definitive even when the JDBC driver reports HTTP 500.
 	// Classify it before the transport decides whether to reissue the statement.
 	if (
-		status >= 400 && (lowerBody.includes("sqlsyntaxerrorexception",)
-			|| lowerBody.includes("sql syntax error",)
-			|| lowerBody.includes("sql compilation error",)
-			|| (lowerBody.includes("sqlite_error",) && lowerBody.includes("syntax error",)))
+		status >= 400 &&
+		(lowerBody.includes("sqlsyntaxerrorexception") ||
+			lowerBody.includes("sql syntax error") ||
+			lowerBody.includes("sql compilation error") ||
+			(lowerBody.includes("sqlite_error") && lowerBody.includes("syntax error")))
 	) {
 		return {
 			category: "validation",
@@ -503,13 +523,14 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		};
 	}
 
-	const isSqlEngineValidation = status >= 400
-		&& (lowerBody.includes("column_not_found",)
-			|| lowerBody.includes("table_not_found",)
-			|| lowerBody.includes("no_such_table",)
-			|| lowerBody.includes("no such column",)
-			|| lowerBody.includes("no such table",)
-			|| lowerBody.includes("column does not exist",));
+	const isSqlEngineValidation =
+		status >= 400 &&
+		(lowerBody.includes("column_not_found") ||
+			lowerBody.includes("table_not_found") ||
+			lowerBody.includes("no_such_table") ||
+			lowerBody.includes("no such column") ||
+			lowerBody.includes("no such table") ||
+			lowerBody.includes("column does not exist"));
 	if (isSqlEngineValidation) {
 		return {
 			category: "validation",
@@ -519,30 +540,33 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 		};
 	}
 
-	const isServerValidationLike = status >= 500
-		&& (lowerBody.includes("invalid",)
-			|| lowerBody.includes("validation",)
-			|| lowerBody.includes("bad request",)
-			|| lowerBody.includes("illegal argument",));
+	const isServerValidationLike =
+		status >= 500 &&
+		(lowerBody.includes("invalid") ||
+			lowerBody.includes("validation") ||
+			lowerBody.includes("bad request") ||
+			lowerBody.includes("illegal argument"));
 	if (isServerValidationLike) {
 		return {
 			category: "validation",
 			retryable: false,
-			retryHint: "Request appears invalid for this endpoint. Fix parameters/payload before retrying.",
+			retryHint:
+				"Request appears invalid for this endpoint. Fix parameters/payload before retrying.",
 		};
 	}
 
-	const isServerPermissionLike = status >= 500
-		&& (lowerBody.includes("not allowed to access",)
-			|| lowerBody.includes("access denied",)
-			|| (lowerBody.includes("permission",)
-				&& (lowerBody.includes("cannot use",) || lowerBody.includes("not allowed",))));
+	const isServerPermissionLike =
+		status >= 500 &&
+		(lowerBody.includes("not allowed to access") ||
+			lowerBody.includes("access denied") ||
+			(lowerBody.includes("permission") &&
+				(lowerBody.includes("cannot use") || lowerBody.includes("not allowed"))));
 	if (isServerPermissionLike) {
-		return { category: "forbidden", retryable: false, retryHint: FORBIDDEN_HINT, };
+		return { category: "forbidden", retryable: false, retryHint: FORBIDDEN_HINT };
 	}
 
 	if (status === 404) {
-		if (isBusinessAppsApiRootNotFound(lowerBody,)) {
+		if (isBusinessAppsApiRootNotFound(lowerBody)) {
 			return {
 				category: "not_found",
 				retryable: false,
@@ -550,7 +574,7 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 			};
 		}
 
-		const isHtmlGatewayResponse = isHtmlResponseBody(body,);
+		const isHtmlGatewayResponse = isHtmlResponseBody(body);
 		return {
 			category: "not_found",
 			retryable: false,
@@ -561,7 +585,7 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 	}
 
 	if (status === 401 || status === 403) {
-		return { category: "forbidden", retryable: false, retryHint: FORBIDDEN_HINT, };
+		return { category: "forbidden", retryable: false, retryHint: FORBIDDEN_HINT };
 	}
 
 	if (status === 400 || status === 409 || status === 422) {
@@ -596,7 +620,8 @@ export function classifyDataikuError(status: number, body: string,): DataikuErro
 	return {
 		category: "unknown",
 		retryable: false,
-		retryHint: "Inspect the response details and DSS logs to determine whether retry is appropriate.",
+		retryHint:
+			"Inspect the response details and DSS logs to determine whether retry is appropriate.",
 	};
 }
 
@@ -622,8 +647,8 @@ export class DataikuError extends Error {
 		requestId?: string,
 		trustedMetadata?: DataikuErrorTrustedMetadata,
 	) {
-		const details = DataikuError.buildDetails(status, body,);
-		super(details.message,);
+		const details = DataikuError.buildDetails(status, body);
+		super(details.message);
 		this.name = "DataikuError";
 		const definite = trustedMetadata?.definiteFailure === true;
 		// A client-side byte budget tripped: the same request returns the same
@@ -631,16 +656,19 @@ export class DataikuError extends Error {
 		const overBudget = statusText === RESPONSE_TOO_LARGE_STATUS_TEXT;
 		// A definite DSS refusal is not a transport/server fault: replaying it
 		// unchanged cannot succeed. Keep a more specific forbidden/not_found class.
-		const reclassify = overBudget || definite
-				&& (details.category === "transient" || details.category === "unknown"
-					|| details.category === "unexpected_response");
+		const reclassify =
+			overBudget ||
+			(definite &&
+				(details.category === "transient" ||
+					details.category === "unknown" ||
+					details.category === "unexpected_response"));
 		this.category = reclassify ? "validation" : details.category;
 		this.retryable = reclassify ? false : details.retryable;
 		this.retryHint = overBudget
 			? RESPONSE_TOO_LARGE_HINT
 			: reclassify
-			? DEFINITE_FAILURE_HINT
-			: details.retryHint;
+				? DEFINITE_FAILURE_HINT
+				: details.retryHint;
 		this.retry = retry;
 		this.requestId = requestId;
 		this.trustedTarget = trustedMetadata?.target;
@@ -650,26 +678,26 @@ export class DataikuError extends Error {
 	}
 	/** Status line only: never echoes response body text. */
 	public get safeMessage(): string {
-		return `${this.status} ${canonicalStatusText(this.status,)}`;
+		return `${this.status} ${canonicalStatusText(this.status)}`;
 	}
 
 	/** The DSS message part of `message` (HTML summarized, server paths stripped, bounded). */
 	public get summary(): string {
-		return this.message.slice(this.safeMessage.length + 2,);
+		return this.message.slice(this.safeMessage.length + 2);
 	}
 
-	private static extractSummary(status: number, body: string,): string {
-		if (isIntermediaryAuthPage(status, body,)) {
-			return summarizeHtmlErrorBody(body, "an intermediary, not DSS",);
+	private static extractSummary(status: number, body: string): string {
+		if (isIntermediaryAuthPage(status, body)) {
+			return summarizeHtmlErrorBody(body, "an intermediary, not DSS");
 		}
 		try {
-			const parsed = JSON.parse(body,);
-			if (parsed.message) return summarizeErrorText(String(parsed.message,),);
+			const parsed = JSON.parse(body);
+			if (parsed.message) return summarizeErrorText(String(parsed.message));
 		} catch {
 			// not JSON — use raw body
 		}
 		if (!body) return "(empty response body)";
-		return summarizeErrorText(body,);
+		return summarizeErrorText(body);
 	}
 
 	/**
@@ -679,12 +707,15 @@ export class DataikuError extends Error {
 	private static buildDetails(
 		status: number,
 		body: string,
-	): { message: string; } & DataikuErrorTaxonomy {
+	): { message: string } & DataikuErrorTaxonomy {
 		return {
-			...classifyDataikuError(status, body,),
-			message: `${status} ${canonicalStatusText(status,)}: ${
-				DataikuError.extractSummary(status, body,).replace(/\s+/g, " ",).trim()
-			}`,
+			...classifyDataikuError(status, body),
+			message: `${status} ${canonicalStatusText(status)}: ${DataikuError.extractSummary(
+				status,
+				body,
+			)
+				.replace(/\s+/g, " ")
+				.trim()}`,
 		};
 	}
 }
@@ -694,14 +725,14 @@ export class DataikuError extends Error {
  * presence proves DSS itself handled the request, unlike a proxy or transport
  * failure.
  */
-export function dssErrorType(error: DataikuError,): string | undefined {
+export function dssErrorType(error: DataikuError): string | undefined {
 	let parsed: unknown;
 	try {
-		parsed = JSON.parse(error.body,);
+		parsed = JSON.parse(error.body);
 	} catch {
 		return undefined;
 	}
-	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed,)) return undefined;
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
 	const type = (parsed as Record<string, unknown>).errorType;
 	return typeof type === "string" && type.trim() !== "" ? type : undefined;
 }
@@ -711,7 +742,7 @@ export function dssErrorType(error: DataikuError,): string | undefined {
  * operation (not retryable, never an ambiguous mutation), with a hint naming
  * the recovery.
  */
-export function definiteDssFailure(error: DataikuError, retryHint: string,): DataikuError {
+export function definiteDssFailure(error: DataikuError, retryHint: string): DataikuError {
 	const failure = new DataikuError(
 		error.status,
 		error.statusText,

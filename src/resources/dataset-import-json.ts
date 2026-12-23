@@ -36,14 +36,14 @@ const INTEGER_SOURCE = /^-?\d+$/;
 let sourceTextSupported: boolean | undefined;
 
 /** `JSON.parse` must hand reviver callbacks the number's source text; refuse to import without it. */
-function assertSourceTextSupport(datasetName: string,): void {
+function assertSourceTextSupport(datasetName: string): void {
 	if (sourceTextSupported === undefined) {
 		let seen: string | undefined;
 		try {
-			JSON.parse("12345678901234567890", (_key, value, context?: { source?: string; },) => {
+			JSON.parse("12345678901234567890", (_key, value, context?: { source?: string }) => {
 				seen = context?.source;
 				return value;
-			},);
+			});
 		} catch {
 			seen = undefined;
 		}
@@ -59,12 +59,10 @@ function assertSourceTextSupport(datasetName: string,): void {
 }
 
 /** Parse JSON keeping every number as its source text; a failure never echoes the content. */
-function parseJson(text: string, datasetName: string, where: string, hint?: string,): unknown {
+function parseJson(text: string, datasetName: string, where: string, hint?: string): unknown {
 	try {
-		return JSON.parse(
-			text,
-			(_key, value, context?: { source?: string; },) =>
-				typeof value === "number" ? new RawNumber(context?.source ?? String(value,),) : value,
+		return JSON.parse(text, (_key, value, context?: { source?: string }) =>
+			typeof value === "number" ? new RawNumber(context?.source ?? String(value)) : value,
 		);
 	} catch (error) {
 		throw invalidInput(
@@ -77,8 +75,8 @@ function parseJson(text: string, datasetName: string, where: string, hint?: stri
 	}
 }
 
-function plainObject(value: unknown,): value is Record<string, unknown> {
-	return cellShape(value,) === CELL_OBJECT;
+function plainObject(value: unknown): value is Record<string, unknown> {
+	return cellShape(value) === CELL_OBJECT;
 }
 
 /** Records of a JSON array of objects (`json`) or of one JSON object per line (`jsonl`). */
@@ -95,11 +93,11 @@ function readRecords(
 			"JSON file",
 			"If the file holds one record per line, pass --format jsonl.",
 		);
-		if (!Array.isArray(parsed,)) {
+		if (!Array.isArray(parsed)) {
 			throw invalidInput(
 				"JSON file must be a top-level array of objects.",
 				datasetName,
-				plainObject(parsed,)
+				plainObject(parsed)
 					? "A wrapped document (an object holding the array) is not unwrapped; extract the array, or pass --format jsonl for one object per line."
 					: undefined,
 			);
@@ -111,15 +109,15 @@ function readRecords(
 				"Split the file, or load larger tables through a connection-backed dataset or a recipe.",
 			);
 		}
-		parsed.forEach((item: unknown, index,) => {
-			if (!plainObject(item,)) {
-				throw invalidInput(`JSON record ${index + 1} is not an object.`, datasetName,);
+		parsed.forEach((item: unknown, index) => {
+			if (!plainObject(item)) {
+				throw invalidInput(`JSON record ${index + 1} is not an object.`, datasetName);
 			}
-			records.push(item,);
-		},);
+			records.push(item);
+		});
 		return records;
 	}
-	const lines = text.split("\n",);
+	const lines = text.split("\n");
 	if (lines.length > MAX_DERIVED_RECORDS + 1) {
 		throw invalidInput(
 			`JSON Lines file has more than ${MAX_DERIVED_RECORDS} lines; import-file accepts at most ${MAX_DERIVED_RECORDS} records.`,
@@ -127,24 +125,24 @@ function readRecords(
 			"Split the file, or load larger tables through a connection-backed dataset or a recipe.",
 		);
 	}
-	lines.forEach((raw, index,) => {
-		const line = raw.endsWith("\r",) ? raw.slice(0, -1,) : raw;
+	lines.forEach((raw, index) => {
+		const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
 		if (line.trim() === "") return;
-		const parsed = parseJson(line, datasetName, `JSON Lines line ${index + 1}`,);
-		if (!plainObject(parsed,)) {
+		const parsed = parseJson(line, datasetName, `JSON Lines line ${index + 1}`);
+		if (!plainObject(parsed)) {
 			throw invalidInput(
 				`JSON Lines line ${index + 1} is not an object.`,
 				datasetName,
 				"Each line must hold one JSON object; a pretty-printed array belongs to --format json.",
 			);
 		}
-		records.push(parsed,);
-	},);
+		records.push(parsed);
+	});
 	return records;
 }
 
 /** DSS storage type for a column given the value kinds seen in it. */
-function inferType(kinds: number,): string {
+function inferType(kinds: number): string {
 	const scalar = kinds & (KIND_STRING | KIND_INTEGER | KIND_DECIMAL | KIND_BOOLEAN);
 	const nested = kinds & (KIND_OBJECT | KIND_ARRAY);
 	if (nested === 0 && scalar === 0) return "string";
@@ -173,14 +171,14 @@ export interface DerivedAnalysis {
 function buildTable(
 	records: ReadonlyArray<Record<string, unknown>>,
 	datasetName: string,
-): { table: DerivedTable; kinds: number[]; } {
+): { table: DerivedTable; kinds: number[] } {
 	const rows = records.length;
 	const index = new Map<string, number>();
 	const columns: DerivedColumn[] = [];
 	const kinds: number[] = [];
-	records.forEach((record, row,) => {
-		for (const key of Object.keys(record,)) {
-			let position = index.get(key,);
+	records.forEach((record, row) => {
+		for (const key of Object.keys(record)) {
+			let position = index.get(key);
 			if (position === undefined) {
 				if (columns.length >= MAX_DERIVED_COLUMNS) {
 					throw invalidInput(
@@ -197,25 +195,25 @@ function buildTable(
 					);
 				}
 				position = columns.length;
-				index.set(key, position,);
+				index.set(key, position);
 				columns.push({
 					name: key,
 					type: "string",
-					texts: Array.from({ length: rows, }, () => null as string | null,),
-					shapes: new Uint8Array(rows,),
-				},);
-				kinds.push(0,);
+					texts: Array.from({ length: rows }, () => null as string | null),
+					shapes: new Uint8Array(rows),
+				});
+				kinds.push(0);
 			}
 			const value = record[key];
-			const shape = cellShape(value,);
+			const shape = cellShape(value);
 			if (shape === CELL_NULL) continue;
 			const column = columns[position];
 			column.shapes[row] = shape;
 			if (shape === CELL_ARRAY) {
-				column.texts[row] = toJsonText(value, datasetName, key,);
+				column.texts[row] = toJsonText(value, datasetName, key);
 				kinds[position] |= KIND_ARRAY;
 			} else if (shape === CELL_OBJECT) {
-				column.texts[row] = toJsonText(value, datasetName, key,);
+				column.texts[row] = toJsonText(value, datasetName, key);
 				kinds[position] |= KIND_OBJECT;
 			} else if (typeof value === "string") {
 				column.texts[row] = value;
@@ -226,11 +224,11 @@ function buildTable(
 			} else {
 				const source = (value as RawNumber).source;
 				column.texts[row] = source;
-				if (INTEGER_SOURCE.test(source,)) {
+				if (INTEGER_SOURCE.test(source)) {
 					kinds[position] |= KIND_INTEGER;
 					if (source.length > 15) {
 						kinds[position] |= KIND_WIDE_INTEGER;
-						const big = BigInt(source,);
+						const big = BigInt(source);
 						if (big < INT64_MIN || big > INT64_MAX) kinds[position] |= KIND_HUGE_INTEGER;
 					}
 				} else {
@@ -238,8 +236,8 @@ function buildTable(
 				}
 			}
 		}
-	},);
-	return { table: { columns, rows, }, kinds, };
+	});
+	return { table: { columns, rows }, kinds };
 }
 
 /**
@@ -263,14 +261,12 @@ export function analyzeJsonImport(
 	datasetName: string,
 	explicitColumns?: readonly ImportColumn[],
 ): DerivedAnalysis {
-	assertSourceTextSupport(datasetName,);
-	const bomRemoved = bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB
-		&& bytes[2] === 0xBF;
+	assertSourceTextSupport(datasetName);
+	const bomRemoved =
+		bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
 	let text: string;
 	try {
-		text = new TextDecoder("utf-8", { fatal: true, },).decode(
-			bomRemoved ? bytes.subarray(3,) : bytes,
-		);
+		text = new TextDecoder("utf-8", { fatal: true }).decode(bomRemoved ? bytes.subarray(3) : bytes);
 	} catch {
 		throw invalidInput(
 			"JSON file is not valid UTF-8.",
@@ -279,27 +275,26 @@ export function analyzeJsonImport(
 		);
 	}
 	const label = format === "json" ? "JSON" : "JSON Lines";
-	const records = readRecords(text, format, datasetName,);
+	const records = readRecords(text, format, datasetName);
 	if (records.length === 0) {
-		throw invalidInput(`${label} file has no records.`, datasetName,);
+		throw invalidInput(`${label} file has no records.`, datasetName);
 	}
-	const { table, kinds, } = buildTable(records, datasetName,);
-	assertDerivedColumnNames(table.columns.map((column,) => column.name,), datasetName, label,);
-	table.columns.forEach((column, position,) => {
-		column.type = inferType(kinds[position],);
-	},);
-	const { columns, order, } = resolveColumnOrder(
-		table.columns,
+	const { table, kinds } = buildTable(records, datasetName);
+	assertDerivedColumnNames(
+		table.columns.map((column) => column.name),
 		datasetName,
 		label,
-		explicitColumns,
 	);
-	verifyDerivedCells(table, columns, order, datasetName, label,);
+	table.columns.forEach((column, position) => {
+		column.type = inferType(kinds[position]);
+	});
+	const { columns, order } = resolveColumnOrder(table.columns, datasetName, label, explicitColumns);
+	verifyDerivedCells(table, columns, order, datasetName, label);
 	return {
 		columns,
 		schemaSource: explicitColumns ? "explicit" : "inferred",
 		rows: table.rows,
-		payload: writeCanonicalCsv(table, columns, order, datasetName,),
+		payload: writeCanonicalCsv(table, columns, order, datasetName),
 		bomRemoved,
 	};
 }

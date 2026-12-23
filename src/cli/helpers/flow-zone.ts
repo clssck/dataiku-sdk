@@ -1,10 +1,10 @@
-import type { DataikuClient, } from "../../client.js";
-import { ClientValidationError, } from "../../errors.js";
-import type { FlowZoneItemInput, } from "../../resources/flow-zones.js";
-import type { FlowZone, FlowZoneObjectType, FlowZonePosition, } from "../../schemas.js";
-import type { NormalizedFlowMap, NormalizedFlowNode, } from "../../utils/flow-map.js";
-import { asRecord, } from "../../utils/records.js";
-import { compareStrings, } from "../../utils/stable-hash.js";
+import type { DataikuClient } from "../../client.js";
+import { ClientValidationError } from "../../errors.js";
+import type { FlowZoneItemInput } from "../../resources/flow-zones.js";
+import type { FlowZone, FlowZoneObjectType, FlowZonePosition } from "../../schemas.js";
+import type { NormalizedFlowMap, NormalizedFlowNode } from "../../utils/flow-map.js";
+import { asRecord } from "../../utils/records.js";
+import { compareStrings } from "../../utils/stable-hash.js";
 import {
 	finiteNumberField,
 	jsonInput,
@@ -14,46 +14,44 @@ import {
 	requiredStringArray,
 	splitCsvFlag,
 } from "../coerce.js";
-import { commandUsage, } from "../syntax.js";
-import { UsageError, } from "../usage.js";
+import { commandUsage } from "../syntax.js";
+import { UsageError } from "../usage.js";
 
-export function flowZoneId(value: string,): string {
+export function flowZoneId(value: string): string {
 	const trimmed = value.trim();
-	if (!trimmed) throw new UsageError("Flow zone id must not be empty.",);
+	if (!trimmed) throw new UsageError("Flow zone id must not be empty.");
 	return trimmed;
 }
 
-export function flowZoneName(value: string | boolean | undefined,): string {
+export function flowZoneName(value: string | boolean | undefined): string {
 	if (typeof value !== "string" || value.trim().length === 0) {
-		throw new UsageError(
-			`--name is required. Usage: ${commandUsage("flow-zone", "create",)}`,
-		);
+		throw new UsageError(`--name is required. Usage: ${commandUsage("flow-zone", "create")}`);
 	}
 	return value.trim();
 }
 
-export function flowZoneColor(value: string | boolean | undefined,): string | undefined {
+export function flowZoneColor(value: string | boolean | undefined): string | undefined {
 	if (value === undefined) return undefined;
-	if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value.trim(),)) {
-		throw new UsageError("--color must be a hex color like #2ab1ac.",);
+	if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value.trim())) {
+		throw new UsageError("--color must be a hex color like #2ab1ac.");
 	}
 	return value.trim();
 }
 
-export function flowZoneObjectType(value: string,): FlowZoneObjectType {
-	const normalized = value.trim().toUpperCase().replace(/-/g, "_",);
+export function flowZoneObjectType(value: string): FlowZoneObjectType {
+	const normalized = value.trim().toUpperCase().replace(/-/g, "_");
 	if (normalized === "FOLDER") return "MANAGED_FOLDER";
 	if (normalized === "MODEL_EVAL_STORE") return "MODEL_EVALUATION_STORE";
 	if (normalized === "KNOWLEDGE_BANK") return "RETRIEVABLE_KNOWLEDGE";
 	if (
-		normalized === "DATASET"
-		|| normalized === "MANAGED_FOLDER"
-		|| normalized === "SAVED_MODEL"
-		|| normalized === "RECIPE"
-		|| normalized === "MODEL_EVALUATION_STORE"
-		|| normalized === "STREAMING_ENDPOINT"
-		|| normalized === "LABELING_TASK"
-		|| normalized === "RETRIEVABLE_KNOWLEDGE"
+		normalized === "DATASET" ||
+		normalized === "MANAGED_FOLDER" ||
+		normalized === "SAVED_MODEL" ||
+		normalized === "RECIPE" ||
+		normalized === "MODEL_EVALUATION_STORE" ||
+		normalized === "STREAMING_ENDPOINT" ||
+		normalized === "LABELING_TASK" ||
+		normalized === "RETRIEVABLE_KNOWLEDGE"
 	) {
 		return normalized;
 	}
@@ -69,49 +67,51 @@ export function addFlowZoneFlagItems(
 	flagName: string,
 	objectType: FlowZoneObjectType,
 ): void {
-	for (const objectId of splitCsvFlag(flags[flagName],)) {
-		items.push({ objectId, objectType, },);
+	for (const objectId of splitCsvFlag(flags[flagName])) {
+		items.push({ objectId, objectType });
 	}
 }
 
-export function parseFlowZoneObject(value: string,): FlowZoneItemInput {
-	const parts = value.split(":",).map((part,) => part.trim(),).filter((part,) => part.length > 0,);
+export function parseFlowZoneObject(value: string): FlowZoneItemInput {
+	const parts = value
+		.split(":")
+		.map((part) => part.trim())
+		.filter((part) => part.length > 0);
 	if (parts.length === 2) {
-		return { objectType: flowZoneObjectType(parts[0],), objectId: parts[1], };
+		return { objectType: flowZoneObjectType(parts[0]), objectId: parts[1] };
 	}
 	if (parts.length === 3) {
-		return { projectKey: parts[0], objectType: flowZoneObjectType(parts[1],), objectId: parts[2], };
+		return { projectKey: parts[0], objectType: flowZoneObjectType(parts[1]), objectId: parts[2] };
 	}
-	throw new UsageError(
-		`Invalid --object value: ${value}. Use TYPE:ID or PROJECT_KEY:TYPE:ID.`,
-	);
+	throw new UsageError(`Invalid --object value: ${value}. Use TYPE:ID or PROJECT_KEY:TYPE:ID.`);
 }
 
-export function flowZoneMoveItems(flags: Record<string, string | boolean>,): FlowZoneItemInput[] {
+export function flowZoneMoveItems(flags: Record<string, string | boolean>): FlowZoneItemInput[] {
 	const items: FlowZoneItemInput[] = [];
-	addFlowZoneFlagItems(items, flags, "dataset", "DATASET",);
-	addFlowZoneFlagItems(items, flags, "recipe", "RECIPE",);
-	addFlowZoneFlagItems(items, flags, "folder", "MANAGED_FOLDER",);
-	addFlowZoneFlagItems(items, flags, "saved-model", "SAVED_MODEL",);
-	addFlowZoneFlagItems(items, flags, "model-evaluation-store", "MODEL_EVALUATION_STORE",);
-	addFlowZoneFlagItems(items, flags, "streaming-endpoint", "STREAMING_ENDPOINT",);
-	addFlowZoneFlagItems(items, flags, "labeling-task", "LABELING_TASK",);
-	addFlowZoneFlagItems(items, flags, "knowledge-bank", "RETRIEVABLE_KNOWLEDGE",);
-	for (const value of splitCsvFlag(flags["object"],)) {
-		items.push(parseFlowZoneObject(value,),);
+	addFlowZoneFlagItems(items, flags, "dataset", "DATASET");
+	addFlowZoneFlagItems(items, flags, "recipe", "RECIPE");
+	addFlowZoneFlagItems(items, flags, "folder", "MANAGED_FOLDER");
+	addFlowZoneFlagItems(items, flags, "saved-model", "SAVED_MODEL");
+	addFlowZoneFlagItems(items, flags, "model-evaluation-store", "MODEL_EVALUATION_STORE");
+	addFlowZoneFlagItems(items, flags, "streaming-endpoint", "STREAMING_ENDPOINT");
+	addFlowZoneFlagItems(items, flags, "labeling-task", "LABELING_TASK");
+	addFlowZoneFlagItems(items, flags, "knowledge-bank", "RETRIEVABLE_KNOWLEDGE");
+	for (const value of splitCsvFlag(flags["object"])) {
+		items.push(parseFlowZoneObject(value));
 	}
 	return items;
 }
 
-export function flowZoneItems(zone: FlowZone,): FlowZoneItemInput[] {
-	return [...(zone.items ?? []), ...(zone.shared ?? []),];
+export function flowZoneItems(zone: FlowZone): FlowZoneItemInput[] {
+	return [...(zone.items ?? []), ...(zone.shared ?? [])];
 }
 
-export function flowZoneContains(zone: FlowZone, object: FlowZoneItemInput,): boolean {
-	return flowZoneItems(zone,).some((item,) =>
-		item.objectId === object.objectId
-		&& item.objectType === object.objectType
-		&& (object.projectKey === undefined || item.projectKey === object.projectKey),
+export function flowZoneContains(zone: FlowZone, object: FlowZoneItemInput): boolean {
+	return flowZoneItems(zone).some(
+		(item) =>
+			item.objectId === object.objectId &&
+			item.objectType === object.objectType &&
+			(object.projectKey === undefined || item.projectKey === object.projectKey),
 	);
 }
 
@@ -119,19 +119,19 @@ export function flowZoneSummary(
 	zone: FlowZone,
 	object?: FlowZoneItemInput,
 ): Record<string, unknown> {
-	const items = flowZoneItems(zone,);
+	const items = flowZoneItems(zone);
 	return {
 		id: zone.id,
 		name: zone.name,
 		itemCount: items.length,
-		...(object ? { containsMatchingObject: flowZoneContains(zone, object,), } : {}),
+		...(object ? { containsMatchingObject: flowZoneContains(zone, object) } : {}),
 	};
 }
 
-export function flowZoneDetailSummary(zone: FlowZone,): Record<string, unknown> {
+export function flowZoneDetailSummary(zone: FlowZone): Record<string, unknown> {
 	return {
-		...flowZoneSummary(zone,),
-		items: flowZoneItems(zone,),
+		...flowZoneSummary(zone),
+		items: flowZoneItems(zone),
 	};
 }
 
@@ -171,36 +171,33 @@ export interface FlowZoneOrganizeValidationIndex {
 	folders: Set<string>;
 }
 
-export function flowZonePlanColor(value: unknown, source: string,): string | undefined {
+export function flowZonePlanColor(value: unknown, source: string): string | undefined {
 	if (value === undefined) return undefined;
-	if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value.trim(),)) {
-		throw new UsageError(`${source} must be a hex color like #2ab1ac.`, "validation_failed",);
+	if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value.trim())) {
+		throw new UsageError(`${source} must be a hex color like #2ab1ac.`, "validation_failed");
 	}
 	return value.trim();
 }
 
-export function flowZonePlanPosition(
-	value: unknown,
-	source: string,
-): FlowZonePosition | undefined {
+export function flowZonePlanPosition(value: unknown, source: string): FlowZonePosition | undefined {
 	if (value === undefined) return undefined;
-	const record = asRecord(value,);
+	const record = asRecord(value);
 	if (!record) {
-		throw new UsageError(`${source} must be an object with x and y.`, "validation_failed",);
+		throw new UsageError(`${source} must be an object with x and y.`, "validation_failed");
 	}
 	return {
-		x: finiteNumberField(record, "x", source,),
-		y: finiteNumberField(record, "y", source,),
+		x: finiteNumberField(record, "x", source),
+		y: finiteNumberField(record, "y", source),
 	};
 }
 
-export function flowZoneCurrentPosition(zone: FlowZone,): FlowZonePosition | undefined {
-	const position = asRecord(zone.position,);
+export function flowZoneCurrentPosition(zone: FlowZone): FlowZonePosition | undefined {
+	const position = asRecord(zone.position);
 	if (!position) return undefined;
 	const x = position.x;
 	const y = position.y;
-	return typeof x === "number" && Number.isFinite(x,) && typeof y === "number" && Number.isFinite(y,)
-		? { x, y, }
+	return typeof x === "number" && Number.isFinite(x) && typeof y === "number" && Number.isFinite(y)
+		? { x, y }
 		: undefined;
 }
 
@@ -212,27 +209,27 @@ export function flowZoneSamePosition(
 	return a.x === b.x && a.y === b.y;
 }
 
-export function parseFlowZonePlanItem(value: unknown, source: string,): FlowZoneItemInput {
-	if (typeof value === "string") return parseFlowZoneObject(value,);
-	const record = asRecord(value,);
+export function parseFlowZonePlanItem(value: unknown, source: string): FlowZoneItemInput {
+	if (typeof value === "string") return parseFlowZoneObject(value);
+	const record = asRecord(value);
 	if (!record) {
-		throw new UsageError(`${source} must be TYPE:ID or an object.`, "validation_failed",);
+		throw new UsageError(`${source} must be TYPE:ID or an object.`, "validation_failed");
 	}
-	const object = optionalStringField(record, ["object",],);
-	if (object) return parseFlowZoneObject(object,);
-	const objectType = optionalStringField(record, ["objectType", "type",],);
-	const objectId = optionalStringField(record, ["objectId", "id", "name",],);
+	const object = optionalStringField(record, ["object"]);
+	if (object) return parseFlowZoneObject(object);
+	const objectType = optionalStringField(record, ["objectType", "type"]);
+	const objectId = optionalStringField(record, ["objectId", "id", "name"]);
 	if (!objectType || !objectId) {
 		throw new UsageError(
 			`${source} must include objectType/type and objectId/id, or object as TYPE:ID.`,
 			"validation_failed",
 		);
 	}
-	const projectKey = optionalStringField(record, ["projectKey", "project",],);
+	const projectKey = optionalStringField(record, ["projectKey", "project"]);
 	return {
-		objectType: flowZoneObjectType(objectType,),
+		objectType: flowZoneObjectType(objectType),
 		objectId,
-		...(projectKey ? { projectKey, } : {}),
+		...(projectKey ? { projectKey } : {}),
 	};
 }
 
@@ -244,97 +241,97 @@ export function addFlowZonePlanTypedItems(
 	source: string,
 ): void {
 	if (record[key] === undefined) return;
-	for (const objectId of requiredStringArray(record[key], `${source}.${key}`,)) {
-		items.push({ objectType, objectId, },);
+	for (const objectId of requiredStringArray(record[key], `${source}.${key}`)) {
+		items.push({ objectType, objectId });
 	}
 }
 
-export function flowZoneItemKey(item: FlowZoneItemInput,): string {
-	return `${item.projectKey ?? ""}\0${flowZoneLocalKey(item,)}`;
+export function flowZoneItemKey(item: FlowZoneItemInput): string {
+	return `${item.projectKey ?? ""}\0${flowZoneLocalKey(item)}`;
 }
 
-export function flowZonePlanLabel(plan: FlowZoneOrganizeZonePlan,): string {
+export function flowZonePlanLabel(plan: FlowZoneOrganizeZonePlan): string {
 	return plan.id ?? plan.name ?? "<unknown>";
 }
 
-export function dedupeFlowZonePlanItems(items: FlowZoneItemInput[],): FlowZoneItemInput[] {
+export function dedupeFlowZonePlanItems(items: FlowZoneItemInput[]): FlowZoneItemInput[] {
 	const seen = new Set<string>();
 	const result: FlowZoneItemInput[] = [];
 	for (const item of items) {
-		const key = flowZoneItemKey(item,);
-		if (seen.has(key,)) continue;
-		seen.add(key,);
-		result.push(item,);
+		const key = flowZoneItemKey(item);
+		if (seen.has(key)) continue;
+		seen.add(key);
+		result.push(item);
 	}
 	return result;
 }
 
-export function flowZonePlanItemKeys(plan: FlowZoneOrganizePlan,): Set<string> {
+export function flowZonePlanItemKeys(plan: FlowZoneOrganizePlan): Set<string> {
 	const keys = new Set<string>();
 	for (const zone of plan.zones) {
-		for (const item of zone.items) keys.add(flowZoneItemKey(item,),);
+		for (const item of zone.items) keys.add(flowZoneItemKey(item));
 	}
 	return keys;
 }
 
-export function validateUniqueFlowZoneAssignments(plan: FlowZoneOrganizePlan,): void {
+export function validateUniqueFlowZoneAssignments(plan: FlowZoneOrganizePlan): void {
 	const seen = new Map<string, string>();
 	for (const zone of plan.zones) {
-		const label = flowZonePlanLabel(zone,);
+		const label = flowZonePlanLabel(zone);
 		for (const item of zone.items) {
-			const key = flowZoneItemKey(item,);
-			const previous = seen.get(key,);
+			const key = flowZoneItemKey(item);
+			const previous = seen.get(key);
 			if (previous) {
 				throw new UsageError(
 					`Flow object ${item.objectType}:${item.objectId} is assigned to both "${previous}" and "${label}".`,
 					"validation_failed",
 				);
 			}
-			seen.set(key, label,);
+			seen.set(key, label);
 		}
 	}
 }
 
-export function parseFlowZoneOrganizePlan(input: Record<string, unknown>,): FlowZoneOrganizePlan {
+export function parseFlowZoneOrganizePlan(input: Record<string, unknown>): FlowZoneOrganizePlan {
 	const zones = input.zones;
-	if (!Array.isArray(zones,)) {
+	if (!Array.isArray(zones)) {
 		throw new UsageError(
 			"Flow zone organize plan must include a zones array.",
 			"validation_failed",
 		);
 	}
-	const topologyFingerprint = optionalStringField(input, ["topologyFingerprint",],);
-	if (topologyFingerprint !== undefined && !/^[0-9a-f]{64}$/.test(topologyFingerprint,)) {
+	const topologyFingerprint = optionalStringField(input, ["topologyFingerprint"]);
+	if (topologyFingerprint !== undefined && !/^[0-9a-f]{64}$/.test(topologyFingerprint)) {
 		throw new UsageError(
 			"topologyFingerprint must be a lowercase SHA-256 hash.",
 			"validation_failed",
 		);
 	}
 	const plan: FlowZoneOrganizePlan = {
-		...(topologyFingerprint ? { topologyFingerprint, } : {}),
-		zones: zones.map((value, index,) => {
+		...(topologyFingerprint ? { topologyFingerprint } : {}),
+		zones: zones.map((value, index) => {
 			const source = `zones[${index}]`;
-			const record = asRecord(value,);
-			if (!record) throw new UsageError(`${source} must be an object.`, "validation_failed",);
-			const id = optionalStringField(record, ["id", "zoneId",],);
-			const name = optionalStringField(record, ["name",],);
+			const record = asRecord(value);
+			if (!record) throw new UsageError(`${source} must be an object.`, "validation_failed");
+			const id = optionalStringField(record, ["id", "zoneId"]);
+			const name = optionalStringField(record, ["name"]);
 			if (!id && !name) {
-				throw new UsageError(`${source} must include name or id.`, "validation_failed",);
+				throw new UsageError(`${source} must include name or id.`, "validation_failed");
 			}
 			const items: FlowZoneItemInput[] = [];
 			const rawItems = record.items ?? record.objects;
 			if (rawItems !== undefined) {
-				if (!Array.isArray(rawItems,)) {
-					throw new UsageError(`${source}.items must be an array.`, "validation_failed",);
+				if (!Array.isArray(rawItems)) {
+					throw new UsageError(`${source}.items must be an array.`, "validation_failed");
 				}
-				rawItems.forEach((item, itemIndex,) => {
-					items.push(parseFlowZonePlanItem(item, `${source}.items[${itemIndex}]`,),);
-				},);
+				rawItems.forEach((item, itemIndex) => {
+					items.push(parseFlowZonePlanItem(item, `${source}.items[${itemIndex}]`));
+				});
 			}
-			addFlowZonePlanTypedItems(items, record, "datasets", "DATASET", source,);
-			addFlowZonePlanTypedItems(items, record, "recipes", "RECIPE", source,);
-			addFlowZonePlanTypedItems(items, record, "folders", "MANAGED_FOLDER", source,);
-			addFlowZonePlanTypedItems(items, record, "savedModels", "SAVED_MODEL", source,);
+			addFlowZonePlanTypedItems(items, record, "datasets", "DATASET", source);
+			addFlowZonePlanTypedItems(items, record, "recipes", "RECIPE", source);
+			addFlowZonePlanTypedItems(items, record, "folders", "MANAGED_FOLDER", source);
+			addFlowZonePlanTypedItems(items, record, "savedModels", "SAVED_MODEL", source);
 			addFlowZonePlanTypedItems(
 				items,
 				record,
@@ -342,29 +339,23 @@ export function parseFlowZoneOrganizePlan(input: Record<string, unknown>,): Flow
 				"MODEL_EVALUATION_STORE",
 				source,
 			);
-			addFlowZonePlanTypedItems(
-				items,
-				record,
-				"streamingEndpoints",
-				"STREAMING_ENDPOINT",
-				source,
-			);
-			addFlowZonePlanTypedItems(items, record, "labelingTasks", "LABELING_TASK", source,);
-			addFlowZonePlanTypedItems(items, record, "knowledgeBanks", "RETRIEVABLE_KNOWLEDGE", source,);
+			addFlowZonePlanTypedItems(items, record, "streamingEndpoints", "STREAMING_ENDPOINT", source);
+			addFlowZonePlanTypedItems(items, record, "labelingTasks", "LABELING_TASK", source);
+			addFlowZonePlanTypedItems(items, record, "knowledgeBanks", "RETRIEVABLE_KNOWLEDGE", source);
 			return {
-				...(id ? { id, } : {}),
-				...(name ? { name, } : {}),
+				...(id ? { id } : {}),
+				...(name ? { name } : {}),
 				...(record.color !== undefined
-					? { color: flowZonePlanColor(record.color, `${source}.color`,), }
+					? { color: flowZonePlanColor(record.color, `${source}.color`) }
 					: {}),
 				...(record.position !== undefined
-					? { position: flowZonePlanPosition(record.position, `${source}.position`,), }
+					? { position: flowZonePlanPosition(record.position, `${source}.position`) }
 					: {}),
-				items: dedupeFlowZonePlanItems(items,),
+				items: dedupeFlowZonePlanItems(items),
 			};
-		},),
+		}),
 	};
-	validateUniqueFlowZoneAssignments(plan,);
+	validateUniqueFlowZoneAssignments(plan);
 	return plan;
 }
 
@@ -372,16 +363,17 @@ export function readFlowZoneOrganizePlan(
 	flags: Record<string, string | boolean>,
 	usage: string,
 ): FlowZoneOrganizePlan {
-	const data = typeof flags["file"] === "string"
-		? parseJsonObject(readInputText(flags["file"], "--file",), flags["file"],)
-		: jsonInput(flags,);
+	const data =
+		typeof flags["file"] === "string"
+			? parseJsonObject(readInputText(flags["file"], "--file"), flags["file"])
+			: jsonInput(flags);
 	if (!data) {
 		throw new UsageError(
 			`--data, --data-file, --file, or --stdin is required. Usage: ${usage}`,
 			"missing_required_flag",
 		);
 	}
-	return parseFlowZoneOrganizePlan(data,);
+	return parseFlowZoneOrganizePlan(data);
 }
 
 export function findFlowZoneForPlan(
@@ -389,11 +381,11 @@ export function findFlowZoneForPlan(
 	plan: FlowZoneOrganizeZonePlan,
 ): FlowZone | undefined {
 	if (plan.id) {
-		const byId = zones.find((zone,) => zone.id === plan.id,);
+		const byId = zones.find((zone) => zone.id === plan.id);
 		if (byId) return byId;
 	}
 	if (!plan.name) return undefined;
-	const byName = zones.filter((zone,) => zone.name === plan.name,);
+	const byName = zones.filter((zone) => zone.name === plan.name);
 	if (byName.length > 1) {
 		throw new UsageError(
 			`Multiple flow zones named "${plan.name}" exist; use id.`,
@@ -414,12 +406,12 @@ export function ensureFlowZonePlanTarget(
 	);
 }
 
-export function flowZoneExplicitItems(zone: FlowZone,): FlowZoneItemInput[] {
-	return (zone.items ?? []).map((item,) => ({
+export function flowZoneExplicitItems(zone: FlowZone): FlowZoneItemInput[] {
+	return (zone.items ?? []).map((item) => ({
 		objectId: item.objectId,
 		objectType: item.objectType,
-		...(item.projectKey ? { projectKey: item.projectKey, } : {}),
-	}),);
+		...(item.projectKey ? { projectKey: item.projectKey } : {}),
+	}));
 }
 
 export function flowZonePlanFromZones(
@@ -428,20 +420,20 @@ export function flowZonePlanFromZones(
 ): FlowZoneOrganizePlan {
 	return {
 		topologyFingerprint,
-		zones: [...zones,]
-			.sort((a, b,) => compareStrings(a.id, b.id,),)
-			.map((zone,) => {
-				const position = flowZoneCurrentPosition(zone,);
+		zones: [...zones]
+			.sort((a, b) => compareStrings(a.id, b.id))
+			.map((zone) => {
+				const position = flowZoneCurrentPosition(zone);
 				return {
 					id: zone.id,
 					name: zone.name,
-					...(zone.color ? { color: zone.color, } : {}),
-					...(position ? { position, } : {}),
-					items: flowZoneExplicitItems(zone,).sort((a, b,) =>
-						compareStrings(flowZoneItemKey(a,), flowZoneItemKey(b,),),
+					...(zone.color ? { color: zone.color } : {}),
+					...(position ? { position } : {}),
+					items: flowZoneExplicitItems(zone).sort((a, b) =>
+						compareStrings(flowZoneItemKey(a), flowZoneItemKey(b)),
 					),
 				};
-			},),
+			}),
 	};
 }
 
@@ -450,8 +442,8 @@ export function flowZoneMoveDelta(
 	plannedItems: FlowZoneItemInput[],
 ): FlowZoneItemInput[] {
 	if (!existing) return plannedItems;
-	const existingKeys = new Set(flowZoneExplicitItems(existing,).map(flowZoneItemKey,),);
-	return plannedItems.filter((item,) => !existingKeys.has(flowZoneItemKey(item,),),);
+	const existingKeys = new Set(flowZoneExplicitItems(existing).map(flowZoneItemKey));
+	return plannedItems.filter((item) => !existingKeys.has(flowZoneItemKey(item)));
 }
 
 export function flowZonePruneItems(
@@ -459,8 +451,8 @@ export function flowZonePruneItems(
 	plannedItemKeys: Set<string>,
 ): FlowZoneItemInput[] {
 	if (!existing) return [];
-	return flowZoneExplicitItems(existing,).filter((item,) =>
-		!plannedItemKeys.has(flowZoneItemKey(item,),),
+	return flowZoneExplicitItems(existing).filter(
+		(item) => !plannedItemKeys.has(flowZoneItemKey(item)),
 	);
 }
 
@@ -472,8 +464,8 @@ export function flowZoneRepositionTarget(
 	plan: FlowZoneOrganizeZonePlan,
 	existing: FlowZone,
 ): FlowZonePosition | undefined {
-	return plan.position !== undefined
-			&& !flowZoneSamePosition(flowZoneCurrentPosition(existing,), plan.position,)
+	return plan.position !== undefined &&
+		!flowZoneSamePosition(flowZoneCurrentPosition(existing), plan.position)
 		? plan.position
 		: undefined;
 }
@@ -484,29 +476,29 @@ export function flowZoneOrganizeStep(
 	sync: boolean,
 	plannedItemKeys: Set<string>,
 ): Record<string, unknown> {
-	ensureFlowZonePlanTarget(plan, existing,);
+	ensureFlowZonePlanTarget(plan, existing);
 	const update: Record<string, unknown> = {};
 	if (existing && plan.name && plan.name !== existing.name) update.name = plan.name;
 	if (existing && plan.color && plan.color !== existing.color) update.color = plan.color;
-	const recreatePosition = existing ? flowZoneRepositionTarget(plan, existing,) : undefined;
-	const recreate = recreatePosition ? { position: recreatePosition, } : undefined;
-	const pruneItems = sync ? flowZonePruneItems(existing, plannedItemKeys,) : [];
-	const moveItems = flowZoneMoveDelta(existing, plan.items,);
+	const recreatePosition = existing ? flowZoneRepositionTarget(plan, existing) : undefined;
+	const recreate = recreatePosition ? { position: recreatePosition } : undefined;
+	const pruneItems = sync ? flowZonePruneItems(existing, plannedItemKeys) : [];
+	const moveItems = flowZoneMoveDelta(existing, plan.items);
 	return {
 		target: {
-			...(plan.id ? { id: plan.id, } : {}),
-			...(plan.name ? { name: plan.name, } : {}),
-			...(plan.color ? { color: plan.color, } : {}),
-			...(plan.position ? { position: plan.position, } : {}),
+			...(plan.id ? { id: plan.id } : {}),
+			...(plan.name ? { name: plan.name } : {}),
+			...(plan.color ? { color: plan.color } : {}),
+			...(plan.position ? { position: plan.position } : {}),
 		},
-		...(existing ? { existing: flowZoneSummary(existing,), } : { create: true, }),
-		...(Object.keys(update,).length > 0 ? { update, } : {}),
-		...(recreate ? { recreate, } : {}),
+		...(existing ? { existing: flowZoneSummary(existing) } : { create: true }),
+		...(Object.keys(update).length > 0 ? { update } : {}),
+		...(recreate ? { recreate } : {}),
 		moveItems,
 		...(plan.impliedItems && plan.impliedItems.length > 0
-			? { impliedItems: plan.impliedItems, }
+			? { impliedItems: plan.impliedItems }
 			: {}),
-		...(pruneItems.length > 0 ? { pruneItems, } : {}),
+		...(pruneItems.length > 0 ? { pruneItems } : {}),
 	};
 }
 
@@ -526,18 +518,17 @@ function flowNodeItem(
 	knownTypes: Map<string, FlowZoneObjectType>,
 ): FlowZoneItemInput | undefined {
 	const objectId = node.objectId ?? node.id;
-	const objectType = node.kind === "other"
-		? knownTypes.get(objectId,)
-		: ZONE_OBJECT_TYPE_BY_KIND[node.kind];
-	return objectType ? { objectType, objectId, } : undefined;
+	const objectType =
+		node.kind === "other" ? knownTypes.get(objectId) : ZONE_OBJECT_TYPE_BY_KIND[node.kind];
+	return objectType ? { objectType, objectId } : undefined;
 }
 
-function isLocalFlowZoneItem(item: FlowZoneItemInput, projectKey: string,): boolean {
+function isLocalFlowZoneItem(item: FlowZoneItemInput, projectKey: string): boolean {
 	return !item.projectKey || item.projectKey === projectKey;
 }
 
 /** Typed identity of a local object, ignoring how its project key was spelled. */
-function flowZoneLocalKey(item: FlowZoneItemInput,): string {
+function flowZoneLocalKey(item: FlowZoneItemInput): string {
 	return `${item.objectType}\0${item.objectId}`;
 }
 
@@ -551,7 +542,7 @@ function otherTypesById(
 ): Map<string, FlowZoneObjectType> {
 	const types = new Map<string, FlowZoneObjectType>();
 	for (const item of items) {
-		if (isLocalFlowZoneItem(item, projectKey,)) types.set(item.objectId, item.objectType,);
+		if (isLocalFlowZoneItem(item, projectKey)) types.set(item.objectId, item.objectType);
 	}
 	return types;
 }
@@ -560,17 +551,17 @@ function otherTypesById(
  * DSS keeps a recipe and its outputs in one zone: moving either drags the
  * others. Each unit lists the recipe first, then every object it writes.
  */
-function flowZoneUnits(graph: NormalizedFlowMap,): Iterable<NormalizedFlowNode[]> {
-	const nodeById = new Map(graph.nodes.map((node,) => [node.id, node,],),);
+function flowZoneUnits(graph: NormalizedFlowMap): Iterable<NormalizedFlowNode[]> {
+	const nodeById = new Map(graph.nodes.map((node) => [node.id, node]));
 	const units = new Map<string, NormalizedFlowNode[]>();
 	for (const node of graph.nodes) {
-		if (node.kind === "recipe") units.set(node.id, [node,],);
+		if (node.kind === "recipe") units.set(node.id, [node]);
 	}
 	for (const edge of graph.edges) {
-		const unit = units.get(edge.from,);
+		const unit = units.get(edge.from);
 		if (!unit) continue;
-		const output = nodeById.get(edge.to,);
-		if (output && output.kind !== "recipe") unit.push(output,);
+		const output = nodeById.get(edge.to);
+		if (output && output.kind !== "recipe") unit.push(output);
 	}
 	return units.values();
 }
@@ -591,45 +582,43 @@ export function applyFlowZoneUnits(
 ): FlowZoneOrganizePlan {
 	const localProjectKey = projectKey ?? graph.projectKey;
 	const zoneIndexByKey = new Map<string, number>();
-	plan.zones.forEach((zonePlan, index,) => {
+	plan.zones.forEach((zonePlan, index) => {
 		for (const item of zonePlan.items) {
 			// Shared objects from other projects never move with a local recipe.
-			if (isLocalFlowZoneItem(item, localProjectKey,)) {
-				zoneIndexByKey.set(flowZoneLocalKey(item,), index,);
+			if (isLocalFlowZoneItem(item, localProjectKey)) {
+				zoneIndexByKey.set(flowZoneLocalKey(item), index);
 			}
 		}
-	},);
+	});
 	const knownTypes = otherTypesById(
-		[...plan.zones.flatMap((zonePlan,) => zonePlan.items,), ...zones.flatMap(flowZoneItems,),],
+		[...plan.zones.flatMap((zonePlan) => zonePlan.items), ...zones.flatMap(flowZoneItems)],
 		localProjectKey,
 	);
-	const conflicts: Array<{ recipe: string; zones: Record<string, string[]>; }> = [];
-	const implied = plan.zones.map(() => new Map<string, FlowZoneItemInput>(),);
-	for (const unit of flowZoneUnits(graph,)) {
+	const conflicts: Array<{ recipe: string; zones: Record<string, string[]> }> = [];
+	const implied = plan.zones.map(() => new Map<string, FlowZoneItemInput>());
+	for (const unit of flowZoneUnits(graph)) {
 		const recipe = unit[0];
 		const members: FlowZoneItemInput[] = [];
 		for (const node of unit) {
-			const member = flowNodeItem(node, knownTypes,);
-			if (member) members.push(member,);
+			const member = flowNodeItem(node, knownTypes);
+			if (member) members.push(member);
 		}
-		const planned = members.filter((member,) => zoneIndexByKey.has(flowZoneLocalKey(member,),),);
+		const planned = members.filter((member) => zoneIndexByKey.has(flowZoneLocalKey(member)));
 		if (planned.length === 0) continue;
-		const indexes = new Set(
-			planned.map((member,) => zoneIndexByKey.get(flowZoneLocalKey(member,),)!,),
-		);
+		const indexes = new Set(planned.map((member) => zoneIndexByKey.get(flowZoneLocalKey(member))!));
 		if (indexes.size > 1) {
 			const byZone: Record<string, string[]> = {};
 			for (const member of planned) {
-				const label = flowZonePlanLabel(plan.zones[zoneIndexByKey.get(flowZoneLocalKey(member,),)!],);
-				(byZone[label] ??= []).push(member.objectId,);
+				const label = flowZonePlanLabel(plan.zones[zoneIndexByKey.get(flowZoneLocalKey(member))!]);
+				(byZone[label] ??= []).push(member.objectId);
 			}
-			conflicts.push({ recipe: recipe.objectId ?? recipe.id, zones: byZone, },);
+			conflicts.push({ recipe: recipe.objectId ?? recipe.id, zones: byZone });
 			continue;
 		}
-		const [index,] = indexes;
+		const [index] = indexes;
 		for (const member of members) {
-			const key = flowZoneLocalKey(member,);
-			if (!zoneIndexByKey.has(key,)) implied[index].set(key, member,);
+			const key = flowZoneLocalKey(member);
+			if (!zoneIndexByKey.has(key)) implied[index].set(key, member);
 		}
 	}
 	if (conflicts.length > 0) {
@@ -637,16 +626,16 @@ export function applyFlowZoneUnits(
 			`Flow zone plan splits ${conflicts.length} recipe(s) from their outputs across zones; DSS keeps a recipe and its outputs in one zone.`,
 			"validation_failed",
 			"Assign each recipe to one zone (its outputs follow automatically), or list the recipe and all its outputs in the same zone.",
-			{ conflicts, },
+			{ conflicts },
 		);
 	}
 	return {
 		...plan,
-		zones: plan.zones.map((zonePlan, index,) => {
+		zones: plan.zones.map((zonePlan, index) => {
 			if (implied[index].size === 0) return zonePlan;
-			const impliedItems = [...implied[index].values(),];
-			return { ...zonePlan, items: [...zonePlan.items, ...impliedItems,], impliedItems, };
-		},),
+			const impliedItems = [...implied[index].values()];
+			return { ...zonePlan, items: [...zonePlan.items, ...impliedItems], impliedItems };
+		}),
 	};
 }
 
@@ -661,24 +650,24 @@ export function flowZoneUnassignedItems(
 	const assigned = new Set<string>();
 	for (const zone of zones) {
 		if (zone.id === "default") continue;
-		for (const item of flowZoneExplicitItems(zone,)) {
-			if (isLocalFlowZoneItem(item, graph.projectKey,)) assigned.add(flowZoneLocalKey(item,),);
+		for (const item of flowZoneExplicitItems(zone)) {
+			if (isLocalFlowZoneItem(item, graph.projectKey)) assigned.add(flowZoneLocalKey(item));
 		}
 	}
-	const knownTypes = otherTypesById(zones.flatMap(flowZoneItems,), graph.projectKey,);
+	const knownTypes = otherTypesById(zones.flatMap(flowZoneItems), graph.projectKey);
 	const produced = new Set<string>();
-	for (const unit of flowZoneUnits(graph,)) {
-		for (let i = 1; i < unit.length; i++) produced.add(unit[i].id,);
+	for (const unit of flowZoneUnits(graph)) {
+		for (let i = 1; i < unit.length; i++) produced.add(unit[i].id);
 	}
 	const items: FlowZoneItemInput[] = [];
 	for (const node of graph.nodes) {
-		if (produced.has(node.id,)) continue;
-		const item = flowNodeItem(node, knownTypes,);
+		if (produced.has(node.id)) continue;
+		const item = flowNodeItem(node, knownTypes);
 		if (!item) continue;
-		if (assigned.has(flowZoneLocalKey(item,),)) continue;
-		items.push(item,);
+		if (assigned.has(flowZoneLocalKey(item))) continue;
+		items.push(item);
 	}
-	return items.sort((a, b,) => compareStrings(flowZoneItemKey(a,), flowZoneItemKey(b,),),);
+	return items.sort((a, b) => compareStrings(flowZoneItemKey(a), flowZoneItemKey(b)));
 }
 
 export function flowZoneValidationBucket(
@@ -709,7 +698,7 @@ export async function flowZoneValidationIndex(
 		projectKey,
 		maxNodes: 100_000,
 		maxEdges: 100_000,
-	},);
+	});
 	const index: FlowZoneOrganizeValidationIndex = {
 		projectKey: result.map.projectKey,
 		all: new Set(),
@@ -719,16 +708,16 @@ export async function flowZoneValidationIndex(
 	};
 	for (const node of result.map.nodes) {
 		const objectId = node.objectId ?? node.id;
-		index.all.add(objectId,);
+		index.all.add(objectId);
 		switch (node.kind) {
 			case "dataset":
-				index.datasets.add(objectId,);
+				index.datasets.add(objectId);
 				break;
 			case "recipe":
-				index.recipes.add(objectId,);
+				index.recipes.add(objectId);
 				break;
 			case "folder":
-				index.folders.add(objectId,);
+				index.folders.add(objectId);
 				break;
 			case "other":
 				break;
@@ -745,35 +734,35 @@ export async function validateFlowZoneOrganizeObjects(
 	const indexes = new Map<string, FlowZoneOrganizeValidationIndex>();
 	const missing: FlowZoneOrganizeValidationIssue[] = [];
 
-	const getIndex = async (itemProjectKey: string | undefined,) => {
+	const getIndex = async (itemProjectKey: string | undefined) => {
 		const requestedProjectKey = itemProjectKey ?? projectKey;
 		const cacheKey = requestedProjectKey ?? "";
-		const cached = indexes.get(cacheKey,);
+		const cached = indexes.get(cacheKey);
 		if (cached) return cached;
-		const index = await flowZoneValidationIndex(client, requestedProjectKey,);
-		indexes.set(cacheKey, index,);
+		const index = await flowZoneValidationIndex(client, requestedProjectKey);
+		indexes.set(cacheKey, index);
 		return index;
 	};
 
 	for (const zone of plan.zones) {
 		for (const item of zone.items) {
-			const index = await getIndex(item.projectKey,);
-			const bucket = flowZoneValidationBucket(index, item.objectType,);
-			if (bucket.has(item.objectId,)) continue;
+			const index = await getIndex(item.projectKey);
+			const bucket = flowZoneValidationBucket(index, item.objectType);
+			if (bucket.has(item.objectId)) continue;
 			missing.push({
-				zone: flowZonePlanLabel(zone,),
+				zone: flowZonePlanLabel(zone),
 				objectId: item.objectId,
 				objectType: item.objectType,
-				...(item.projectKey ? { projectKey: item.projectKey, } : {}),
+				...(item.projectKey ? { projectKey: item.projectKey } : {}),
 				reason: `Object not found in project ${item.projectKey ?? index.projectKey}.`,
-			},);
+			});
 		}
 	}
 
-	return { valid: missing.length === 0, missing, };
+	return { valid: missing.length === 0, missing };
 }
 
-export function throwFlowZoneValidationError(validation: FlowZoneOrganizeValidationResult,): void {
+export function throwFlowZoneValidationError(validation: FlowZoneOrganizeValidationResult): void {
 	if (validation.valid) return;
 	const first = validation.missing[0];
 	const suffix = validation.missing.length > 1 ? ` and ${validation.missing.length - 1} more` : "";
@@ -792,14 +781,14 @@ export async function resolveFlowZoneIdFromFlags(
 	if (zoneId) return zoneId;
 	const zone = typeof flags["zone"] === "string" ? flags["zone"].trim() : "";
 	if (!zone) return undefined;
-	const zones = await client.flowZones.list(projectKey,);
-	const match = zones.find((candidate,) => candidate.id === zone || candidate.name === zone,);
+	const zones = await client.flowZones.list(projectKey);
+	const match = zones.find((candidate) => candidate.id === zone || candidate.name === zone);
 	if (!match) {
 		throw new UsageError(
 			`Flow zone "${zone}" does not exist in the project.`,
 			"not_found",
 			`Create it with dss flow-zone create --name "${zone}", or use an existing zone (dss flow-zone list), then retry.`,
-			{ zone, existingZones: zones.map((candidate,) => candidate.name ?? candidate.id,), },
+			{ zone, existingZones: zones.map((candidate) => candidate.name ?? candidate.id) },
 		);
 	}
 	return match.id;
@@ -810,9 +799,9 @@ export async function moveCreatedItemsToZone(
 	flags: Record<string, string | boolean>,
 	items: FlowZoneItemInput[],
 	projectKey?: string,
-): Promise<{ zoneId?: string; moved?: FlowZoneItemInput[]; }> {
-	const zoneId = await resolveFlowZoneIdFromFlags(client, flags, projectKey,);
+): Promise<{ zoneId?: string; moved?: FlowZoneItemInput[] }> {
+	const zoneId = await resolveFlowZoneIdFromFlags(client, flags, projectKey);
 	if (!zoneId || items.length === 0) return {};
-	await client.flowZones.moveItems(zoneId, items, projectKey,);
-	return { zoneId, moved: items, };
+	await client.flowZones.moveItems(zoneId, items, projectKey);
+	return { zoneId, moved: items };
 }

@@ -20,25 +20,25 @@
 // pendingDependentCreation marker until the creation outcome is proven. The
 // strict explicit-target path (reserved key, --to) is retained for the
 // read-only EXTERNAL template binding only.
-import { expect, } from "bun:test";
-import { provisionTrainedSavedModel, } from "./live-capabilities.js";
-import { LiveCapabilityError, LiveCommandError, type LiveContext, } from "./live-context.js";
+import { expect } from "bun:test";
+import { provisionTrainedSavedModel } from "./live-capabilities.js";
+import { LiveCapabilityError, LiveCommandError, type LiveContext } from "./live-context.js";
 
 type JsonRecord = Record<string, unknown>;
 
-function asRecord(value: unknown,): JsonRecord | undefined {
-	return value !== null && typeof value === "object" && !Array.isArray(value,)
-		? value as JsonRecord
+function asRecord(value: unknown): JsonRecord | undefined {
+	return value !== null && typeof value === "object" && !Array.isArray(value)
+		? (value as JsonRecord)
 		: undefined;
 }
 
-function asString(value: unknown,): string | undefined {
+function asString(value: unknown): string | undefined {
 	return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function requireId(value: unknown, what: string,): string {
-	const id = asString(value,);
-	if (!id) throw new Error(`DSS did not return a ${what} identifier.`,);
+function requireId(value: unknown, what: string): string {
+	const id = asString(value);
+	if (!id) throw new Error(`DSS did not return a ${what} identifier.`);
 	return id;
 }
 
@@ -68,22 +68,26 @@ const BUSINESS_APP_ARCHIVE_ENV = "DATAIKU_LIVE_BAPP_ARCHIVE_PATH";
  * ids), never a guessed identity. A list failure is reported as unavailable
  * evidence rather than masking the original prerequisite blocker.
  */
-async function listEvidence(ctx: LiveContext, resource: "app" | "business-app",): Promise<string> {
+async function listEvidence(ctx: LiveContext, resource: "app" | "business-app"): Promise<string> {
 	const label = resource === "app" ? "app template" : "business app";
 	try {
-		const items = await ctx.run<unknown[]>([resource, "list",],);
-		const list = Array.isArray(items,) ? items : [];
-		const ids = list.map(item => {
-			const record = asRecord(item,);
-			return asString(record?.[resource === "app" ? "appId" : "id"],)
-				?? asString(record?.["projectKey"],)
-				?? asString(record?.["id"],);
-		},).filter((id,): id is string => Boolean(id,),);
-		const suffix = ids.length ? ` (ids: ${ids.slice(0, 5,).join(", ",)})` : "";
-		return `${resource} list returned ${String(list.length,)} ${label}(s)${suffix}`;
+		const items = await ctx.run<unknown[]>([resource, "list"]);
+		const list = Array.isArray(items) ? items : [];
+		const ids = list
+			.map((item) => {
+				const record = asRecord(item);
+				return (
+					asString(record?.[resource === "app" ? "appId" : "id"]) ??
+					asString(record?.["projectKey"]) ??
+					asString(record?.["id"])
+				);
+			})
+			.filter((id): id is string => Boolean(id));
+		const suffix = ids.length ? ` (ids: ${ids.slice(0, 5).join(", ")})` : "";
+		return `${resource} list returned ${String(list.length)} ${label}(s)${suffix}`;
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error,);
-		return `${resource} list unavailable during prerequisite check (${message.slice(0, 120,)})`;
+		const message = error instanceof Error ? error.message : String(error);
+		return `${resource} list unavailable during prerequisite check (${message.slice(0, 120)})`;
 	}
 }
 
@@ -126,17 +130,14 @@ type TemplateBinding = OwnedTemplateBinding | ExternalTemplateBinding;
  * whose template is never owned by this run) only observes new pending
  * reservations.
  */
-function unconfirmedDescendantGuard(
-	ctx: LiveContext,
-	precursorKey: string | null,
-): () => boolean {
-	const snapshot = new Set(ctx.projects.map(project => project.key,),);
+function unconfirmedDescendantGuard(ctx: LiveContext, precursorKey: string | null): () => boolean {
+	const snapshot = new Set(ctx.projects.map((project) => project.key));
 	return () =>
-		(precursorKey !== null
-			&& Boolean(
-				ctx.projects.find(project => project.key === precursorKey,)?.pendingDependentCreation,
-			))
-		|| ctx.projects.some(project => !snapshot.has(project.key,) && project.state === "pending",);
+		(precursorKey !== null &&
+			Boolean(
+				ctx.projects.find((project) => project.key === precursorKey)?.pendingDependentCreation,
+			)) ||
+		ctx.projects.some((project) => !snapshot.has(project.key) && project.state === "pending");
 }
 
 /**
@@ -155,28 +156,26 @@ function unconfirmedDescendantGuard(
  * creation POST, so the template is retained for recovery instead of being
  * deleted under a possible clone; the failure itself is always reported.
  */
-async function withOwnedAppTemplate<T,>(
+async function withOwnedAppTemplate<T>(
 	ctx: LiveContext,
 	label: string,
-	body: (template: OwnedTemplateBinding,) => Promise<T>,
+	body: (template: OwnedTemplateBinding) => Promise<T>,
 ): Promise<T> {
-	const projectKey = await ctx.createProject(label,);
-	const hasUnconfirmedChild = unconfirmedDescendantGuard(ctx, projectKey,);
+	const projectKey = await ctx.createProject(label);
+	const hasUnconfirmedChild = unconfirmedDescendantGuard(ctx, projectKey);
 	let retainedForRecovery = false;
 	try {
-		await ctx.run([
-			"project",
-			"settings-set",
-			"--data",
-			JSON.stringify({ projectAppType: "APP_TEMPLATE", },),
-		], { projectKey, },);
-		const settings = await ctx.run<JsonRecord>(["project", "settings-get",], { projectKey, },);
-		expect(settings["projectAppType"],).toBe("APP_TEMPLATE",);
+		await ctx.run(
+			["project", "settings-set", "--data", JSON.stringify({ projectAppType: "APP_TEMPLATE" })],
+			{ projectKey },
+		);
+		const settings = await ctx.run<JsonRecord>(["project", "settings-get"], { projectKey });
+		expect(settings["projectAppType"]).toBe("APP_TEMPLATE");
 
-		const initialized = await ctx.run<JsonRecord>(["app", "instance-manifest",], {
+		const initialized = await ctx.run<JsonRecord>(["app", "instance-manifest"], {
 			projectKey,
-		},);
-		const appId = asString(initialized["id"],);
+		});
+		const appId = asString(initialized["id"]);
 		if (!appId) {
 			throw new Error(
 				`Owned template project ${projectKey} exposed no generated app id in its initialized manifest.`,
@@ -191,14 +190,14 @@ async function withOwnedAppTemplate<T,>(
 			"app",
 			"save-instance-manifest",
 			"--data",
-			JSON.stringify(knownManifest,),
+			JSON.stringify(knownManifest),
 			"--project-key",
 			projectKey,
-		],);
-		const persisted = await ctx.run<JsonRecord>(["app", "instance-manifest",], { projectKey, },);
-		expect(persisted["version"],).toBe(knownManifest.version,);
+		]);
+		const persisted = await ctx.run<JsonRecord>(["app", "instance-manifest"], { projectKey });
+		expect(persisted["version"]).toBe(knownManifest.version);
 
-		return await body({ appId, projectKey, external: false, },);
+		return await body({ appId, projectKey, external: false });
 	} catch (error) {
 		// A creation whose POST outcome is indeterminate leaves its descendant
 		// unresolved — a generated-mode creation carries the
@@ -210,7 +209,7 @@ async function withOwnedAppTemplate<T,>(
 		retainedForRecovery = hasUnconfirmedChild();
 		throw error;
 	} finally {
-		if (!retainedForRecovery) await ctx.deleteProject(projectKey,);
+		if (!retainedForRecovery) await ctx.deleteProject(projectKey);
 	}
 }
 
@@ -221,14 +220,14 @@ async function withOwnedAppTemplate<T,>(
  * self-provisions an owned disposable template through withOwnedAppTemplate
  * (and its cleanup contract).
  */
-async function withTemplateBinding<T,>(
+async function withTemplateBinding<T>(
 	ctx: LiveContext,
 	label: string,
-	body: (template: TemplateBinding,) => Promise<T>,
+	body: (template: TemplateBinding) => Promise<T>,
 ): Promise<T> {
 	const appId = process.env[APP_TEMPLATE_ID_ENV]?.trim();
-	if (appId) return await body({ appId, external: true, },);
-	return await withOwnedAppTemplate(ctx, label, body,);
+	if (appId) return await body({ appId, external: true });
+	return await withOwnedAppTemplate(ctx, label, body);
 }
 
 // ---------------------------------------------------------------------------
@@ -242,24 +241,13 @@ async function withTemplateBinding<T,>(
  * delete action: the case-owned project deletion in the caller's finally is
  * the authoritative teardown.
  */
-async function exerciseApiServiceSettings(ctx: LiveContext, projectKey: string,): Promise<void> {
+async function exerciseApiServiceSettings(ctx: LiveContext, projectKey: string): Promise<void> {
 	const serviceId = `live_svc_settings_i${ctx.iteration}`;
-	await ctx.run([
-		"api-service",
-		"create",
-		serviceId,
-		"--project-key",
-		projectKey,
-	],);
-	const created = await ctx.run<unknown[]>([
-		"api-service",
-		"list",
-		"--project-key",
-		projectKey,
-	],);
+	await ctx.run(["api-service", "create", serviceId, "--project-key", projectKey]);
+	const created = await ctx.run<unknown[]>(["api-service", "list", "--project-key", projectKey]);
 	expect(
-		Array.isArray(created,) && created.some(item => asRecord(item,)?.["id"] === serviceId,),
-	).toBe(true,);
+		Array.isArray(created) && created.some((item) => asRecord(item)?.["id"] === serviceId),
+	).toBe(true);
 
 	const settings = await ctx.run<JsonRecord>([
 		"api-service",
@@ -267,15 +255,15 @@ async function exerciseApiServiceSettings(ctx: LiveContext, projectKey: string,)
 		serviceId,
 		"--project-key",
 		projectKey,
-	],);
-	expect(asRecord(settings,) === undefined,).toBe(false,);
+	]);
+	expect(asRecord(settings) === undefined).toBe(false);
 
 	// Explicit-replacement save: DSS drops unknown top-level settings keys
 	// (proven live: a top-level marker survives neither save nor re-GET), so
 	// the round-trip marker lives in the documented customFields object, which
 	// the PUT persists verbatim.
 	const marker = `svc_i${ctx.iteration}`;
-	const existingCustom = asRecord(settings["customFields"],) ?? {};
+	const existingCustom = asRecord(settings["customFields"]) ?? {};
 	const SERVICE_MARKER_KEY = "liveApplicationsMarker";
 	await ctx.run([
 		"api-service",
@@ -284,20 +272,20 @@ async function exerciseApiServiceSettings(ctx: LiveContext, projectKey: string,)
 		"--data",
 		JSON.stringify({
 			...settings,
-			customFields: { ...existingCustom, [SERVICE_MARKER_KEY]: marker, },
-		},),
+			customFields: { ...existingCustom, [SERVICE_MARKER_KEY]: marker },
+		}),
 		"--project-key",
 		projectKey,
-	],);
+	]);
 	const saved = await ctx.run<JsonRecord>([
 		"api-service",
 		"get-settings",
 		serviceId,
 		"--project-key",
 		projectKey,
-	],);
-	const savedCustom = asRecord(saved["customFields"],);
-	expect(savedCustom?.[SERVICE_MARKER_KEY],).toBe(marker,);
+	]);
+	const savedCustom = asRecord(saved["customFields"]);
+	expect(savedCustom?.[SERVICE_MARKER_KEY]).toBe(marker);
 }
 
 /**
@@ -310,15 +298,9 @@ async function exerciseApiServicePredictionEndpoint(
 	ctx: LiveContext,
 	projectKey: string,
 ): Promise<void> {
-	const model = await provisionTrainedSavedModel(ctx, projectKey,);
+	const model = await provisionTrainedSavedModel(ctx, projectKey);
 	const serviceId = `live_svc_predict_i${ctx.iteration}`;
-	await ctx.run([
-		"api-service",
-		"create",
-		serviceId,
-		"--project-key",
-		projectKey,
-	],);
+	await ctx.run(["api-service", "create", serviceId, "--project-key", projectKey]);
 	await ctx.run([
 		"api-service",
 		"add-prediction-endpoint",
@@ -327,21 +309,21 @@ async function exerciseApiServicePredictionEndpoint(
 		model.savedModelId,
 		"--project-key",
 		projectKey,
-	],);
+	]);
 	const settings = await ctx.run<JsonRecord>([
 		"api-service",
 		"get-settings",
 		serviceId,
 		"--project-key",
 		projectKey,
-	],);
-	const endpoints = Array.isArray(settings["endpoints"],)
-		? settings["endpoints"] as unknown[]
+	]);
+	const endpoints = Array.isArray(settings["endpoints"])
+		? (settings["endpoints"] as unknown[])
 		: [];
-	const added = endpoints.find(item => asRecord(item,)?.["id"] === "predict",);
-	expect(added === undefined,).toBe(false,);
-	expect((added as JsonRecord | undefined)?.["type"],).toBe("STD_PREDICTION",);
-	expect((added as JsonRecord | undefined)?.["modelRef"],).toBe(model.savedModelId,);
+	const added = endpoints.find((item) => asRecord(item)?.["id"] === "predict");
+	expect(added === undefined).toBe(false);
+	expect((added as JsonRecord | undefined)?.["type"]).toBe("STD_PREDICTION");
+	expect((added as JsonRecord | undefined)?.["modelRef"]).toBe(model.savedModelId);
 }
 
 /**
@@ -351,16 +333,10 @@ async function exerciseApiServicePredictionEndpoint(
  * the list. A retry of delete-package in the cleanup path is tolerated as
  * best-effort: the case-owned project deletion is authoritative.
  */
-async function exerciseApiServicePackages(ctx: LiveContext, projectKey: string,): Promise<void> {
+async function exerciseApiServicePackages(ctx: LiveContext, projectKey: string): Promise<void> {
 	const serviceId = `live_svc_pkg_i${ctx.iteration}`;
 	const packageId = `v1_i${ctx.iteration}`;
-	await ctx.run([
-		"api-service",
-		"create",
-		serviceId,
-		"--project-key",
-		projectKey,
-	],);
+	await ctx.run(["api-service", "create", serviceId, "--project-key", projectKey]);
 	try {
 		await ctx.run([
 			"api-service",
@@ -371,7 +347,7 @@ async function exerciseApiServicePackages(ctx: LiveContext, projectKey: string,)
 			`live applications package ${ctx.iteration}`,
 			"--project-key",
 			projectKey,
-		],);
+		]);
 		const summary = await ctx.run<JsonRecord>([
 			"api-service",
 			"package-summary",
@@ -379,18 +355,18 @@ async function exerciseApiServicePackages(ctx: LiveContext, projectKey: string,)
 			packageId,
 			"--project-key",
 			projectKey,
-		],);
-		expect(asRecord(summary,) === undefined,).toBe(false,);
+		]);
+		expect(asRecord(summary) === undefined).toBe(false);
 		const packages = await ctx.run<unknown[]>([
 			"api-service",
 			"list-packages",
 			serviceId,
 			"--project-key",
 			projectKey,
-		],);
+		]);
 		expect(
-			Array.isArray(packages,) && packages.some(item => asRecord(item,)?.["id"] === packageId,),
-		).toBe(true,);
+			Array.isArray(packages) && packages.some((item) => asRecord(item)?.["id"] === packageId),
+		).toBe(true);
 		const archive = `${ctx.dir}/api-package-${ctx.iteration}.zip`;
 		const downloaded = await ctx.run<JsonRecord>([
 			"api-service",
@@ -401,8 +377,8 @@ async function exerciseApiServicePackages(ctx: LiveContext, projectKey: string,)
 			archive,
 			"--project-key",
 			projectKey,
-		],);
-		expect(downloaded["path"],).toBe(archive,);
+		]);
+		expect(downloaded["path"]).toBe(archive);
 		await ctx.run([
 			"api-service",
 			"delete-package",
@@ -410,17 +386,17 @@ async function exerciseApiServicePackages(ctx: LiveContext, projectKey: string,)
 			packageId,
 			"--project-key",
 			projectKey,
-		],);
+		]);
 		const remaining = await ctx.run<unknown[]>([
 			"api-service",
 			"list-packages",
 			serviceId,
 			"--project-key",
 			projectKey,
-		],);
+		]);
 		expect(
-			Array.isArray(remaining,) && !remaining.some(item => asRecord(item,)?.["id"] === packageId,),
-		).toBe(true,);
+			Array.isArray(remaining) && !remaining.some((item) => asRecord(item)?.["id"] === packageId),
+		).toBe(true);
 	} finally {
 		try {
 			await ctx.run([
@@ -430,7 +406,7 @@ async function exerciseApiServicePackages(ctx: LiveContext, projectKey: string,)
 				packageId,
 				"--project-key",
 				projectKey,
-			],);
+			]);
 		} catch {
 			// Best-effort repeat: the happy path already deleted the package;
 			// the case-owned project deletion below is the authoritative
@@ -452,7 +428,7 @@ async function exerciseApiServicePackages(ctx: LiveContext, projectKey: string,)
  * order: bind + cleanup are automatic, and publish-package only aims at the
  * exact reserved identity.
  */
-async function exerciseApiServicePublication(ctx: LiveContext, projectKey: string,): Promise<void> {
+async function exerciseApiServicePublication(ctx: LiveContext, projectKey: string): Promise<void> {
 	const serviceId = `live_svc_pub_i${ctx.iteration}`;
 	const packageId = `v1_i${ctx.iteration}`;
 	// Official deployer create-service body (verified against
@@ -461,21 +437,15 @@ async function exerciseApiServicePublication(ctx: LiveContext, projectKey: strin
 	const owned = await ctx.createGlobal(
 		"api-deployer-service",
 		`pub_svc_${ctx.iteration}`,
-		(name,) => [
+		(name) => [
 			"api-deployer",
 			"create-service",
 			"--data",
-			JSON.stringify({ publishedServiceId: name, },),
+			JSON.stringify({ publishedServiceId: name }),
 		],
 	);
 	try {
-		await ctx.run([
-			"api-service",
-			"create",
-			serviceId,
-			"--project-key",
-			projectKey,
-		],);
+		await ctx.run(["api-service", "create", serviceId, "--project-key", projectKey]);
 		await ctx.run([
 			"api-service",
 			"create-package",
@@ -485,7 +455,7 @@ async function exerciseApiServicePublication(ctx: LiveContext, projectKey: strin
 			`live applications publication ${ctx.iteration}`,
 			"--project-key",
 			projectKey,
-		],);
+		]);
 		const published = await ctx.run<JsonRecord>([
 			"api-service",
 			"publish-package",
@@ -495,22 +465,22 @@ async function exerciseApiServicePublication(ctx: LiveContext, projectKey: strin
 			owned.name,
 			"--project-key",
 			projectKey,
-		],);
-		expect(asRecord(published,) === undefined,).toBe(false,);
-		const services = await ctx.run<unknown[]>(["api-deployer", "list-services",],);
+		]);
+		expect(asRecord(published) === undefined).toBe(false);
+		const services = await ctx.run<unknown[]>(["api-deployer", "list-services"]);
 		// Deployer list/get responses expose the identity nested under
 		// serviceBasicInfo (the official Python client reads
 		// x["serviceBasicInfo"]["id"]; the live-context bind guard verifies
 		// the same key) — never a flat top-level id.
 		expect(
-			Array.isArray(services,) && services.some(item => {
-				const info = asRecord(asRecord(item,)?.["serviceBasicInfo"],) ?? asRecord(item,);
-				return (asString(info?.["id"],) ?? asString(info?.["publishedServiceId"],))
-					=== owned.name;
-			},),
-		).toBe(true,);
+			Array.isArray(services) &&
+				services.some((item) => {
+					const info = asRecord(asRecord(item)?.["serviceBasicInfo"]) ?? asRecord(item);
+					return (asString(info?.["id"]) ?? asString(info?.["publishedServiceId"])) === owned.name;
+				}),
+		).toBe(true);
 	} finally {
-		await ctx.deleteGlobal("api-deployer-service", owned.id ?? owned.name,);
+		await ctx.deleteGlobal("api-deployer-service", owned.id ?? owned.name);
 	}
 }
 
@@ -527,16 +497,16 @@ async function exerciseApiServicePublication(ctx: LiveContext, projectKey: strin
  * backend state. The webapp has no CLI delete action: the case-owned project
  * deletion in the caller's finally is the authoritative teardown.
  */
-async function exerciseWebappLifecycle(ctx: LiveContext, projectKey: string,): Promise<void> {
+async function exerciseWebappLifecycle(ctx: LiveContext, projectKey: string): Promise<void> {
 	const creation = await ctx.run<JsonRecord>([
 		"webapp",
 		"create",
 		"--data",
-		JSON.stringify({ name: `Live webapp ${ctx.iteration}`, type: "STANDARD", params: {}, },),
+		JSON.stringify({ name: `Live webapp ${ctx.iteration}`, type: "STANDARD", params: {} }),
 		"--project-key",
 		projectKey,
-	],);
-	const webappId = requireId(creation["webAppId"], "webAppId",);
+	]);
+	const webappId = requireId(creation["webAppId"], "webAppId");
 
 	const settings = await ctx.run<JsonRecord>([
 		"webapp",
@@ -544,11 +514,11 @@ async function exerciseWebappLifecycle(ctx: LiveContext, projectKey: string,): P
 		webappId,
 		"--project-key",
 		projectKey,
-	],);
-	const list = await ctx.run<unknown[]>(["webapp", "list", "--project-key", projectKey,],);
-	expect(
-		Array.isArray(list,) && list.some(item => asRecord(item,)?.["id"] === webappId,),
-	).toBe(true,);
+	]);
+	const list = await ctx.run<unknown[]>(["webapp", "list", "--project-key", projectKey]);
+	expect(Array.isArray(list) && list.some((item) => asRecord(item)?.["id"] === webappId)).toBe(
+		true,
+	);
 	// Real settings change + restore through the documented `name` label
 	// (DSS ignores arbitrary params keys on STANDARD webapps — proven live —
 	// so the marker proves the PUT path by changing and restoring a field
@@ -559,50 +529,50 @@ async function exerciseWebappLifecycle(ctx: LiveContext, projectKey: string,): P
 		"update-settings",
 		webappId,
 		"--data",
-		JSON.stringify({ name: marker, },),
+		JSON.stringify({ name: marker }),
 		"--project-key",
 		projectKey,
-	],);
+	]);
 	const renamed = await ctx.run<JsonRecord>([
 		"webapp",
 		"get-settings",
 		webappId,
 		"--project-key",
 		projectKey,
-	],);
-	expect(renamed["name"],).toBe(marker,);
+	]);
+	expect(renamed["name"]).toBe(marker);
 	// GET-merge-PUT contract: fields outside the patch are preserved.
-	expect(asString(renamed["type"],),).toBe("STANDARD",);
+	expect(asString(renamed["type"])).toBe("STANDARD");
 
 	// Restore the original name so the webapp is left as created.
-	const originalName = asString(settings["name"],) ?? `Live webapp ${ctx.iteration}`;
+	const originalName = asString(settings["name"]) ?? `Live webapp ${ctx.iteration}`;
 	await ctx.run([
 		"webapp",
 		"update-settings",
 		webappId,
 		"--data",
-		JSON.stringify({ name: originalName, },),
+		JSON.stringify({ name: originalName }),
 		"--project-key",
 		projectKey,
-	],);
+	]);
 	const restored = await ctx.run<JsonRecord>([
 		"webapp",
 		"get-settings",
 		webappId,
 		"--project-key",
 		projectKey,
-	],);
-	expect(restored["name"],).toBe(originalName,);
+	]);
+	expect(restored["name"]).toBe(originalName);
 
-	await ctx.run(["webapp", "stop-backend", webappId, "--project-key", projectKey,],);
+	await ctx.run(["webapp", "stop-backend", webappId, "--project-key", projectKey]);
 	const state = await ctx.run<JsonRecord>([
 		"webapp",
 		"backend-state",
 		webappId,
 		"--project-key",
 		projectKey,
-	],);
-	expect(asRecord(state,) === undefined,).toBe(false,);
+	]);
+	expect(asRecord(state) === undefined).toBe(false);
 }
 
 /**
@@ -617,7 +587,7 @@ const PYTHON_BACKEND_STUB = [
 	"@app.route('/live_check')",
 	"def live_check():",
 	'    return json.dumps({"status": "ok"})',
-].join("\n",);
+].join("\n");
 
 /**
  * Webapp backend lifecycle in a case-owned project: create a STANDARD webapp,
@@ -631,26 +601,26 @@ const PYTHON_BACKEND_STUB = [
  * and does configure a truly enabled backend; the CRUD case stays independent
  * so a backend problem never hides the settings surface.
  */
-async function exerciseWebappBackend(ctx: LiveContext, projectKey: string,): Promise<void> {
+async function exerciseWebappBackend(ctx: LiveContext, projectKey: string): Promise<void> {
 	const creation = await ctx.run<JsonRecord>([
 		"webapp",
 		"create",
 		"--data",
-		JSON.stringify({ name: `Live webapp backend ${ctx.iteration}`, type: "STANDARD", params: {}, },),
+		JSON.stringify({ name: `Live webapp backend ${ctx.iteration}`, type: "STANDARD", params: {} }),
 		"--project-key",
 		projectKey,
-	],);
-	const webappId = requireId(creation["webAppId"], "webAppId",);
+	]);
+	const webappId = requireId(creation["webAppId"], "webAppId");
 
 	await ctx.run([
 		"webapp",
 		"update-settings",
 		webappId,
 		"--data",
-		JSON.stringify({ params: { backendEnabled: true, python: PYTHON_BACKEND_STUB, }, },),
+		JSON.stringify({ params: { backendEnabled: true, python: PYTHON_BACKEND_STUB } }),
 		"--project-key",
 		projectKey,
-	],);
+	]);
 
 	const restarted = await ctx.run<JsonRecord>([
 		"webapp",
@@ -663,8 +633,8 @@ async function exerciseWebappBackend(ctx: LiveContext, projectKey: string,): Pro
 		"3000",
 		"--project-key",
 		projectKey,
-	],);
-	expect(restarted["success"],).toBe(true,);
+	]);
+	expect(restarted["success"]).toBe(true);
 
 	const runningState = await ctx.run<JsonRecord>([
 		"webapp",
@@ -672,23 +642,23 @@ async function exerciseWebappBackend(ctx: LiveContext, projectKey: string,): Pro
 		webappId,
 		"--project-key",
 		projectKey,
-	],);
-	expect(runningState["projectKey"],).toBe(projectKey,);
-	expect(runningState["webAppId"] ?? runningState["id"],).toBe(webappId,);
+	]);
+	expect(runningState["projectKey"]).toBe(projectKey);
+	expect(runningState["webAppId"] ?? runningState["id"]).toBe(webappId);
 	// Documented running signal (official DSSWebAppBackendState.running):
 	// futureInfo.alive is true while the backend process is up.
-	const futureInfo = asRecord(runningState["futureInfo"],);
-	expect(futureInfo?.["alive"],).toBe(true,);
+	const futureInfo = asRecord(runningState["futureInfo"]);
+	expect(futureInfo?.["alive"]).toBe(true);
 
-	await ctx.run(["webapp", "stop-backend", webappId, "--project-key", projectKey,],);
+	await ctx.run(["webapp", "stop-backend", webappId, "--project-key", projectKey]);
 	const stoppedState = await ctx.run<JsonRecord>([
 		"webapp",
 		"backend-state",
 		webappId,
 		"--project-key",
 		projectKey,
-	],);
-	expect(asRecord(stoppedState,) === undefined,).toBe(false,);
+	]);
+	expect(asRecord(stoppedState) === undefined).toBe(false);
 }
 
 // ---------------------------------------------------------------------------
@@ -703,18 +673,18 @@ async function exerciseWebappBackend(ctx: LiveContext, projectKey: string,): Pro
  * are read-only and have no owned provisioning verb, so no business-app
  * assertions are claimed here.
  */
-async function exerciseAppDiscovery(ctx: LiveContext,): Promise<void> {
-	const apps = await ctx.run<unknown[]>(["app", "list",],);
-	expect(Array.isArray(apps,),).toBe(true,);
-	const businessApps = await ctx.run<unknown[]>(["business-app", "list",],);
-	expect(Array.isArray(businessApps,),).toBe(true,);
+async function exerciseAppDiscovery(ctx: LiveContext): Promise<void> {
+	const apps = await ctx.run<unknown[]>(["app", "list"]);
+	expect(Array.isArray(apps)).toBe(true);
+	const businessApps = await ctx.run<unknown[]>(["business-app", "list"]);
+	expect(Array.isArray(businessApps)).toBe(true);
 
 	const templateId = process.env[APP_TEMPLATE_ID_ENV]?.trim();
 	if (templateId) {
-		const manifest = await ctx.run<JsonRecord>(["app", "manifest", templateId,],);
-		expect(asRecord(manifest,) === undefined,).toBe(false,);
-		const instances = await ctx.run<unknown[]>(["app", "instances", templateId,],);
-		expect(Array.isArray(instances,),).toBe(true,);
+		const manifest = await ctx.run<JsonRecord>(["app", "manifest", templateId]);
+		expect(asRecord(manifest) === undefined).toBe(false);
+		const instances = await ctx.run<unknown[]>(["app", "instances", templateId]);
+		expect(Array.isArray(instances)).toBe(true);
 	}
 
 	// Business-app-shaped assertions stay out of discovery: pre-existing
@@ -743,26 +713,27 @@ async function createAppInstance(
 		"create-instance",
 		appId,
 		"--data",
-		JSON.stringify({ targetProjectKey: reservedKey, targetProjectName: label, },),
+		JSON.stringify({ targetProjectKey: reservedKey, targetProjectName: label }),
 		"--wait",
 		"--timeout",
 		"180000",
 		"--poll-interval",
 		"3000",
-	],);
+	]);
 	if (creation["success"] !== true) {
 		// CREATE_FAILED / INDETERMINATE / VERIFICATION_FAILED are genuine
 		// defects or ambiguous outcomes: reported as failures, never masked.
-		const state = asString(creation["state"],) ?? "UNKNOWN";
+		const state = asString(creation["state"]) ?? "UNKNOWN";
 		throw new Error(
-			`App instance creation did not complete (state=${state}): ${
-				JSON.stringify(creation,).slice(0, 300,)
-			}`,
+			`App instance creation did not complete (state=${state}): ${JSON.stringify(creation).slice(
+				0,
+				300,
+			)}`,
 		);
 	}
-	const echoed = asString(creation["projectKey"],);
+	const echoed = asString(creation["projectKey"]);
 	if (echoed !== undefined && echoed !== reservedKey) {
-		throw new Error(`App instance creation named a different target project: ${echoed}.`,);
+		throw new Error(`App instance creation named a different target project: ${echoed}.`);
 	}
 }
 
@@ -788,9 +759,9 @@ async function createTemplateInstance(
 	label: string,
 ): Promise<string> {
 	if (template.external) {
-		const reservedKey = await ctx.reserveProject(reserveLabel,);
-		await createAppInstance(ctx, template.appId, reservedKey, label,);
-		await ctx.bindProject(reservedKey,);
+		const reservedKey = await ctx.reserveProject(reserveLabel);
+		await createAppInstance(ctx, template.appId, reservedKey, label);
+		await ctx.bindProject(reservedKey);
 		return reservedKey;
 	}
 	return await ctx.runGeneratedAppCreation(
@@ -799,7 +770,7 @@ async function createTemplateInstance(
 			"create-instance",
 			template.appId,
 			"--data",
-			JSON.stringify({ targetProjectName: label, },),
+			JSON.stringify({ targetProjectName: label }),
 			"--wait",
 			"--timeout",
 			"180000",
@@ -811,18 +782,18 @@ async function createTemplateInstance(
 }
 
 /** Tile types present in a manifest's homepage sections, sorted for comparison. */
-function manifestTileTypes(manifest: JsonRecord,): string[] {
+function manifestTileTypes(manifest: JsonRecord): string[] {
 	const types = new Set<string>();
-	const sections = Array.isArray(manifest["homepageSections"],) ? manifest["homepageSections"] : [];
+	const sections = Array.isArray(manifest["homepageSections"]) ? manifest["homepageSections"] : [];
 	for (const section of sections) {
-		const record = asRecord(section,);
-		const tiles = record && Array.isArray(record["tiles"],) ? record["tiles"] : [];
+		const record = asRecord(section);
+		const tiles = record && Array.isArray(record["tiles"]) ? record["tiles"] : [];
 		for (const tile of tiles) {
-			const type = asString(asRecord(tile,)?.["type"],);
-			if (type) types.add(type,);
+			const type = asString(asRecord(tile)?.["type"]);
+			if (type) types.add(type);
 		}
 	}
-	return [...types,].sort();
+	return [...types].sort();
 }
 
 /**
@@ -838,55 +809,45 @@ async function exerciseOwnedTemplateDesignerFlow(
 	ctx: LiveContext,
 	template: OwnedTemplateBinding,
 ): Promise<void> {
-	const { projectKey, } = template;
-	await ctx.run([
-		"variable",
-		"set",
-		"--standard",
-		JSON.stringify({ designer_name: "Ada", },),
-	], { projectKey, },);
-	const folder = await ctx.run<JsonRecord>([
-		"folder",
-		"create",
-		"--name",
-		"Designer results",
-		"--connection",
-		ctx.connection,
-	], { projectKey, },);
-	const folderId = requireId(folder["id"], "created managed folder",);
+	const { projectKey } = template;
+	await ctx.run(["variable", "set", "--standard", JSON.stringify({ designer_name: "Ada" })], {
+		projectKey,
+	});
+	const folder = await ctx.run<JsonRecord>(
+		["folder", "create", "--name", "Designer results", "--connection", ctx.connection],
+		{ projectKey },
+	);
+	const folderId = requireId(folder["id"], "created managed folder");
 
 	const scenario = "DESIGNER_RUN";
-	await ctx.run([
-		"scenario",
-		"create",
-		scenario,
-		"Generate Designer result",
-		"--type",
-		"custom_python",
-	], { projectKey, },);
-	await ctx.run([
-		"scenario",
-		"update",
-		scenario,
-		"--data",
-		JSON.stringify({ params: { envSelection: { envMode: "INHERIT", }, }, },),
-	], { projectKey, },);
+	await ctx.run(
+		["scenario", "create", scenario, "Generate Designer result", "--type", "custom_python"],
+		{ projectKey },
+	);
+	await ctx.run(
+		[
+			"scenario",
+			"update",
+			scenario,
+			"--data",
+			JSON.stringify({ params: { envSelection: { envMode: "INHERIT" } } }),
+		],
+		{ projectKey },
+	);
 	// The scenario inherits the project's Python env, reads the project
 	// variable, and writes the result file into the managed folder.
-	const script = "import dataiku,json\n"
-		+ `folder_id=json.loads(${JSON.stringify(JSON.stringify(folderId,),)},)\n`
-		+ "name=dataiku.get_custom_variables()['designer_name']\n"
-		+ "with dataiku.Folder(folder_id).get_writer('result.json') as writer:\n"
-		+ "    writer.write(json.dumps(dict(name=name,message='Hello '+name)).encode('utf-8'))\n";
-	await ctx.run([
-		"scenario",
-		"payload-set",
-		scenario,
-		"--data",
-		JSON.stringify({ script, extension: "py", },),
-	], { projectKey, },);
+	const script =
+		"import dataiku,json\n" +
+		`folder_id=json.loads(${JSON.stringify(JSON.stringify(folderId))},)\n` +
+		"name=dataiku.get_custom_variables()['designer_name']\n" +
+		"with dataiku.Folder(folder_id).get_writer('result.json') as writer:\n" +
+		"    writer.write(json.dumps(dict(name=name,message='Hello '+name)).encode('utf-8'))\n";
+	await ctx.run(
+		["scenario", "payload-set", scenario, "--data", JSON.stringify({ script, extension: "py" })],
+		{ projectKey },
+	);
 
-	const initialized = await ctx.run<JsonRecord>(["app", "instance-manifest",], { projectKey, },);
+	const initialized = await ctx.run<JsonRecord>(["app", "instance-manifest"], { projectKey });
 	await ctx.run([
 		"app",
 		"save-instance-manifest",
@@ -901,69 +862,63 @@ async function exerciseOwnedTemplateDesignerFlow(
 						{
 							type: "PROJECT_VARIABLES_EDIT",
 							behavior: "MODAL",
-							params: [{ name: "designer_name", label: "Name", type: "STRING", },],
+							params: [{ name: "designer_name", label: "Name", type: "STRING" }],
 						},
-						{ type: "SCENARIO_RUN", scenarioId: scenario, buttonText: "Generate result", },
-						{ type: "DOWNLOAD_MANAGED_FOLDER_FILE", folderId, itemPath: "result.json", },
+						{ type: "SCENARIO_RUN", scenarioId: scenario, buttonText: "Generate result" },
+						{ type: "DOWNLOAD_MANAGED_FOLDER_FILE", folderId, itemPath: "result.json" },
 					],
 				},
 			],
-		},),
+		}),
 		"--project-key",
 		projectKey,
-	],);
+	]);
 
 	// The source API strips section titles, so only the tile contract is
 	// asserted from the persisted manifest — never a byte-identical echo.
-	const persisted = await ctx.run<JsonRecord>(["app", "instance-manifest",], { projectKey, },);
-	expect(manifestTileTypes(persisted,),).toEqual([
+	const persisted = await ctx.run<JsonRecord>(["app", "instance-manifest"], { projectKey });
+	expect(manifestTileTypes(persisted)).toEqual([
 		"DOWNLOAD_MANAGED_FOLDER_FILE",
 		"PROJECT_VARIABLES_EDIT",
 		"SCENARIO_RUN",
-	],);
+	]);
 
 	// validate-manifest must CHECK every source-verifiable kind (form variable,
 	// scenario id, managed-folder id) — a skipped kind would be a false pass.
-	const validation = await ctx.run<JsonRecord>(["app", "validate-manifest",], { projectKey, },);
-	expect(validation["valid"],).toBe(true,);
-	expect(validation["errors"],).toEqual([],);
-	const checks = Array.isArray(validation["checks"],) ? validation["checks"] : [];
-	for (const kind of ["scenario", "folder", "variable",] as const) {
-		const check = checks.map(entry => asRecord(entry,),)
-			.find(entry => asString(entry?.["kind"],) === kind,);
-		expect(check?.["status"],).toBe("ok",);
+	const validation = await ctx.run<JsonRecord>(["app", "validate-manifest"], { projectKey });
+	expect(validation["valid"]).toBe(true);
+	expect(validation["errors"]).toEqual([]);
+	const checks = Array.isArray(validation["checks"]) ? validation["checks"] : [];
+	for (const kind of ["scenario", "folder", "variable"] as const) {
+		const check = checks
+			.map((entry) => asRecord(entry))
+			.find((entry) => asString(entry?.["kind"]) === kind);
+		expect(check?.["status"]).toBe("ok");
 	}
 
 	// The runtime form variable must reach the scenario output: change it and
 	// prove the exact downloaded result reflects the new value.
-	await ctx.run([
-		"variable",
-		"set",
-		"--standard",
-		JSON.stringify({ designer_name: "Grace", },),
-	], { projectKey, },);
-	const run = await ctx.run<JsonRecord>([
-		"scenario",
-		"run",
-		scenario,
-		"--wait",
-		"--timeout",
-		"120000",
-	], { projectKey, },);
-	expect(run["success"],).toBe(true,);
-	expect(run["outcome"],).toBe("SUCCESS",);
+	await ctx.run(["variable", "set", "--standard", JSON.stringify({ designer_name: "Grace" })], {
+		projectKey,
+	});
+	const run = await ctx.run<JsonRecord>(
+		["scenario", "run", scenario, "--wait", "--timeout", "120000"],
+		{ projectKey },
+	);
+	expect(run["success"]).toBe(true);
+	expect(run["outcome"]).toBe("SUCCESS");
 
-	const output = await ctx.writeFile(`designer-result-i${ctx.iteration}.json`, "",);
-	await ctx.run(["folder", "download", folderId, "result.json", output,], { projectKey, },);
-	expect(await Bun.file(output,).json(),).toEqual({ name: "Grace", message: "Hello Grace", },);
+	const output = await ctx.writeFile(`designer-result-i${ctx.iteration}.json`, "");
+	await ctx.run(["folder", "download", folderId, "result.json", output], { projectKey });
+	expect(await Bun.file(output).json()).toEqual({ name: "Grace", message: "Hello Grace" });
 
 	// Download-tile safety: once the referenced folder is gone the same
 	// manifest must NOT validate — a missing folder reference is a real
 	// defect, never a silently skipped check.
-	await ctx.run(["folder", "delete", folderId,], { projectKey, },);
-	const afterDeletion = await ctx.client.applications.validateAppManifest(persisted, projectKey,);
-	expect(afterDeletion.valid,).toBe(false,);
-	expect(afterDeletion.errors.some(issue => issue.code === "MISSING_FOLDER",),).toBe(true,);
+	await ctx.run(["folder", "delete", folderId], { projectKey });
+	const afterDeletion = await ctx.client.applications.validateAppManifest(persisted, projectKey);
+	expect(afterDeletion.valid).toBe(false);
+	expect(afterDeletion.errors.some((issue) => issue.code === "MISSING_FOLDER")).toBe(true);
 }
 
 interface TileEditReceipt {
@@ -976,93 +931,85 @@ interface TileEditReceipt {
 	putAttempts: number;
 }
 
-async function exerciseAppTileLifecycle(ctx: LiveContext,): Promise<void> {
+async function exerciseAppTileLifecycle(ctx: LiveContext): Promise<void> {
 	// Never bind the optional external template: this case always writes an
 	// incarnation-bound template created specifically for this lifecycle.
-	await withOwnedAppTemplate(ctx, "apptiles", async ({ appId, projectKey, },) => {
-		const options = { projectKey, };
+	await withOwnedAppTemplate(ctx, "apptiles", async ({ appId, projectKey }) => {
+		const options = { projectKey };
 		const scenarioId = "DESIGNER_RUN";
-		await ctx.run([
-			"scenario",
-			"create",
-			scenarioId,
-			"Generate Designer result",
-			"--type",
-			"custom_python",
-		], options,);
-		await ctx.run([
-			"variable",
-			"set",
-			"--standard",
-			JSON.stringify({ designer_name: "Ada", },),
-		], options,);
+		await ctx.run(
+			["scenario", "create", scenarioId, "Generate Designer result", "--type", "custom_python"],
+			options,
+		);
+		await ctx.run(
+			["variable", "set", "--standard", JSON.stringify({ designer_name: "Ada" })],
+			options,
+		);
 
-		const readManifest = () => ctx.run<JsonRecord>(["app", "instance-manifest",], options,);
+		const readManifest = () => ctx.run<JsonRecord>(["app", "instance-manifest"], options);
 		const readHash = async () => {
-			const { manifestHash, } = await ctx.run<{ manifestHash: string; }>([
-				"app",
-				"manifest-version",
-			], options,);
-			expect(manifestHash,).toMatch(/^[a-f0-9]{64}$/,);
+			const { manifestHash } = await ctx.run<{ manifestHash: string }>(
+				["app", "manifest-version"],
+				options,
+			);
+			expect(manifestHash).toMatch(/^[a-f0-9]{64}$/);
 			return manifestHash;
 		};
 		const initial = await readManifest();
 		const initialHash = await readHash();
-		const sections = Array.isArray(initial["homepageSections"],) ? initial["homepageSections"] : [];
+		const sections = Array.isArray(initial["homepageSections"]) ? initial["homepageSections"] : [];
 		const section = sections.length;
 		const { homepageSections: _sections, ...originalSettings } = initial;
 		let hash = initialHash;
 
-		const runEdit = (
-			operation: string,
-			data: JsonRecord,
-			expectedHash: string,
-			dryRun = false,
-		) =>
-			ctx.run<TileEditReceipt>([
-				"app",
-				`tile-${operation}`,
-				"--data",
-				JSON.stringify(data,),
-				"--expect-hash",
-				expectedHash,
-				...(dryRun ? ["--dry-run",] : []),
-			], options,);
-		const edit = async (operation: string, data: JsonRecord,) => {
+		const runEdit = (operation: string, data: JsonRecord, expectedHash: string, dryRun = false) =>
+			ctx.run<TileEditReceipt>(
+				[
+					"app",
+					`tile-${operation}`,
+					"--data",
+					JSON.stringify(data),
+					"--expect-hash",
+					expectedHash,
+					...(dryRun ? ["--dry-run"] : []),
+				],
+				options,
+			);
+		const edit = async (operation: string, data: JsonRecord) => {
 			let receipt: TileEditReceipt;
 			try {
-				receipt = await runEdit(operation, data, hash,);
+				receipt = await runEdit(operation, data, hash);
 			} catch (error) {
-				const envelope = error instanceof LiveCommandError ? asRecord(error.result,) : undefined;
+				const envelope = error instanceof LiveCommandError ? asRecord(error.result) : undefined;
 				if (envelope?.["code"] !== "ambiguous_outcome") throw error;
 				// Reconcile against durable state for diagnostics, never replay a PUT
 				// or report a non-zero invocation as a live pass.
 				const observedHash = await readHash();
 				throw new Error(
 					`tile-${operation} outcome indeterminate on ${projectKey}; manifest hash before=${hash}, readback=${observedHash}; PUT was not retried`,
-					{ cause: error, },
+					{ cause: error },
 				);
 			}
-			expect(receipt.operation,).toBe(operation,);
-			expect(receipt.beforeHash,).toBe(hash,);
-			expect(receipt.outcome,).toBe("persisted",);
-			expect(receipt.persisted,).toBe(true,);
-			expect(receipt.changed,).toBe(true,);
-			expect(receipt.putAttempts,).toBe(1,);
+			expect(receipt.operation).toBe(operation);
+			expect(receipt.beforeHash).toBe(hash);
+			expect(receipt.outcome).toBe("persisted");
+			expect(receipt.persisted).toBe(true);
+			expect(receipt.changed).toBe(true);
+			expect(receipt.putAttempts).toBe(1);
 			const observedHash = await readHash();
-			if (receipt.afterHash === null) throw new Error("Persisted tile edit reported no hash",);
-			expect(observedHash,).toBe(receipt.afterHash,);
-			expect(observedHash,).not.toBe(hash,);
+			if (receipt.afterHash === null) throw new Error("Persisted tile edit reported no hash");
+			expect(observedHash).toBe(receipt.afterHash);
+			expect(observedHash).not.toBe(hash);
 			hash = observedHash;
 			const { homepageSections, ...settings } = await readManifest();
-			expect(settings,).toEqual(originalSettings,);
-			expect(Array.isArray(homepageSections,),).toBe(true,);
-			expect(settings["id"],).toBe(appId,);
+			expect(settings).toEqual(originalSettings);
+			expect(Array.isArray(homepageSections)).toBe(true);
+			expect(settings["id"]).toBe(appId);
 			const edited = homepageSections as unknown[];
-			expect(edited.slice(0, section,),).toEqual(sections,);
-			expect(edited,).toHaveLength(section + 1,);
-			const tiles = asRecord(edited[section],)?.["tiles"];
-			if (!Array.isArray(tiles,)) throw new Error("Missing tiles in the appended section",);
+			expect(edited.slice(0, section)).toEqual(sections);
+			expect(edited).toHaveLength(section + 1);
+			const tiles = asRecord(edited[section])?.["tiles"];
+			if (!Array.isArray(tiles)) throw new Error("Missing tiles in the appended section");
 			return tiles;
 		};
 
@@ -1071,11 +1018,11 @@ async function exerciseAppTileLifecycle(ctx: LiveContext,): Promise<void> {
 			tile: {
 				type: "PROJECT_VARIABLES_EDIT",
 				behavior: "MODAL",
-				params: [{ name: "designer_name", label: "Name", type: "STRING", },],
+				params: [{ name: "designer_name", label: "Name", type: "STRING" }],
 			},
 		};
-		const preview = await runEdit("add", addForm, initialHash, true,);
-		expect(preview,).toMatchObject({
+		const preview = await runEdit("add", addForm, initialHash, true);
+		expect(preview).toMatchObject({
 			operation: "add",
 			outcome: "dry-run",
 			beforeHash: initialHash,
@@ -1083,40 +1030,40 @@ async function exerciseAppTileLifecycle(ctx: LiveContext,): Promise<void> {
 			changed: true,
 			persisted: false,
 			putAttempts: 0,
-		},);
-		expect(await readHash(),).toBe(initialHash,);
-		const [form,] = await edit("add", addForm,);
-		expect(form,).toMatchObject(addForm.tile,);
+		});
+		expect(await readHash()).toBe(initialHash);
+		const [form] = await edit("add", addForm);
+		expect(form).toMatchObject(addForm.tile);
 
-		const runTile = { type: "SCENARIO_RUN", scenarioId, buttonText: "Generate result", };
-		const added = await edit("add", { section, index: 1, tile: runTile, },);
-		expect(added,).toHaveLength(2,);
-		expect(added[0],).toEqual(form,);
-		expect(added[1],).toMatchObject(runTile,);
+		const runTile = { type: "SCENARIO_RUN", scenarioId, buttonText: "Generate result" };
+		const added = await edit("add", { section, index: 1, tile: runTile });
+		expect(added).toHaveLength(2);
+		expect(added[0]).toEqual(form);
+		expect(added[1]).toMatchObject(runTile);
 
-		const patch = { buttonText: "Generate updated result", };
-		const update = { section, index: 1, patch, };
+		const patch = { buttonText: "Generate updated result" };
+		const update = { section, index: 1, patch };
 		try {
-			await runEdit("update", update, initialHash,);
-			throw new Error("Stale --expect-hash allowed a tile edit",);
+			await runEdit("update", update, initialHash);
+			throw new Error("Stale --expect-hash allowed a tile edit");
 		} catch (error) {
 			if (!(error instanceof LiveCommandError)) throw error;
-			expect(error.result,).toMatchObject({
+			expect(error.result).toMatchObject({
 				code: "validation_failed",
-				details: { projectKey, expectedHash: initialHash, actualHash: hash, },
-			},);
+				details: { projectKey, expectedHash: initialHash, actualHash: hash },
+			});
 		}
-		expect(await readHash(),).toBe(hash,);
+		expect(await readHash()).toBe(hash);
 
-		const updated = await edit("update", update,);
-		expect(updated,).toEqual([form, { ...added[1], ...patch, },],);
-		const moved = await edit("move", { section, index: 1, toSection: section, toIndex: 0, },);
-		expect(moved,).toEqual([updated[1], form,],);
-		expect(await edit("remove", { section, index: 1, },),).toEqual([updated[1],],);
+		const updated = await edit("update", update);
+		expect(updated).toEqual([form, { ...added[1], ...patch }]);
+		const moved = await edit("move", { section, index: 1, toSection: section, toIndex: 0 });
+		expect(moved).toEqual([updated[1], form]);
+		expect(await edit("remove", { section, index: 1 })).toEqual([updated[1]]);
 
-		const validation = await ctx.run<JsonRecord>(["app", "validate-manifest",], options,);
-		expect(validation["valid"],).toBe(true,);
-	},);
+		const validation = await ctx.run<JsonRecord>(["app", "validate-manifest"], options);
+		expect(validation["valid"]).toBe(true);
+	});
 }
 
 /**
@@ -1128,26 +1075,26 @@ async function exerciseAppTileLifecycle(ctx: LiveContext,): Promise<void> {
  * owns its teardown) and executes its reads plus the Designer flow
  * independently of any app-instance creation.
  */
-async function exerciseAppTemplatePrerequisite(ctx: LiveContext,): Promise<void> {
-	await withTemplateBinding(ctx, "apptmpl", async (template,) => {
-		const manifest = await ctx.run<JsonRecord>(["app", "manifest", template.appId,],);
-		expect(asRecord(manifest,) === undefined,).toBe(false,);
-		const instances = await ctx.run<unknown[]>(["app", "instances", template.appId,],);
-		expect(Array.isArray(instances,),).toBe(true,);
+async function exerciseAppTemplatePrerequisite(ctx: LiveContext): Promise<void> {
+	await withTemplateBinding(ctx, "apptmpl", async (template) => {
+		const manifest = await ctx.run<JsonRecord>(["app", "manifest", template.appId]);
+		expect(asRecord(manifest) === undefined).toBe(false);
+		const instances = await ctx.run<unknown[]>(["app", "instances", template.appId]);
+		expect(Array.isArray(instances)).toBe(true);
 		if (template.external) return;
 		// Owned template reads, independent of instance creation: the stored
 		// instance manifest and the raw persisted version markers of the
 		// case-owned template project.
-		const stored = await ctx.run<JsonRecord>(["app", "instance-manifest",], {
+		const stored = await ctx.run<JsonRecord>(["app", "instance-manifest"], {
 			projectKey: template.projectKey,
-		},);
-		expect(asRecord(stored,) === undefined,).toBe(false,);
-		const version = await ctx.run<JsonRecord>(["app", "manifest-version",], {
+		});
+		expect(asRecord(stored) === undefined).toBe(false);
+		const version = await ctx.run<JsonRecord>(["app", "manifest-version"], {
 			projectKey: template.projectKey,
-		},);
-		expect(asRecord(version,) === undefined,).toBe(false,);
-		await exerciseOwnedTemplateDesignerFlow(ctx, template,);
-	},);
+		});
+		expect(asRecord(version) === undefined).toBe(false);
+		await exerciseOwnedTemplateDesignerFlow(ctx, template);
+	});
 }
 
 /**
@@ -1181,8 +1128,8 @@ async function exerciseAppInstanceLifecycle(
 			template.appId,
 			"--project-key",
 			targetKey,
-		],);
-		expect(verification["valid"] === true && verification["apiReady"] === true,).toBe(true,);
+		]);
+		expect(verification["valid"] === true && verification["apiReady"] === true).toBe(true);
 
 		const comparison = await ctx.run<JsonRecord>([
 			"app",
@@ -1190,10 +1137,10 @@ async function exerciseAppInstanceLifecycle(
 			template.appId,
 			"--project-key",
 			targetKey,
-		],);
-		expect(asRecord(comparison,) === undefined,).toBe(false,);
+		]);
+		expect(asRecord(comparison) === undefined).toBe(false);
 	} finally {
-		if (targetKey !== undefined) await ctx.deleteProject(targetKey,);
+		if (targetKey !== undefined) await ctx.deleteProject(targetKey);
 	}
 }
 
@@ -1212,52 +1159,52 @@ async function exerciseAppTemplateSurface(
 	ctx: LiveContext,
 	template: TemplateBinding,
 ): Promise<void> {
-	const { appId, } = template;
+	const { appId } = template;
 	if (template.external === false) {
 		// The OWNED template's project key is bound and known, so its raw
 		// persisted version markers are readable (an external template is
 		// identified only by appId; its project key is not derivable here).
-		const templateVersion = await ctx.run<JsonRecord>(["app", "manifest-version",], {
+		const templateVersion = await ctx.run<JsonRecord>(["app", "manifest-version"], {
 			projectKey: template.projectKey,
-		},);
-		expect(asRecord(templateVersion,) === undefined,).toBe(false,);
+		});
+		expect(asRecord(templateVersion) === undefined).toBe(false);
 	}
 
 	const label = `Live applications surface ${ctx.iteration}`;
 	let targetKey: string | undefined;
 	try {
-		targetKey = await createTemplateInstance(ctx, template, "appsurf", label,);
+		targetKey = await createTemplateInstance(ctx, template, "appsurf", label);
 
-		const instanceVersion = await ctx.run<JsonRecord>(["app", "manifest-version",], {
+		const instanceVersion = await ctx.run<JsonRecord>(["app", "manifest-version"], {
 			projectKey: targetKey,
-		},);
-		expect(asRecord(instanceVersion,) === undefined,).toBe(false,);
-		const instanceManifest = await ctx.run<JsonRecord>(["app", "instance-manifest",], {
+		});
+		expect(asRecord(instanceVersion) === undefined).toBe(false);
+		const instanceManifest = await ctx.run<JsonRecord>(["app", "instance-manifest"], {
 			projectKey: targetKey,
-		},);
-		expect(asRecord(instanceManifest,) === undefined,).toBe(false,);
-		const validation = await ctx.run<JsonRecord>(["app", "validate-manifest",], {
+		});
+		expect(asRecord(instanceManifest) === undefined).toBe(false);
+		const validation = await ctx.run<JsonRecord>(["app", "validate-manifest"], {
 			projectKey: targetKey,
-		},);
-		expect(validation["valid"],).toBe(true,);
+		});
+		expect(validation["valid"]).toBe(true);
 		const comparison = await ctx.run<JsonRecord>([
 			"app",
 			"compare-manifest",
 			appId,
 			"--project-key",
 			targetKey,
-		],);
-		expect(asRecord(comparison,) === undefined,).toBe(false,);
+		]);
+		expect(asRecord(comparison) === undefined).toBe(false);
 		const verification = await ctx.run<JsonRecord>([
 			"app",
 			"verify-instance",
 			appId,
 			"--project-key",
 			targetKey,
-		],);
-		expect(verification["valid"] === true && verification["apiReady"] === true,).toBe(true,);
+		]);
+		expect(verification["valid"] === true && verification["apiReady"] === true).toBe(true);
 	} finally {
-		if (targetKey !== undefined) await ctx.deleteProject(targetKey,);
+		if (targetKey !== undefined) await ctx.deleteProject(targetKey);
 	}
 }
 
@@ -1266,10 +1213,10 @@ async function exerciseAppTemplateSurface(
  * manifest: app.delete-instance --expect-project-incarnation must match the
  * exact identity the run recorded at bind time.
  */
-function boundIncarnation(ctx: LiveContext, key: string,): string {
-	const project = ctx.projects.find(p => p.key === key,);
+function boundIncarnation(ctx: LiveContext, key: string): string {
+	const project = ctx.projects.find((p) => p.key === key);
 	if (project?.state !== "bound" || !project.incarnation) {
-		throw new Error(`No bound incarnation recorded for ${key}.`,);
+		throw new Error(`No bound incarnation recorded for ${key}.`);
 	}
 	return project.incarnation;
 }
@@ -1289,14 +1236,11 @@ function boundIncarnation(ctx: LiveContext, key: string,): string {
  * verify) stays in the template-surface case. All reads/writes target
  * case-owned projects only.
  */
-async function exerciseAppInstanceOps(
-	ctx: LiveContext,
-	template: TemplateBinding,
-): Promise<void> {
+async function exerciseAppInstanceOps(ctx: LiveContext, template: TemplateBinding): Promise<void> {
 	const label = `Live applications ops ${ctx.iteration}`;
 	let targetKey: string | undefined;
 	try {
-		targetKey = await createTemplateInstance(ctx, template, "appops", label,);
+		targetKey = await createTemplateInstance(ctx, template, "appops", label);
 
 		// Snapshot the owned instance permissions, then diff it against the
 		// live project (a faithful snapshot produces an empty difference).
@@ -1308,8 +1252,8 @@ async function exerciseAppInstanceOps(
 			snapshotPath,
 			"--project-key",
 			targetKey,
-		],);
-		expect(asRecord(snapshot,) === undefined,).toBe(false,);
+		]);
+		expect(asRecord(snapshot) === undefined).toBe(false);
 		const diff = await ctx.run<JsonRecord>([
 			"app",
 			"permissions-diff",
@@ -1317,8 +1261,8 @@ async function exerciseAppInstanceOps(
 			snapshotPath,
 			"--project-key",
 			targetKey,
-		],);
-		expect(asRecord(diff,) === undefined,).toBe(false,);
+		]);
+		expect(asRecord(diff) === undefined).toBe(false);
 
 		// Manifest save round-trip on a case-owned APP_TEMPLATE project (the
 		// save guard accepts templates only, so the successful save itself
@@ -1329,32 +1273,32 @@ async function exerciseAppInstanceOps(
 		// response omits it (the SDK's own fallback probes document this), so
 		// asserting it on the raw manifest is asserting a field DSS never
 		// returns there.
-		await withOwnedAppTemplate(ctx, "appopstmpl", async (manifestTemplate,) => {
-			const manifestBefore = await ctx.run<JsonRecord>(["app", "instance-manifest",], {
+		await withOwnedAppTemplate(ctx, "appopstmpl", async (manifestTemplate) => {
+			const manifestBefore = await ctx.run<JsonRecord>(["app", "instance-manifest"], {
 				projectKey: manifestTemplate.projectKey,
-			},);
+			});
 			await ctx.run([
 				"app",
 				"save-instance-manifest",
 				"--data",
-				JSON.stringify(manifestBefore,),
+				JSON.stringify(manifestBefore),
 				"--project-key",
 				manifestTemplate.projectKey,
-			],);
-			const manifestAfter = await ctx.run<JsonRecord>(["app", "instance-manifest",], {
+			]);
+			const manifestAfter = await ctx.run<JsonRecord>(["app", "instance-manifest"], {
 				projectKey: manifestTemplate.projectKey,
-			},);
-			expect(asRecord(manifestAfter,) === undefined,).toBe(false,);
+			});
+			expect(asRecord(manifestAfter) === undefined).toBe(false);
 			// The save round-trip persisted the manifest identity verbatim.
-			expect(manifestAfter["id"],).toBe(manifestBefore["id"],);
-			expect(manifestAfter["version"],).toBe(manifestBefore["version"],);
+			expect(manifestAfter["id"]).toBe(manifestBefore["id"]);
+			expect(manifestAfter["version"]).toBe(manifestBefore["version"]);
 			// The template type is sourced from project settings (its raw
 			// shape), not from the app-manifest response.
-			const settings = await ctx.run<JsonRecord>(["project", "settings-get",], {
+			const settings = await ctx.run<JsonRecord>(["project", "settings-get"], {
 				projectKey: manifestTemplate.projectKey,
-			},);
-			expect(settings["projectAppType"],).toBe("APP_TEMPLATE",);
-		},);
+			});
+			expect(settings["projectAppType"]).toBe("APP_TEMPLATE");
+		});
 
 		// The official disposal of an app-instance project (the Python
 		// client's DSSBusinessAppInstance.delete delegates to a project
@@ -1366,14 +1310,14 @@ async function exerciseAppInstanceOps(
 			"--project-key",
 			targetKey,
 			"--expect-project-incarnation",
-			boundIncarnation(ctx, targetKey,),
-		],);
+			boundIncarnation(ctx, targetKey),
+		]);
 	} finally {
 		// app.delete-instance already removed the project on the success path;
 		// ctx.deleteProject is idempotent (deleted state short-circuits) and is
 		// the fallback when the case failed before deletion. An unresolved
 		// creation returns no key and is never guessed at.
-		if (targetKey !== undefined) await ctx.deleteProject(targetKey,);
+		if (targetKey !== undefined) await ctx.deleteProject(targetKey);
 	}
 }
 
@@ -1397,7 +1341,7 @@ async function exerciseAppSuccessorPreflight(
 	predecessorKey: string,
 ): Promise<void> {
 	if (template.external) {
-		const targetKey = await ctx.reserveProject("appnew",);
+		const targetKey = await ctx.reserveProject("appnew");
 		const preflight = await ctx.run<JsonRecord>([
 			"app",
 			"successor-preflight",
@@ -1406,8 +1350,8 @@ async function exerciseAppSuccessorPreflight(
 			predecessorKey,
 			"--to",
 			targetKey,
-		],);
-		expect(asRecord(preflight,) === undefined,).toBe(false,);
+		]);
+		expect(asRecord(preflight) === undefined).toBe(false);
 		return;
 	}
 	const preflight = await ctx.run<JsonRecord>([
@@ -1416,16 +1360,16 @@ async function exerciseAppSuccessorPreflight(
 		template.appId,
 		"--from",
 		predecessorKey,
-	],);
-	expect(asRecord(preflight,) === undefined,).toBe(false,);
+	]);
+	expect(asRecord(preflight) === undefined).toBe(false);
 	// Frozen generated-mode contract (source-verified): the read-only preflight
 	// allocates nothing, so it reports the generated-apply mode instead of
 	// naming or probing a target project key — a silent fallback to an explicit
 	// target would be a real regression, not an environment outcome. The
 	// receipt therefore omits target.projectKey entirely.
-	expect(preflight["targetPreflight"],).toBe("not-applicable-generated-key",);
-	expect(preflight["targetProjectKeyGeneratedDuringApply"],).toBe(true,);
-	expect(asString(asRecord(preflight["target"],)?.["projectKey"],),).toBeUndefined();
+	expect(preflight["targetPreflight"]).toBe("not-applicable-generated-key");
+	expect(preflight["targetProjectKeyGeneratedDuringApply"]).toBe(true);
+	expect(asString(asRecord(preflight["target"])?.["projectKey"])).toBeUndefined();
 }
 
 /**
@@ -1460,13 +1404,13 @@ async function exerciseAppSuccessorLifecycle(
 		"appold",
 		`Live applications predecessor ${ctx.iteration}`,
 	);
-	const hasUnconfirmedSuccessor = unconfirmedDescendantGuard(ctx, predecessorKey,);
+	const hasUnconfirmedSuccessor = unconfirmedDescendantGuard(ctx, predecessorKey);
 	const successorLabel = `Live applications successor ${ctx.iteration}`;
 	let predecessorRetainedForRecovery = false;
 	try {
 		let successorKey: string;
 		if (template.external) {
-			successorKey = await ctx.reserveProject("appnew",);
+			successorKey = await ctx.reserveProject("appnew");
 			const creation = await ctx.run<JsonRecord>([
 				"app",
 				"create-successor-instance",
@@ -1481,19 +1425,19 @@ async function exerciseAppSuccessorLifecycle(
 				"180000",
 				"--poll-interval",
 				"3000",
-			],);
+			]);
 			if (creation["success"] !== true) {
 				// CREATE_FAILED / INDETERMINATE / VERIFICATION_FAILED are
 				// genuine defects or ambiguous outcomes: reported as failures,
 				// never masked.
-				const state = asString(creation["state"],) ?? "UNKNOWN";
+				const state = asString(creation["state"]) ?? "UNKNOWN";
 				throw new Error(
-					`Successor instance creation did not complete (state=${state}): ${
-						JSON.stringify(creation,).slice(0, 300,)
-					}`,
+					`Successor instance creation did not complete (state=${state}): ${JSON.stringify(
+						creation,
+					).slice(0, 300)}`,
 				);
 			}
-			await ctx.bindProject(successorKey,);
+			await ctx.bindProject(successorKey);
 		} else {
 			successorKey = await ctx.runGeneratedAppCreation(
 				[
@@ -1519,16 +1463,16 @@ async function exerciseAppSuccessorLifecycle(
 				template.appId,
 				"--project-key",
 				successorKey,
-			],);
-			expect(verification["valid"] === true && verification["apiReady"] === true,).toBe(true,);
+			]);
+			expect(verification["valid"] === true && verification["apiReady"] === true).toBe(true);
 		} finally {
-			await ctx.deleteProject(successorKey,);
+			await ctx.deleteProject(successorKey);
 		}
 	} catch (error) {
 		predecessorRetainedForRecovery = hasUnconfirmedSuccessor();
 		throw error;
 	} finally {
-		if (!predecessorRetainedForRecovery) await ctx.deleteProject(predecessorKey,);
+		if (!predecessorRetainedForRecovery) await ctx.deleteProject(predecessorKey);
 	}
 }
 
@@ -1563,34 +1507,37 @@ async function exerciseAppPermissionsRestoreCycle(
 			snapshotPath,
 			"--project-key",
 			targetKey,
-		],);
+		]);
 
 		// Real alteration of the OWNED instance's permissions: borrow the
 		// run-owner identity as a non-admin extra rule the snapshot does not
 		// have, then restore the snapshot and verify the extra rule is gone.
-		const before = await ctx.client.projects.getPermissions(targetKey,);
+		const before = await ctx.client.projects.getPermissions(targetKey);
 		const baseline = before.permissions ?? [];
 		const ownerLogin = ctx.owner;
-		const alreadyThere = baseline.some(rule => rule.user === ownerLogin && rule.admin === false,);
+		const alreadyThere = baseline.some((rule) => rule.user === ownerLogin && rule.admin === false);
 		const added = alreadyThere
 			? undefined
 			: {
-				user: ownerLogin,
-				admin: false,
-				readProjectContent: true,
-				writeProjectContent: false,
-			};
+					user: ownerLogin,
+					admin: false,
+					readProjectContent: true,
+					writeProjectContent: false,
+				};
 		if (added) {
-			await ctx.run([
-				"project",
-				"permissions-set",
-				"--data",
-				JSON.stringify({ ...before, permissions: [...baseline, added,], },),
-			], { projectKey: targetKey, },);
-			const altered = await ctx.client.projects.getPermissions(targetKey,);
+			await ctx.run(
+				[
+					"project",
+					"permissions-set",
+					"--data",
+					JSON.stringify({ ...before, permissions: [...baseline, added] }),
+				],
+				{ projectKey: targetKey },
+			);
+			const altered = await ctx.client.projects.getPermissions(targetKey);
 			expect(
-				altered.permissions?.some(rule => rule.user === ownerLogin && rule.admin === false,),
-			).toBe(true,);
+				altered.permissions?.some((rule) => rule.user === ownerLogin && rule.admin === false),
+			).toBe(true);
 		}
 
 		const restored = await ctx.run<JsonRecord>([
@@ -1600,17 +1547,17 @@ async function exerciseAppPermissionsRestoreCycle(
 			snapshotPath,
 			"--project-key",
 			targetKey,
-		],);
-		expect(asRecord(restored,) === undefined,).toBe(false,);
-		const after = await ctx.client.projects.getPermissions(targetKey,);
+		]);
+		expect(asRecord(restored) === undefined).toBe(false);
+		const after = await ctx.client.projects.getPermissions(targetKey);
 		if (added) {
 			expect(
-				after.permissions?.some(rule => rule.user === ownerLogin && rule.admin === false,),
-			).toBe(false,);
+				after.permissions?.some((rule) => rule.user === ownerLogin && rule.admin === false),
+			).toBe(false);
 		}
-		expect(after.permissions?.length,).toBe(baseline.length,);
+		expect(after.permissions?.length).toBe(baseline.length);
 	} finally {
-		if (targetKey !== undefined) await ctx.deleteProject(targetKey,);
+		if (targetKey !== undefined) await ctx.deleteProject(targetKey);
 	}
 }
 
@@ -1636,11 +1583,11 @@ async function exerciseAppPermissionsRestoreCycle(
  * applications.instance-lifecycle (consolidated from the capabilities module
  * with their original case ids, actions and required flags).
  */
-export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
+export async function exerciseApplications(ctx: LiveContext): Promise<void> {
 	if (ctx.phase !== "run") return;
 	// ctx.check self-gates on ctx.selection per case; the profile gate is the
 	// only module-level guard, so unselected cases never provision anything.
-	if (!ctx.profiles.includes("applications",)) return;
+	if (!ctx.profiles.includes("applications")) return;
 
 	await ctx.check(
 		"applications.api-service.service-crud",
@@ -1651,14 +1598,14 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"api-service.save-settings",
 		],
 		async () => {
-			const projectKey = await ctx.createProject("apisvc",);
+			const projectKey = await ctx.createProject("apisvc");
 			try {
-				await exerciseApiServiceSettings(ctx, projectKey,);
+				await exerciseApiServiceSettings(ctx, projectKey);
 			} finally {
-				await ctx.deleteProject(projectKey,);
+				await ctx.deleteProject(projectKey);
 			}
 		},
-		{ capability: "applications.api-service-settings", },
+		{ capability: "applications.api-service-settings" },
 	);
 
 	await ctx.check(
@@ -1673,14 +1620,14 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"api-service.get-settings",
 		],
 		async () => {
-			const projectKey = await ctx.createProject("apipred",);
+			const projectKey = await ctx.createProject("apipred");
 			try {
-				await exerciseApiServicePredictionEndpoint(ctx, projectKey,);
+				await exerciseApiServicePredictionEndpoint(ctx, projectKey);
 			} finally {
-				await ctx.deleteProject(projectKey,);
+				await ctx.deleteProject(projectKey);
 			}
 		},
-		{ capability: "applications.api-service-prediction", },
+		{ capability: "applications.api-service-prediction" },
 	);
 
 	await ctx.check(
@@ -1694,14 +1641,14 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"api-service.delete-package",
 		],
 		async () => {
-			const projectKey = await ctx.createProject("apipkg",);
+			const projectKey = await ctx.createProject("apipkg");
 			try {
-				await exerciseApiServicePackages(ctx, projectKey,);
+				await exerciseApiServicePackages(ctx, projectKey);
 			} finally {
-				await ctx.deleteProject(projectKey,);
+				await ctx.deleteProject(projectKey);
 			}
 		},
-		{ capability: "applications.api-service-packages", },
+		{ capability: "applications.api-service-packages" },
 	);
 
 	await ctx.check(
@@ -1714,14 +1661,14 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"api-service.publish-package",
 		],
 		async () => {
-			const projectKey = await ctx.createProject("apipub",);
+			const projectKey = await ctx.createProject("apipub");
 			try {
-				await exerciseApiServicePublication(ctx, projectKey,);
+				await exerciseApiServicePublication(ctx, projectKey);
 			} finally {
-				await ctx.deleteProject(projectKey,);
+				await ctx.deleteProject(projectKey);
 			}
 		},
-		{ capability: "applications.api-service-publication", required: false, },
+		{ capability: "applications.api-service-publication", required: false },
 	);
 
 	await ctx.check(
@@ -1735,45 +1682,45 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"webapp.backend-state",
 		],
 		async () => {
-			const projectKey = await ctx.createProject("webapp",);
+			const projectKey = await ctx.createProject("webapp");
 			try {
-				await exerciseWebappLifecycle(ctx, projectKey,);
+				await exerciseWebappLifecycle(ctx, projectKey);
 			} finally {
-				await ctx.deleteProject(projectKey,);
+				await ctx.deleteProject(projectKey);
 			}
 		},
-		{ capability: "applications.webapp-lifecycle", },
+		{ capability: "applications.webapp-lifecycle" },
 	);
 
 	await ctx.check(
 		"applications.webapp.trust",
-		["webapp.create", "webapp.trust",],
+		["webapp.create", "webapp.trust"],
 		async () => {
-			const projectKey = await ctx.createProject("webtrust",);
+			const projectKey = await ctx.createProject("webtrust");
 			try {
 				const creation = await ctx.run<JsonRecord>([
 					"webapp",
 					"create",
 					"--data",
-					JSON.stringify({ name: `Live trust ${ctx.iteration}`, type: "STANDARD", params: {}, },),
+					JSON.stringify({ name: `Live trust ${ctx.iteration}`, type: "STANDARD", params: {} }),
 					"--project-key",
 					projectKey,
-				],);
-				const webappId = requireId(creation["webAppId"], "webAppId",);
+				]);
+				const webappId = requireId(creation["webAppId"], "webAppId");
 				const trusted = await ctx.run<JsonRecord>([
 					"webapp",
 					"trust",
 					webappId,
 					"--project-key",
 					projectKey,
-				],);
-				expect(trusted["canAccess"],).toBe(true,);
+				]);
+				expect(trusted["canAccess"]).toBe(true);
 			} finally {
-				await ctx.deleteProject(projectKey,);
+				await ctx.deleteProject(projectKey);
 			}
 		},
 		// Trusting webapp code needs a DSS permission API keys may lack (403).
-		{ capability: "applications.webapp-trust", required: false, },
+		{ capability: "applications.webapp-trust", required: false },
 	);
 
 	await ctx.check(
@@ -1786,31 +1733,28 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"webapp.stop-backend",
 		],
 		async () => {
-			const projectKey = await ctx.createProject("webappbe",);
+			const projectKey = await ctx.createProject("webappbe");
 			try {
-				await exerciseWebappBackend(ctx, projectKey,);
+				await exerciseWebappBackend(ctx, projectKey);
 			} finally {
-				await ctx.deleteProject(projectKey,);
+				await ctx.deleteProject(projectKey);
 			}
 		},
-		{ capability: "applications.webapp-backend", },
+		{ capability: "applications.webapp-backend" },
 	);
 
 	await ctx.check(
 		"applications.app-discovery",
-		[
-			"app.list",
-			"business-app.list",
-		],
+		["app.list", "business-app.list"],
 		async () => {
-			await exerciseAppDiscovery(ctx,);
+			await exerciseAppDiscovery(ctx);
 		},
-		{ capability: "applications.app-discovery", required: false, },
+		{ capability: "applications.app-discovery", required: false },
 	);
 
 	await ctx.check(
 		"applications.business-app-settings",
-		["business-app.save-settings",],
+		["business-app.save-settings"],
 		async () => {
 			// Pre-existing configured business apps are read-only surfaces, and
 			// business apps are not an owned-global kind: the CLI has no verb
@@ -1825,20 +1769,25 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 				"blocked",
 			);
 		},
-		{ capability: "applications.business-app-settings", required: false, },
+		{ capability: "applications.business-app-settings", required: false },
 	);
 
-	await ctx.check("applications.app.tile-lifecycle", [
-		"app.tile-add",
-		"app.tile-update",
-		"app.tile-move",
-		"app.tile-remove",
-		"app.manifest-version",
-		"app.instance-manifest",
-		"app.validate-manifest",
-	], async () => {
-		await exerciseAppTileLifecycle(ctx,);
-	}, { capability: "applications.template-write", required: false, },);
+	await ctx.check(
+		"applications.app.tile-lifecycle",
+		[
+			"app.tile-add",
+			"app.tile-update",
+			"app.tile-move",
+			"app.tile-remove",
+			"app.manifest-version",
+			"app.instance-manifest",
+			"app.validate-manifest",
+		],
+		async () => {
+			await exerciseAppTileLifecycle(ctx);
+		},
+		{ capability: "applications.template-write", required: false },
+	);
 
 	await ctx.check(
 		"applications.template-prerequisite",
@@ -1859,9 +1808,9 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"folder.delete",
 		],
 		async () => {
-			await exerciseAppTemplatePrerequisite(ctx,);
+			await exerciseAppTemplatePrerequisite(ctx);
 		},
-		{ capability: "applications.template-read", required: false, },
+		{ capability: "applications.template-read", required: false },
 	);
 
 	await ctx.check(
@@ -1877,13 +1826,11 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"app.verify-instance",
 		],
 		async () => {
-			await withTemplateBinding(
-				ctx,
-				"appsurf",
-				(template,) => exerciseAppTemplateSurface(ctx, template,),
+			await withTemplateBinding(ctx, "appsurf", (template) =>
+				exerciseAppTemplateSurface(ctx, template),
 			);
 		},
-		{ capability: "applications.template-surface", required: false, },
+		{ capability: "applications.template-surface", required: false },
 	);
 	await ctx.check(
 		"applications.instance-lifecycle",
@@ -1895,13 +1842,11 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"project.delete",
 		],
 		async () => {
-			await withTemplateBinding(
-				ctx,
-				"appinst",
-				(template,) => exerciseAppInstanceLifecycle(ctx, template,),
+			await withTemplateBinding(ctx, "appinst", (template) =>
+				exerciseAppInstanceLifecycle(ctx, template),
 			);
 		},
-		{ capability: "applications.instance-lifecycle", },
+		{ capability: "applications.instance-lifecycle" },
 	);
 	await ctx.check(
 		"applications.app.instance-ops",
@@ -1914,34 +1859,30 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"app.delete-instance",
 		],
 		async () => {
-			await withTemplateBinding(ctx, "appops", (template,) => exerciseAppInstanceOps(ctx, template,),);
+			await withTemplateBinding(ctx, "appops", (template) => exerciseAppInstanceOps(ctx, template));
 		},
-		{ capability: "applications.app-instance-ops", required: false, },
+		{ capability: "applications.app-instance-ops", required: false },
 	);
 
 	await ctx.check(
 		"applications.app.successor-preflight",
-		[
-			"project.settings-set",
-			"app.create-instance",
-			"app.successor-preflight",
-		],
+		["project.settings-set", "app.create-instance", "app.successor-preflight"],
 		async () => {
-			await withTemplateBinding(ctx, "apppred", async (template,) => {
+			await withTemplateBinding(ctx, "apppred", async (template) => {
 				const predecessorKey = await createTemplateInstance(
 					ctx,
 					template,
 					"apppred",
 					`Live applications preflight predecessor ${ctx.iteration}`,
 				);
-				const hasUnconfirmedDescendant = unconfirmedDescendantGuard(ctx, predecessorKey,);
+				const hasUnconfirmedDescendant = unconfirmedDescendantGuard(ctx, predecessorKey);
 				let retainedForRecovery = false;
 				try {
 					// The preflight itself is read-only (external path names a
 					// reserved target; owned path runs generated mode with no
 					// target at all), so only the predecessor creation can have
 					// an unresolved descendant.
-					await exerciseAppSuccessorPreflight(ctx, template, predecessorKey,);
+					await exerciseAppSuccessorPreflight(ctx, template, predecessorKey);
 				} catch (error) {
 					// A descendant whose outcome is indeterminate (generated
 					// marker, or a fresh pending reservation on the strict path)
@@ -1952,11 +1893,11 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 					retainedForRecovery = hasUnconfirmedDescendant();
 					throw error;
 				} finally {
-					if (!retainedForRecovery) await ctx.deleteProject(predecessorKey,);
+					if (!retainedForRecovery) await ctx.deleteProject(predecessorKey);
 				}
-			},);
+			});
 		},
-		{ capability: "applications.app-successor-preflight", required: false, },
+		{ capability: "applications.app-successor-preflight", required: false },
 	);
 
 	await ctx.check(
@@ -1969,13 +1910,11 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"project.delete",
 		],
 		async () => {
-			await withTemplateBinding(
-				ctx,
-				"appsucc",
-				(template,) => exerciseAppSuccessorLifecycle(ctx, template,),
+			await withTemplateBinding(ctx, "appsucc", (template) =>
+				exerciseAppSuccessorLifecycle(ctx, template),
 			);
 		},
-		{ capability: "applications.app-successor-lifecycle", required: false, },
+		{ capability: "applications.app-successor-lifecycle", required: false },
 	);
 
 	await ctx.check(
@@ -1989,13 +1928,11 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			"project.delete",
 		],
 		async () => {
-			await withTemplateBinding(
-				ctx,
-				"appperm",
-				(template,) => exerciseAppPermissionsRestoreCycle(ctx, template,),
+			await withTemplateBinding(ctx, "appperm", (template) =>
+				exerciseAppPermissionsRestoreCycle(ctx, template),
 			);
 		},
-		{ capability: "applications.app-permissions-restore", required: false, },
+		{ capability: "applications.app-permissions-restore", required: false },
 	);
 
 	await ctx.check(
@@ -2013,12 +1950,12 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 			// never written): publish, read back, prove the dry-run persists
 			// nothing, and prove a stale expected hash is rejected before any
 			// PUT.
-			await withOwnedAppTemplate(ctx, "appver", async (template,) => {
-				const baseline = await ctx.run<JsonRecord>(["app", "manifest-version",], {
+			await withOwnedAppTemplate(ctx, "appver", async (template) => {
+				const baseline = await ctx.run<JsonRecord>(["app", "manifest-version"], {
 					projectKey: template.projectKey,
-				},);
-				const baselineHash = asString(baseline["manifestHash"],);
-				expect(baselineHash,).toBeTruthy();
+				});
+				const baselineHash = asString(baseline["manifestHash"]);
+				expect(baselineHash).toBeTruthy();
 
 				const published = await ctx.run<JsonRecord>([
 					"app",
@@ -2031,17 +1968,17 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 					baselineHash!,
 					"--project-key",
 					template.projectKey,
-				],);
-				expect(published["outcome"],).toBe("persisted",);
-				expect(published["persisted"],).toBe(true,);
+				]);
+				expect(published["outcome"]).toBe("persisted");
+				expect(published["persisted"]).toBe(true);
 
-				const readBack = await ctx.run<JsonRecord>(["app", "manifest-version",], {
+				const readBack = await ctx.run<JsonRecord>(["app", "manifest-version"], {
 					projectKey: template.projectKey,
-				},);
-				expect(readBack["version"],).toBe("1.0.0",);
-				expect(readBack["versionNotes"],).toBe(`Live owned publish ${ctx.iteration}`,);
-				const readBackHash = asString(readBack["manifestHash"],);
-				expect(readBackHash,).toBeTruthy();
+				});
+				expect(readBack["version"]).toBe("1.0.0");
+				expect(readBack["versionNotes"]).toBe(`Live owned publish ${ctx.iteration}`);
+				const readBackHash = asString(readBack["manifestHash"]);
+				expect(readBackHash).toBeTruthy();
 
 				const dryRun = await ctx.run<JsonRecord>([
 					"app",
@@ -2051,14 +1988,14 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 					"--dry-run",
 					"--project-key",
 					template.projectKey,
-				],);
-				expect(dryRun["dryRun"],).toBe(true,);
-				expect(dryRun["persisted"],).toBe(false,);
-				const afterDryRun = await ctx.run<JsonRecord>(["app", "manifest-version",], {
+				]);
+				expect(dryRun["dryRun"]).toBe(true);
+				expect(dryRun["persisted"]).toBe(false);
+				const afterDryRun = await ctx.run<JsonRecord>(["app", "manifest-version"], {
 					projectKey: template.projectKey,
-				},);
-				expect(afterDryRun["version"],).toBe("1.0.0",);
-				expect(afterDryRun["manifestHash"],).toBe(readBackHash,);
+				});
+				expect(afterDryRun["version"]).toBe("1.0.0");
+				expect(afterDryRun["manifestHash"]).toBe(readBackHash);
 
 				// A stale expected hash is refused before any PUT: the write
 				// must fail nonzero and the manifest must stay untouched.
@@ -2070,28 +2007,28 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 						"--manifest-version",
 						"3.0.0",
 						"--expect-hash",
-						"0".repeat(64,),
+						"0".repeat(64),
 						"--project-key",
 						template.projectKey,
-					],);
+					]);
 				} catch (error) {
 					if (!(error instanceof LiveCommandError)) throw error;
 					staleRefused = true;
 				}
-				expect(staleRefused,).toBe(true,);
-				const afterStale = await ctx.run<JsonRecord>(["app", "manifest-version",], {
+				expect(staleRefused).toBe(true);
+				const afterStale = await ctx.run<JsonRecord>(["app", "manifest-version"], {
 					projectKey: template.projectKey,
-				},);
-				expect(afterStale["version"],).toBe("1.0.0",);
-				expect(afterStale["manifestHash"],).toBe(readBackHash,);
-			},);
+				});
+				expect(afterStale["version"]).toBe("1.0.0");
+				expect(afterStale["manifestHash"]).toBe(readBackHash);
+			});
 		},
-		{ capability: "applications.app-set-manifest-version", required: false, },
+		{ capability: "applications.app-set-manifest-version", required: false },
 	);
 
 	await ctx.check(
 		"applications.app.business-app-instance-permissions",
-		["app.business-app-instance-permissions",],
+		["app.business-app-instance-permissions"],
 		async () => {
 			// Both receipts are required and neither is ever guessed: a
 			// configured business app id plus an instance project of that app
@@ -2115,15 +2052,15 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 				businessAppId,
 				instanceProjectKey,
 				userLogin,
-			],);
-			expect(asRecord(permissions,) === undefined,).toBe(false,);
+			]);
+			expect(asRecord(permissions) === undefined).toBe(false);
 		},
-		{ capability: "applications.app-bapp-instance-permissions", required: false, },
+		{ capability: "applications.app-bapp-instance-permissions", required: false },
 	);
 
 	await ctx.check(
 		"applications.business-app.read-surface",
-		["business-app.get", "business-app.settings", "business-app.instances",],
+		["business-app.get", "business-app.settings", "business-app.instances"],
 		async () => {
 			// Read-only surface of an explicitly configured business app;
 			// unset id is an exact blocker, never a silent skip.
@@ -2137,14 +2074,14 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 					"blocked",
 				);
 			}
-			const details = await ctx.run<JsonRecord>(["business-app", "get", id,],);
-			expect(asRecord(details,) === undefined,).toBe(false,);
-			const settings = await ctx.run<JsonRecord>(["business-app", "settings", id,],);
-			expect(asRecord(settings,) === undefined,).toBe(false,);
-			const instances = await ctx.run<unknown[]>(["business-app", "instances", id,],);
-			expect(Array.isArray(instances,),).toBe(true,);
+			const details = await ctx.run<JsonRecord>(["business-app", "get", id]);
+			expect(asRecord(details) === undefined).toBe(false);
+			const settings = await ctx.run<JsonRecord>(["business-app", "settings", id]);
+			expect(asRecord(settings) === undefined).toBe(false);
+			const instances = await ctx.run<unknown[]>(["business-app", "instances", id]);
+			expect(Array.isArray(instances)).toBe(true);
 		},
-		{ capability: "applications.business-app-read", required: false, },
+		{ capability: "applications.business-app-read", required: false },
 	);
 
 	await ctx.check(
@@ -2177,6 +2114,6 @@ export async function exerciseApplications(ctx: LiveContext,): Promise<void> {
 				"blocked",
 			);
 		},
-		{ capability: "applications.business-app-lifecycle", required: false, },
+		{ capability: "applications.business-app-lifecycle", required: false },
 	);
 }

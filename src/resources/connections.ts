@@ -1,16 +1,16 @@
-import type { DataikuClient, } from "../client.js";
-import { ClientValidationError, unexpectedResponseError, } from "../errors.js";
-import { type ConnectionSummary, type FutureState, FutureStateSchema, } from "../schemas.js";
-import { BaseResource, requireNonEmpty, } from "./base.js";
+import type { DataikuClient } from "../client.js";
+import { ClientValidationError, unexpectedResponseError } from "../errors.js";
+import { type ConnectionSummary, type FutureState, FutureStateSchema } from "../schemas.js";
+import { BaseResource, requireNonEmpty } from "./base.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function normalizeConnectionNames(value: unknown,): string[] {
-	if (!Array.isArray(value,)) return [];
+function normalizeConnectionNames(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
 	return (value as unknown[])
-		.filter((v,): v is string => typeof v === "string" && v.length > 0,)
+		.filter((v): v is string => typeof v === "string" && v.length > 0)
 		.sort();
 }
 
@@ -34,8 +34,8 @@ function validateConnectionAdminInput(
 	body: ConnectionAdminInput,
 	method: string,
 ): ConnectionAdminInput {
-	if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body,)) {
-		throw new ClientValidationError(`${method}: body must be a Connection object.`,);
+	if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body)) {
+		throw new ClientValidationError(`${method}: body must be a Connection object.`);
 	}
 	return body;
 }
@@ -46,19 +46,19 @@ export async function resolveAdminManagedStorageConnection(
 	preferredName?: string,
 ): Promise<string | undefined> {
 	try {
-		const raw = await client.get("/public/api/admin/connections/",);
-		if (!raw || typeof raw !== "object" || Array.isArray(raw,)) return undefined;
+		const raw = await client.get("/public/api/admin/connections/");
+		if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
 
 		const candidates: string[] = [];
-		for (const [name, value,] of Object.entries(raw,)) {
-			if (!value || typeof value !== "object" || Array.isArray(value,)) continue;
+		for (const [name, value] of Object.entries(raw)) {
+			if (!value || typeof value !== "object" || Array.isArray(value)) continue;
 			const details = value as Record<string, unknown>;
 			if (details["allowWrite"] === true && details[capability] === true) {
-				candidates.push(name,);
+				candidates.push(name);
 			}
 		}
 		candidates.sort();
-		return preferredName && candidates.includes(preferredName,) ? preferredName : candidates[0];
+		return preferredName && candidates.includes(preferredName) ? preferredName : candidates[0];
 	} catch {
 		return undefined;
 	}
@@ -78,9 +78,9 @@ async function inferRichConnections(
 	client: DataikuClient,
 	projectEnc: string,
 ): Promise<ConnectionSummary[]> {
-	const datasetsRaw = await client.get(`/public/api/projects/${projectEnc}/datasets/`,);
-	const datasets = Array.isArray(datasetsRaw,) ? datasetsRaw : [];
-	const map = new Map<string, { types: Set<string>; managed: boolean; dbSchemas: Set<string>; }>();
+	const datasetsRaw = await client.get(`/public/api/projects/${projectEnc}/datasets/`);
+	const datasets = Array.isArray(datasetsRaw) ? datasetsRaw : [];
+	const map = new Map<string, { types: Set<string>; managed: boolean; dbSchemas: Set<string> }>();
 
 	const recordConnection = (
 		connection: unknown,
@@ -89,21 +89,21 @@ async function inferRichConnections(
 		schema?: unknown,
 	): void => {
 		if (typeof connection !== "string" || connection.length === 0) return;
-		let entry = map.get(connection,);
+		let entry = map.get(connection);
 		if (!entry) {
-			entry = { types: new Set(), managed: false, dbSchemas: new Set(), };
-			map.set(connection, entry,);
+			entry = { types: new Set(), managed: false, dbSchemas: new Set() };
+			map.set(connection, entry);
 		}
-		if (typeof type === "string" && type.length > 0) entry.types.add(type,);
+		if (typeof type === "string" && type.length > 0) entry.types.add(type);
 		if (managed) entry.managed = true;
-		if (typeof schema === "string" && schema.length > 0) entry.dbSchemas.add(schema,);
+		if (typeof schema === "string" && schema.length > 0) entry.dbSchemas.add(schema);
 	};
 
 	for (const dataset of datasets) {
-		if (!dataset || typeof dataset !== "object" || Array.isArray(dataset,)) continue;
+		if (!dataset || typeof dataset !== "object" || Array.isArray(dataset)) continue;
 		const details = dataset as Record<string, unknown>;
 		const params = details["params"];
-		if (!params || typeof params !== "object" || Array.isArray(params,)) continue;
+		if (!params || typeof params !== "object" || Array.isArray(params)) continue;
 		const datasetParams = params as Record<string, unknown>;
 		recordConnection(
 			datasetParams["connection"],
@@ -111,54 +111,48 @@ async function inferRichConnections(
 			details["managed"] === true,
 			datasetParams["schema"],
 		);
-		recordConnection(datasetParams["uploadConnection"], details["type"], false,);
+		recordConnection(datasetParams["uploadConnection"], details["type"], false);
 	}
 
 	try {
-		const foldersRaw = await client.get(
-			`/public/api/projects/${projectEnc}/managedfolders/`,
-		);
-		const folders = Array.isArray(foldersRaw,) ? foldersRaw : [];
+		const foldersRaw = await client.get(`/public/api/projects/${projectEnc}/managedfolders/`);
+		const folders = Array.isArray(foldersRaw) ? foldersRaw : [];
 		const folderDetails = await Promise.all(
-			folders.map(async (folder,) => {
-				if (!folder || typeof folder !== "object" || Array.isArray(folder,)) return folder;
+			folders.map(async (folder) => {
+				if (!folder || typeof folder !== "object" || Array.isArray(folder)) return folder;
 				const summary = folder as Record<string, unknown>;
 				const params = summary["params"];
-				if (params && typeof params === "object" && !Array.isArray(params,)) return summary;
+				if (params && typeof params === "object" && !Array.isArray(params)) return summary;
 				const id = summary["id"];
 				if (typeof id !== "string" || id.length === 0) return summary;
 				try {
 					return await client.get(
-						`/public/api/projects/${projectEnc}/managedfolders/${encodeURIComponent(id,)}`,
+						`/public/api/projects/${projectEnc}/managedfolders/${encodeURIComponent(id)}`,
 					);
 				} catch {
 					return summary;
 				}
-			},),
+			}),
 		);
 		for (const folder of folderDetails) {
-			if (!folder || typeof folder !== "object" || Array.isArray(folder,)) continue;
+			if (!folder || typeof folder !== "object" || Array.isArray(folder)) continue;
 			const details = folder as Record<string, unknown>;
 			const params = details["params"];
-			if (!params || typeof params !== "object" || Array.isArray(params,)) continue;
-			recordConnection(
-				(params as Record<string, unknown>)["connection"],
-				details["type"],
-				true,
-			);
+			if (!params || typeof params !== "object" || Array.isArray(params)) continue;
+			recordConnection((params as Record<string, unknown>)["connection"], details["type"], true);
 		}
 	} catch {
 		// Dataset-derived inference remains useful when managed folders are inaccessible.
 	}
 
-	return [...map.entries(),]
-		.sort(([a,], [b,],) => a.localeCompare(b,),)
-		.map(([name, { types, managed, dbSchemas, },],) => ({
+	return [...map.entries()]
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([name, { types, managed, dbSchemas }]) => ({
 			name,
-			types: [...types,].sort(),
+			types: [...types].sort(),
 			managed,
-			dbSchemas: [...dbSchemas,].sort(),
-		}),);
+			dbSchemas: [...dbSchemas].sort(),
+		}));
 }
 
 // ---------------------------------------------------------------------------
@@ -169,12 +163,12 @@ export class ConnectionsResource extends BaseResource {
 	/**
 	 * Returns sorted list of all connection names visible to the current user.
 	 */
-	async list(opts?: { type?: string; },): Promise<string[]> {
+	async list(opts?: { type?: string }): Promise<string[]> {
 		const type = opts?.type?.trim() || "all";
 		const raw = await this.client.get(
-			`/public/api/connections/get-names/?type=${encodeURIComponent(type,)}`,
+			`/public/api/connections/get-names/?type=${encodeURIComponent(type)}`,
 		);
-		return normalizeConnectionNames(raw,);
+		return normalizeConnectionNames(raw);
 	}
 
 	/**
@@ -188,48 +182,48 @@ export class ConnectionsResource extends BaseResource {
 	async infer(opts?: {
 		mode?: "fast" | "rich";
 		projectKey?: string;
-	},): Promise<ConnectionSummary[]> {
+	}): Promise<ConnectionSummary[]> {
 		const mode = opts?.mode ?? "fast";
-		const projectEnc = this.enc(opts?.projectKey,);
+		const projectEnc = this.enc(opts?.projectKey);
 
 		if (mode === "rich") {
-			return inferRichConnections(this.client, projectEnc,);
+			return inferRichConnections(this.client, projectEnc);
 		}
 
 		// fast — attempt name list, fall back to rich on any error or empty result
 		try {
 			const names = await this.list();
 			if (names.length > 0) {
-				return names.map((name,) => ({ name, }),);
+				return names.map((name) => ({ name }));
 			}
 		} catch {
 			// Fall through to rich inference.
 		}
 
-		return inferRichConnections(this.client, projectEnc,);
+		return inferRichConnections(this.client, projectEnc);
 	}
 
-	async schemas(opts: ConnectionSchemaListOptions,): Promise<string[]> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+	async schemas(opts: ConnectionSchemaListOptions): Promise<string[]> {
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const params = new URLSearchParams();
-		params.set("connectionName", opts.connection,);
+		params.set("connectionName", opts.connection);
 		return this.client.get<string[]>(
-			`/public/api/projects/${
-				encodeURIComponent(pk,)
-			}/datasets/tables-import/actions/list-schemas?${params.toString()}`,
+			`/public/api/projects/${encodeURIComponent(
+				pk,
+			)}/datasets/tables-import/actions/list-schemas?${params.toString()}`,
 		);
 	}
 
-	async tables(opts: ConnectionTableListOptions,): Promise<Record<string, unknown>> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+	async tables(opts: ConnectionTableListOptions): Promise<Record<string, unknown>> {
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const params = new URLSearchParams();
-		params.set("connectionName", opts.connection,);
-		if (opts.catalog !== undefined) params.set("catalogName", opts.catalog,);
-		if (opts.schema !== undefined) params.set("schemaName", opts.schema,);
+		params.set("connectionName", opts.connection);
+		if (opts.catalog !== undefined) params.set("catalogName", opts.catalog);
+		if (opts.schema !== undefined) params.set("schemaName", opts.schema);
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${
-				encodeURIComponent(pk,)
-			}/datasets/tables-import/actions/list-tables?${params.toString()}`,
+			`/public/api/projects/${encodeURIComponent(
+				pk,
+			)}/datasets/tables-import/actions/list-tables?${params.toString()}`,
 		);
 	}
 
@@ -244,18 +238,18 @@ export class ConnectionsResource extends BaseResource {
 	 * the server payload faithfully, and CLI output/plan layers redact them.
 	 */
 	async adminList(): Promise<Record<string, Record<string, unknown>>> {
-		const raw = await this.client.get("/public/api/admin/connections",);
-		if (raw === undefined || raw === null || typeof raw !== "object" || Array.isArray(raw,)) {
-			throw unexpectedResponseError("connections.adminList: DSS did not return an object.",);
+		const raw = await this.client.get("/public/api/admin/connections");
+		if (raw === undefined || raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+			throw unexpectedResponseError("connections.adminList: DSS did not return an object.");
 		}
 		return raw as Record<string, Record<string, unknown>>;
 	}
 
 	/** Gets one connection by name (Admin required). */
-	async adminGet(connectionName: string,): Promise<Record<string, unknown>> {
-		const enc = requireNonEmpty(connectionName, "connectionName",).trim();
+	async adminGet(connectionName: string): Promise<Record<string, unknown>> {
+		const enc = requireNonEmpty(connectionName, "connectionName").trim();
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/admin/connections/${encodeURIComponent(enc,)}`,
+			`/public/api/admin/connections/${encodeURIComponent(enc)}`,
 		);
 	}
 
@@ -267,13 +261,11 @@ export class ConnectionsResource extends BaseResource {
 	 * Returns `{type, params, credentialsMode, ...}` per the server payload;
 	 * CLI output layers redact credential-bearing params.
 	 */
-	async info(connectionName: string,): Promise<Record<string, unknown>> {
-		const enc = requireNonEmpty(connectionName, "connectionName",).trim();
-		const raw = await this.client.get(
-			`/public/api/connections/${encodeURIComponent(enc,)}/info`,
-		);
-		return raw !== undefined && raw !== null && typeof raw === "object" && !Array.isArray(raw,)
-			? raw as Record<string, unknown>
+	async info(connectionName: string): Promise<Record<string, unknown>> {
+		const enc = requireNonEmpty(connectionName, "connectionName").trim();
+		const raw = await this.client.get(`/public/api/connections/${encodeURIComponent(enc)}/info`);
+		return raw !== undefined && raw !== null && typeof raw === "object" && !Array.isArray(raw)
+			? (raw as Record<string, unknown>)
 			: {};
 	}
 
@@ -282,17 +274,11 @@ export class ConnectionsResource extends BaseResource {
 	 * (`{name, type, params, ...}`); params are connection-type specific per
 	 * the docs. DSS answers 200 with an empty body.
 	 */
-	async adminCreate(body: ConnectionAdminInput,): Promise<Record<string, unknown>> {
-		const validated = validateConnectionAdminInput(
-			body,
-			"connections.adminCreate",
-		);
-		const raw = await this.client.post(
-			"/public/api/admin/connections",
-			validated,
-		);
-		return raw !== undefined && raw !== null && typeof raw === "object" && !Array.isArray(raw,)
-			? raw as Record<string, unknown>
+	async adminCreate(body: ConnectionAdminInput): Promise<Record<string, unknown>> {
+		const validated = validateConnectionAdminInput(body, "connections.adminCreate");
+		const raw = await this.client.post("/public/api/admin/connections", validated);
+		return raw !== undefined && raw !== null && typeof raw === "object" && !Array.isArray(raw)
+			? (raw as Record<string, unknown>)
 			: {};
 	}
 
@@ -306,17 +292,14 @@ export class ConnectionsResource extends BaseResource {
 		connectionName: string,
 		body: ConnectionAdminInput,
 	): Promise<Record<string, unknown>> {
-		const enc = requireNonEmpty(connectionName, "connectionName",).trim();
-		const validated = validateConnectionAdminInput(
-			body,
-			"connections.adminUpdate",
-		);
+		const enc = requireNonEmpty(connectionName, "connectionName").trim();
+		const validated = validateConnectionAdminInput(body, "connections.adminUpdate");
 		const raw = await this.client.put(
-			`/public/api/admin/connections/${encodeURIComponent(enc,)}`,
+			`/public/api/admin/connections/${encodeURIComponent(enc)}`,
 			validated,
 		);
-		return raw !== undefined && raw !== null && typeof raw === "object" && !Array.isArray(raw,)
-			? raw as Record<string, unknown>
+		return raw !== undefined && raw !== null && typeof raw === "object" && !Array.isArray(raw)
+			? (raw as Record<string, unknown>)
 			: {};
 	}
 
@@ -324,10 +307,10 @@ export class ConnectionsResource extends BaseResource {
 	 * Deletes a connection (Admin required). Per the docs DSS performs no check
 	 * that the connection is not in use by a dataset, so this is destructive.
 	 */
-	async adminDelete(connectionName: string,): Promise<{ deleted: string; }> {
-		const enc = requireNonEmpty(connectionName, "connectionName",).trim();
-		await this.client.del(`/public/api/admin/connections/${encodeURIComponent(enc,)}`,);
-		return { deleted: enc, };
+	async adminDelete(connectionName: string): Promise<{ deleted: string }> {
+		const enc = requireNonEmpty(connectionName, "connectionName").trim();
+		await this.client.del(`/public/api/admin/connections/${encodeURIComponent(enc)}`);
+		return { deleted: enc };
 	}
 
 	/**
@@ -340,13 +323,11 @@ export class ConnectionsResource extends BaseResource {
 	 * `GET /admin/connections/{name}`; this route is preferred because it
 	 * cannot be confused with a settings retrieval.
 	 */
-	async adminTest(connectionName: string,): Promise<Record<string, unknown>> {
-		const enc = requireNonEmpty(connectionName, "connectionName",).trim();
-		const raw = await this.client.get(
-			`/public/api/connections/${encodeURIComponent(enc,)}/test`,
-		);
-		return raw !== undefined && raw !== null && typeof raw === "object" && !Array.isArray(raw,)
-			? raw as Record<string, unknown>
+	async adminTest(connectionName: string): Promise<Record<string, unknown>> {
+		const enc = requireNonEmpty(connectionName, "connectionName").trim();
+		const raw = await this.client.get(`/public/api/connections/${encodeURIComponent(enc)}/test`);
+		return raw !== undefined && raw !== null && typeof raw === "object" && !Array.isArray(raw)
+			? (raw as Record<string, unknown>)
 			: {};
 	}
 
@@ -361,15 +342,14 @@ export class ConnectionsResource extends BaseResource {
 	 * connection-name form documented by DSS. Returns a future reference; poll
 	 * with `client.futures` when the result is not inline.
 	 */
-	async prepareTablesImport(
-		opts: {
-			keys: Array<Record<string, unknown>>;
-			projectKey?: string;
-		},
-	): Promise<FutureState> {
+	async prepareTablesImport(opts: {
+		keys: Array<Record<string, unknown>>;
+		projectKey?: string;
+	}): Promise<FutureState> {
 		if (
-			!Array.isArray(opts?.keys,) || opts.keys.length === 0
-			|| opts.keys.some((k,) => k === null || typeof k !== "object" || Array.isArray(k,),)
+			!Array.isArray(opts?.keys) ||
+			opts.keys.length === 0 ||
+			opts.keys.some((k) => k === null || typeof k !== "object" || Array.isArray(k))
 		) {
 			throw new ClientValidationError(
 				"connections.prepareTablesImport: keys must be a non-empty array of key objects.",
@@ -379,22 +359,24 @@ export class ConnectionsResource extends BaseResource {
 			const connectionName = key["connectionName"];
 			const name = key["name"];
 			if (
-				typeof connectionName !== "string" || connectionName.trim().length === 0
-				|| typeof name !== "string" || name.trim().length === 0
+				typeof connectionName !== "string" ||
+				connectionName.trim().length === 0 ||
+				typeof name !== "string" ||
+				name.trim().length === 0
 			) {
 				throw new ClientValidationError(
 					"connections.prepareTablesImport: each key must carry non-empty string connectionName and name per the DSS tables-import contract.",
 				);
 			}
 		}
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const raw = await this.client.post(
-			`/public/api/projects/${
-				encodeURIComponent(pk,)
-			}/datasets/tables-import/actions/prepare-from-keys`,
-			{ keys: opts.keys, },
+			`/public/api/projects/${encodeURIComponent(
+				pk,
+			)}/datasets/tables-import/actions/prepare-from-keys`,
+			{ keys: opts.keys },
 		);
-		return this.client.safeParse(FutureStateSchema, raw, "connections.prepareTablesImport",);
+		return this.client.safeParse(FutureStateSchema, raw, "connections.prepareTablesImport");
 	}
 
 	/**
@@ -403,34 +385,32 @@ export class ConnectionsResource extends BaseResource {
 	 * shapes follow the DSS SQL/Hive import candidate objects. Returns a future
 	 * reference; poll with `client.futures`.
 	 */
-	async executeTablesImport(
-		opts: {
-			sqlImportCandidates?: Array<Record<string, unknown>>;
-			hiveImportCandidates?: Array<Record<string, unknown>>;
-			projectKey?: string;
-		},
-	): Promise<FutureState> {
+	async executeTablesImport(opts: {
+		sqlImportCandidates?: Array<Record<string, unknown>>;
+		hiveImportCandidates?: Array<Record<string, unknown>>;
+		projectKey?: string;
+	}): Promise<FutureState> {
 		const sql = opts?.sqlImportCandidates;
 		const hive = opts?.hiveImportCandidates;
 		if (
-			(sql !== undefined && (!Array.isArray(sql,) || sql.length === 0))
-			|| (hive !== undefined && (!Array.isArray(hive,) || hive.length === 0))
-			|| (sql === undefined && hive === undefined)
+			(sql !== undefined && (!Array.isArray(sql) || sql.length === 0)) ||
+			(hive !== undefined && (!Array.isArray(hive) || hive.length === 0)) ||
+			(sql === undefined && hive === undefined)
 		) {
 			throw new ClientValidationError(
 				"connections.executeTablesImport: sqlImportCandidates or hiveImportCandidates must be a non-empty array (at least one required).",
 			);
 		}
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const body: Record<string, unknown> = {};
 		if (sql !== undefined) body.sqlImportCandidates = sql;
 		if (hive !== undefined) body.hiveImportCandidates = hive;
 		const raw = await this.client.post(
-			`/public/api/projects/${
-				encodeURIComponent(pk,)
-			}/datasets/tables-import/actions/execute-from-candidates`,
+			`/public/api/projects/${encodeURIComponent(
+				pk,
+			)}/datasets/tables-import/actions/execute-from-candidates`,
 			body,
 		);
-		return this.client.safeParse(FutureStateSchema, raw, "connections.executeTablesImport",);
+		return this.client.safeParse(FutureStateSchema, raw, "connections.executeTablesImport");
 	}
 }

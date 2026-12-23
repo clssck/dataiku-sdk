@@ -1,4 +1,4 @@
-import { isRecord, } from "./records.js";
+import { isRecord } from "./records.js";
 import {
 	credentialValues,
 	normalizeSecretKey,
@@ -6,7 +6,7 @@ import {
 	sanitizeSecrets,
 	SECRET_REDACTED,
 } from "./secret-sanitize.js";
-import { stableHash, } from "./stable-hash.js";
+import { stableHash } from "./stable-hash.js";
 
 /**
  * Keys of a messaging-channel configuration that carry credentials or bearer
@@ -42,27 +42,30 @@ const SENSITIVE_MESSAGING_CHANNEL_KEYS: Record<string, true> = {
  */
 const SECRET_PROPERTY_NAME = /pass|secret|token|auth|credential|key/i;
 
-function isSecretSessionProperty(property: unknown,): property is Record<string, unknown> {
-	return isRecord(property,) && typeof property["key"] === "string"
-		&& (property["secret"] === true || SECRET_PROPERTY_NAME.test(property["key"],));
+function isSecretSessionProperty(property: unknown): property is Record<string, unknown> {
+	return (
+		isRecord(property) &&
+		typeof property["key"] === "string" &&
+		(property["secret"] === true || SECRET_PROPERTY_NAME.test(property["key"]))
+	);
 }
 
 /** Blank the value of secret session properties, at any depth. */
-function redactSessionProperties(value: unknown,): unknown {
-	if (Array.isArray(value,)) return value.map(redactSessionProperties,);
-	if (!isRecord(value,)) return value;
+function redactSessionProperties(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(redactSessionProperties);
+	if (!isRecord(value)) return value;
 	return Object.fromEntries(
-		Object.entries(value,).map(([name, item,],) => {
-			if (normalizeSecretKey(name,) === "sessionproperties" && Array.isArray(item,)) {
+		Object.entries(value).map(([name, item]) => {
+			if (normalizeSecretKey(name) === "sessionproperties" && Array.isArray(item)) {
 				return [
 					name,
-					item.map((property,) =>
-						isSecretSessionProperty(property,) ? { ...property, value: SECRET_REDACTED, } : property,
+					item.map((property) =>
+						isSecretSessionProperty(property) ? { ...property, value: SECRET_REDACTED } : property,
 					),
 				];
 			}
-			return [name, redactSessionProperties(item,),];
-		},),
+			return [name, redactSessionProperties(item)];
+		}),
 	);
 }
 
@@ -71,50 +74,50 @@ function redactSessionProperties(value: unknown,): unknown {
  * creation body, or permission payload with `[redacted]`. `secrets` adds exact
  * values to scrub from free text (error messages echoing the request).
  */
-export function sanitizeMessagingChannelSecrets<T,>(value: T, secrets: string[] = [],): T {
-	return sanitizeSecrets(redactSessionProperties(value,) as T, {
+export function sanitizeMessagingChannelSecrets<T>(value: T, secrets: string[] = []): T {
+	return sanitizeSecrets(redactSessionProperties(value) as T, {
 		sensitiveKeys: SENSITIVE_MESSAGING_CHANNEL_KEYS,
 		secrets,
 		redactUrlUserinfo: true,
-	},);
+	});
 }
 
 /** Exact secret values of a request body, for scrubbing a DSS error that echoes it. */
-export function messagingChannelSecretsFromBody(body: unknown,): string[] {
+export function messagingChannelSecretsFromBody(body: unknown): string[] {
 	const found: string[] = [];
-	const visit = (value: unknown,): void => {
-		if (Array.isArray(value,)) {
-			value.forEach(visit,);
+	const visit = (value: unknown): void => {
+		if (Array.isArray(value)) {
+			value.forEach(visit);
 			return;
 		}
-		if (!isRecord(value,)) return;
-		for (const [key, item,] of Object.entries(value,)) {
-			if (SENSITIVE_MESSAGING_CHANNEL_KEYS[normalizeSecretKey(key,)] === true) {
-				if (typeof item === "string") found.push(item,);
+		if (!isRecord(value)) return;
+		for (const [key, item] of Object.entries(value)) {
+			if (SENSITIVE_MESSAGING_CHANNEL_KEYS[normalizeSecretKey(key)] === true) {
+				if (typeof item === "string") found.push(item);
 				continue;
 			}
-			if (normalizeSecretKey(key,) === "sessionproperties" && Array.isArray(item,)) {
+			if (normalizeSecretKey(key) === "sessionproperties" && Array.isArray(item)) {
 				for (const property of item) {
-					if (isSecretSessionProperty(property,) && typeof property["value"] === "string") {
-						found.push(property["value"],);
+					if (isSecretSessionProperty(property) && typeof property["value"] === "string") {
+						found.push(property["value"]);
 					}
 				}
 				continue;
 			}
-			visit(item,);
+			visit(item);
 		}
 	};
-	visit(body,);
-	return [...found, ...credentialValues(body,),];
+	visit(body);
+	return [...found, ...credentialValues(body)];
 }
 
 /** Scrub an error that may echo a submitted channel configuration before it reaches output. */
-export function sanitizeMessagingChannelError(error: unknown, secrets: string[],): unknown {
+export function sanitizeMessagingChannelError(error: unknown, secrets: string[]): unknown {
 	return sanitizeErrorSecrets(error, {
 		sensitiveKeys: SENSITIVE_MESSAGING_CHANNEL_KEYS,
 		secrets,
 		redactUrlUserinfo: true,
-	},);
+	});
 }
 
 /**
@@ -123,6 +126,6 @@ export function sanitizeMessagingChannelError(error: unknown, secrets: string[],
  * checksum of the credentials (a checksum would let low-entropy passwords be
  * guessed offline). Credential-only edits therefore do not change it.
  */
-export function messagingChannelSettingsHash(settings: unknown,): string {
-	return stableHash(sanitizeMessagingChannelSecrets(settings,),);
+export function messagingChannelSettingsHash(settings: unknown): string {
+	return stableHash(sanitizeMessagingChannelSecrets(settings));
 }

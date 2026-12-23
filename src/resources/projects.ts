@@ -1,7 +1,7 @@
-import type { DataikuGetOptions, } from "../client.js";
-import { ClientValidationError, DataikuError, unexpectedResponseError, } from "../errors.js";
-import { isRequestDeadlineError, } from "../utils/polling.js";
-import { writeResponseToFile, } from "../utils/response-file.js";
+import type { DataikuGetOptions } from "../client.js";
+import { ClientValidationError, DataikuError, unexpectedResponseError } from "../errors.js";
+import { isRequestDeadlineError } from "../utils/polling.js";
+import { writeResponseToFile } from "../utils/response-file.js";
 
 import type {
 	FlowMapOptions,
@@ -16,24 +16,24 @@ import {
 	ProjectSummaryArraySchema,
 	ProjectTagsSchema,
 } from "../schemas.js";
-import type { AnalyzedFlowMap, FlowMapRendering, } from "../utils/flow-analysis.js";
-import { analyzeFlowMap, flowTopologyFingerprint, renderFlowMap, } from "../utils/flow-analysis.js";
+import type { AnalyzedFlowMap, FlowMapRendering } from "../utils/flow-analysis.js";
+import { analyzeFlowMap, flowTopologyFingerprint, renderFlowMap } from "../utils/flow-analysis.js";
 import type {
 	NormalizedFlowEdge,
 	NormalizedFlowMap,
 	NormalizedFlowNode,
 } from "../utils/flow-map.js";
-import { normalizeFlowGraph, } from "../utils/flow-map.js";
-import { assertImportableProjectArchive, } from "../utils/project-archive.js";
-import { projectIncarnationHash, } from "../utils/project-incarnation.js";
-import { BaseResource, requirePathSegment, } from "./base.js";
-import { type ProjectDoctorResult, runProjectDoctor, } from "./project-doctor.js";
+import { normalizeFlowGraph } from "../utils/flow-map.js";
+import { assertImportableProjectArchive } from "../utils/project-archive.js";
+import { projectIncarnationHash } from "../utils/project-incarnation.js";
+import { BaseResource, requirePathSegment } from "./base.js";
+import { type ProjectDoctorResult, runProjectDoctor } from "./project-doctor.js";
 
 // ---------------------------------------------------------------------------
 // Timeout helper for optional metadata fetches
 // ---------------------------------------------------------------------------
 
-interface OptionalMetadataResult<T,> {
+interface OptionalMetadataResult<T> {
 	value?: T;
 	warning?: string;
 }
@@ -47,21 +47,21 @@ interface OptionalMetadataResult<T,> {
  * per-request failure is reported as "unavailable" (classified with the same
  * deadline check the wait loops use).
  */
-async function fetchWithTimeout<T,>(
+async function fetchWithTimeout<T>(
 	label: string,
 	timeoutMs: number,
-	fetcher: (options: DataikuGetOptions,) => Promise<T>,
+	fetcher: (options: DataikuGetOptions) => Promise<T>,
 ): Promise<OptionalMetadataResult<T>> {
 	const deadlineAt = Date.now() + timeoutMs;
 	try {
-		return { value: await fetcher({ timeoutMs, },), };
+		return { value: await fetcher({ timeoutMs }) };
 	} catch (error: unknown) {
-		if (isRequestDeadlineError(error, deadlineAt,)) {
+		if (isRequestDeadlineError(error, deadlineAt)) {
 			return {
 				warning: `${label} metadata timed out after ${timeoutMs}ms; continuing without it.`,
 			};
 		}
-		const detail = error instanceof Error ? error.message : String(error,);
+		const detail = error instanceof Error ? error.message : String(error);
 		return {
 			warning: `${label} metadata unavailable: ${detail}`,
 		};
@@ -85,46 +85,46 @@ interface FlowMapTruncationSummary {
 function computeRootsAndLeaves(
 	nodes: NormalizedFlowNode[],
 	edges: NormalizedFlowEdge[],
-): { roots: string[]; leaves: string[]; } {
+): { roots: string[]; leaves: string[] } {
 	const inDegree = new Map<string, number>();
 	const outDegree = new Map<string, number>();
 
 	for (const node of nodes) {
-		inDegree.set(node.id, 0,);
-		outDegree.set(node.id, 0,);
+		inDegree.set(node.id, 0);
+		outDegree.set(node.id, 0);
 	}
 
 	for (const edge of edges) {
-		inDegree.set(edge.to, (inDegree.get(edge.to,) ?? 0) + 1,);
-		outDegree.set(edge.from, (outDegree.get(edge.from,) ?? 0) + 1,);
+		inDegree.set(edge.to, (inDegree.get(edge.to) ?? 0) + 1);
+		outDegree.set(edge.from, (outDegree.get(edge.from) ?? 0) + 1);
 	}
 
 	const roots = nodes
-		.filter((node,) => (inDegree.get(node.id,) ?? 0) === 0,)
-		.map((node,) => node.id,)
-		.sort((a, b,) => a.localeCompare(b,),);
+		.filter((node) => (inDegree.get(node.id) ?? 0) === 0)
+		.map((node) => node.id)
+		.sort((a, b) => a.localeCompare(b));
 
 	const leaves = nodes
-		.filter((node,) => (outDegree.get(node.id,) ?? 0) === 0,)
-		.map((node,) => node.id,)
-		.sort((a, b,) => a.localeCompare(b,),);
+		.filter((node) => (outDegree.get(node.id) ?? 0) === 0)
+		.map((node) => node.id)
+		.sort((a, b) => a.localeCompare(b));
 
-	return { roots, leaves, };
+	return { roots, leaves };
 }
 
 function truncateFlowMap(
 	normalized: NormalizedFlowMap,
 	maxNodes: number | undefined,
 	maxEdges: number | undefined,
-): { map: NormalizedFlowMap; truncation: FlowMapTruncationSummary; } {
-	const nodes = maxNodes === undefined ? normalized.nodes : normalized.nodes.slice(0, maxNodes,);
-	const nodeIds = new Set(nodes.map((node,) => node.id,),);
+): { map: NormalizedFlowMap; truncation: FlowMapTruncationSummary } {
+	const nodes = maxNodes === undefined ? normalized.nodes : normalized.nodes.slice(0, maxNodes);
+	const nodeIds = new Set(nodes.map((node) => node.id));
 	const edgesWithinNodes = normalized.edges.filter(
-		(edge,) => nodeIds.has(edge.from,) && nodeIds.has(edge.to,),
+		(edge) => nodeIds.has(edge.from) && nodeIds.has(edge.to),
 	);
-	const edges = maxEdges === undefined ? edgesWithinNodes : edgesWithinNodes.slice(0, maxEdges,);
+	const edges = maxEdges === undefined ? edgesWithinNodes : edgesWithinNodes.slice(0, maxEdges);
 
-	const { roots, leaves, } = computeRootsAndLeaves(nodes, edges,);
+	const { roots, leaves } = computeRootsAndLeaves(nodes, edges);
 	const truncation: FlowMapTruncationSummary = {
 		truncated: nodes.length < normalized.nodes.length || edges.length < normalized.edges.length,
 		maxNodes: maxNodes ?? null,
@@ -137,9 +137,9 @@ function truncateFlowMap(
 
 	const warnings = truncation.truncated
 		? [
-			...normalized.warnings,
-			`Flow map truncated (nodes ${truncation.nodeCountAfter}/${truncation.nodeCountBefore}, edges ${truncation.edgeCountAfter}/${truncation.edgeCountBefore}).`,
-		]
+				...normalized.warnings,
+				`Flow map truncated (nodes ${truncation.nodeCountAfter}/${truncation.nodeCountBefore}, edges ${truncation.edgeCountAfter}/${truncation.edgeCountBefore}).`,
+			]
 		: normalized.warnings;
 
 	return {
@@ -153,8 +153,8 @@ function truncateFlowMap(
 			stats: {
 				nodeCount: nodes.length,
 				edgeCount: edges.length,
-				datasets: nodes.filter((node,) => node.kind === "dataset",).length,
-				recipes: nodes.filter((node,) => node.kind === "recipe",).length,
+				datasets: nodes.filter((node) => node.kind === "dataset").length,
+				recipes: nodes.filter((node) => node.kind === "recipe").length,
 				roots: roots.length,
 				leaves: leaves.length,
 			},
@@ -196,28 +196,28 @@ const GET_EXPORT_OPTIONS = [
 ] as const;
 
 /** Query string of the documented `GET …/export`; unsupported or non-boolean options are errors. */
-export function projectExportQuery(options: ProjectExportOptions | undefined,): string {
+export function projectExportQuery(options: ProjectExportOptions | undefined): string {
 	const query = new URLSearchParams();
-	for (const [key, value,] of Object.entries(options ?? {},)) {
+	for (const [key, value] of Object.entries(options ?? {})) {
 		if (value === undefined) continue;
 		const name = key === "exportManagedFS" ? "exportManaged" : key;
-		if (!(GET_EXPORT_OPTIONS as readonly string[]).includes(name,)) {
+		if (!(GET_EXPORT_OPTIONS as readonly string[]).includes(name)) {
 			throw new ClientValidationError(
-				`Project export option ${JSON.stringify(key,)} is not available on GET /export; `
-					+ `GET supports ${
-						GET_EXPORT_OPTIONS.join(", ",)
-					}. Use the default POST transport for other options.`,
+				`Project export option ${JSON.stringify(key)} is not available on GET /export; ` +
+					`GET supports ${GET_EXPORT_OPTIONS.join(
+						", ",
+					)}. Use the default POST transport for other options.`,
 			);
 		}
 		if (typeof value !== "boolean") {
-			throw new ClientValidationError(`Project export option ${key} must be true or false.`,);
+			throw new ClientValidationError(`Project export option ${key} must be true or false.`);
 		}
-		if (query.has(name,) && query.get(name,) !== String(value,)) {
+		if (query.has(name) && query.get(name) !== String(value)) {
 			throw new ClientValidationError(
 				`Project export options ${key} and ${name} conflict; pass only one.`,
 			);
 		}
-		query.set(name, String(value,),);
+		query.set(name, String(value));
 	}
 	const text = query.toString();
 	return text === "" ? "" : `?${text}`;
@@ -305,7 +305,7 @@ export interface TestScenarioRunsReportOptions {
 	format?: "junit" | "html";
 }
 
-function testReportRoute(options: TestScenarioRunsReportOptions,): string {
+function testReportRoute(options: TestScenarioRunsReportOptions): string {
 	return options.format === "html"
 		? "last-test-scenario-runs-html-report"
 		: "last-test-scenario-runs-report";
@@ -327,16 +327,16 @@ export class ProjectsResource extends BaseResource {
 			description: null,
 			permissions: [],
 			tags: [],
-		},);
+		});
 	}
 
 	/** Delete a project using the lifecycle endpoint. */
-	async deleteProject(projectKey: string, dropData = false,): Promise<void> {
-		const enc = encodeURIComponent(projectKey,);
+	async deleteProject(projectKey: string, dropData = false): Promise<void> {
+		const enc = encodeURIComponent(projectKey);
 		await this.client.del(
-			`/public/api/projects/${enc}?clearManagedDatasets=${
-				String(dropData,)
-			}&clearOutputManagedFolders=false&clearJobAndScenarioLogs=true&wait=true`,
+			`/public/api/projects/${enc}?clearManagedDatasets=${String(
+				dropData,
+			)}&clearOutputManagedFolders=false&clearJobAndScenarioLogs=true&wait=true`,
 		);
 	}
 
@@ -357,11 +357,11 @@ export class ProjectsResource extends BaseResource {
 			exportInsightsData: options?.exportInsightsData ?? true,
 			remapping: options?.remapping ?? {},
 			...(options?.targetProjectFolderId !== undefined
-				? { targetProjectFolderId: options.targetProjectFolderId, }
+				? { targetProjectFolderId: options.targetProjectFolderId }
 				: {}),
 		};
 		return this.client.post<Record<string, unknown>>(
-			`/public/api/projects/${encodeURIComponent(projectKey,)}/duplicate/`,
+			`/public/api/projects/${encodeURIComponent(projectKey)}/duplicate/`,
 			body,
 		);
 	}
@@ -382,27 +382,28 @@ export class ProjectsResource extends BaseResource {
 		projectKey: string,
 		filePath: string,
 		options?: ProjectExportOptions,
-		transport: { method?: "POST" | "GET"; } = {},
+		transport: { method?: "POST" | "GET" } = {},
 	): Promise<void> {
 		const method = transport.method ?? "POST";
 		if (method !== "POST" && method !== "GET") {
 			throw new ClientValidationError(
-				`projects.exportArchive: method must be POST or GET (got ${JSON.stringify(method,)}).`,
+				`projects.exportArchive: method must be POST or GET (got ${JSON.stringify(method)}).`,
 			);
 		}
-		const endpoint = `/public/api/projects/${encodeURIComponent(projectKey,)}/export`;
-		const res = method === "GET"
-			? await this.client.stream(`${endpoint}${projectExportQuery(options,)}`,)
-			: await this.client.postStream(endpoint, options ?? {},);
+		const endpoint = `/public/api/projects/${encodeURIComponent(projectKey)}/export`;
+		const res =
+			method === "GET"
+				? await this.client.stream(`${endpoint}${projectExportQuery(options)}`)
+				: await this.client.postStream(endpoint, options ?? {});
 		if (!res.body) {
-			throw unexpectedResponseError("projects.exportArchive response did not include a body",);
+			throw unexpectedResponseError("projects.exportArchive response did not include a body");
 		}
 
-		await writeResponseToFile(filePath, res,);
+		await writeResponseToFile(filePath, res);
 	}
 
 	/** Upload a project archive and return its temporary import handle. */
-	async prepareProjectImport(filePath: string,): Promise<ProjectImportUploadResult> {
+	async prepareProjectImport(filePath: string): Promise<ProjectImportUploadResult> {
 		const upload = await this.client.uploadJson<ProjectImportUploadResult>(
 			"/public/api/projects/import/upload",
 			filePath,
@@ -423,10 +424,10 @@ export class ProjectsResource extends BaseResource {
 		importId: string,
 		settings: ProjectImportSettings = {},
 	): Promise<ProjectImportProcessResult> {
-		const body = Object.keys(settings,).length === 0 ? { _: "_", } : settings;
+		const body = Object.keys(settings).length === 0 ? { _: "_" } : settings;
 		try {
 			const response = await this.client.post<ProjectImportProcessResult>(
-				`/public/api/projects/import/${encodeURIComponent(importId,)}/process`,
+				`/public/api/projects/import/${encodeURIComponent(importId)}/process`,
 				body,
 			);
 			// An empty or null 2xx body carries no definitive outcome: DSS may
@@ -438,9 +439,9 @@ export class ProjectsResource extends BaseResource {
 					PROJECT_IMPORT_AMBIGUOUS_REMEDIATION,
 					{
 						importId,
-						...(typeof settings.targetProjectKey === "string"
-								&& settings.targetProjectKey.trim() !== ""
-							? { targetProjectKey: settings.targetProjectKey, }
+						...(typeof settings.targetProjectKey === "string" &&
+						settings.targetProjectKey.trim() !== ""
+							? { targetProjectKey: settings.targetProjectKey }
 							: {}),
 					},
 				);
@@ -452,12 +453,8 @@ export class ProjectsResource extends BaseResource {
 			// ambiguous outcome — never as a definitive failure. A 2xx
 			// response that carried a non-JSON body has the same property.
 			if (
-				error instanceof DataikuError
-				&& (
-					error.status === 0
-					|| error.status >= 500
-					|| (error.status >= 200 && error.status < 300)
-				)
+				error instanceof DataikuError &&
+				(error.status === 0 || error.status >= 500 || (error.status >= 200 && error.status < 300))
 			) {
 				throw new ClientValidationError(
 					error.status >= 200 && error.status < 300
@@ -467,12 +464,12 @@ export class ProjectsResource extends BaseResource {
 					PROJECT_IMPORT_AMBIGUOUS_REMEDIATION,
 					{
 						importId,
-						...(typeof settings.targetProjectKey === "string"
-								&& settings.targetProjectKey.trim() !== ""
-							? { targetProjectKey: settings.targetProjectKey, }
+						...(typeof settings.targetProjectKey === "string" &&
+						settings.targetProjectKey.trim() !== ""
+							? { targetProjectKey: settings.targetProjectKey }
 							: {}),
 					},
-					{ cause: error, },
+					{ cause: error },
 				);
 			}
 			throw error;
@@ -494,14 +491,14 @@ export class ProjectsResource extends BaseResource {
 		settings: ProjectImportSettings = {},
 	): Promise<ProjectImportResult> {
 		// Fatal archive problems abort before any DSS call or upload.
-		const inspection = await assertImportableProjectArchive(filePath,);
-		const requestedProjectKey = typeof settings.targetProjectKey === "string"
-				&& settings.targetProjectKey.trim() !== ""
-			? settings.targetProjectKey
-			: inspection.sourceProjectKey;
+		const inspection = await assertImportableProjectArchive(filePath);
+		const requestedProjectKey =
+			typeof settings.targetProjectKey === "string" && settings.targetProjectKey.trim() !== ""
+				? settings.targetProjectKey
+				: inspection.sourceProjectKey;
 
-		const upload = await this.prepareProjectImport(filePath,);
-		const result = await this.processProjectImport(upload.id, settings,);
+		const upload = await this.prepareProjectImport(filePath);
+		const result = await this.processProjectImport(upload.id, settings);
 		const importId = upload.id;
 
 		if (typeof result.success !== "boolean") {
@@ -511,22 +508,20 @@ export class ProjectsResource extends BaseResource {
 				PROJECT_IMPORT_AMBIGUOUS_REMEDIATION,
 				{
 					importId,
-					...(requestedProjectKey !== undefined
-						? { targetProjectKey: requestedProjectKey, }
-						: {}),
+					...(requestedProjectKey !== undefined ? { targetProjectKey: requestedProjectKey } : {}),
 				},
 			);
 		}
 		if (result.success === false) {
 			// Definitive DSS-side failure: keep the response authoritative and
 			// let the command layer report it as a plain command failure.
-			return { ...result, success: false, importId, };
+			return { ...result, success: false, importId };
 		}
 
-		const usedProjectKey = typeof result.usedProjectKey === "string"
-				&& result.usedProjectKey.trim() !== ""
-			? result.usedProjectKey
-			: undefined;
+		const usedProjectKey =
+			typeof result.usedProjectKey === "string" && result.usedProjectKey.trim() !== ""
+				? result.usedProjectKey
+				: undefined;
 		if (usedProjectKey === undefined) {
 			throw new ClientValidationError(
 				"DSS reported import success but did not name the project that was created.",
@@ -534,9 +529,7 @@ export class ProjectsResource extends BaseResource {
 				PROJECT_IMPORT_AMBIGUOUS_REMEDIATION,
 				{
 					importId,
-					...(requestedProjectKey !== undefined
-						? { targetProjectKey: requestedProjectKey, }
-						: {}),
+					...(requestedProjectKey !== undefined ? { targetProjectKey: requestedProjectKey } : {}),
 				},
 			);
 		}
@@ -544,29 +537,29 @@ export class ProjectsResource extends BaseResource {
 		// Verify the claimed landing and capture identity for cleanup binding.
 		let details: ProjectDetails;
 		try {
-			details = await this.get(usedProjectKey,);
+			details = await this.get(usedProjectKey);
 		} catch (error) {
 			if (
-				error instanceof DataikuError
-				&& (error.status === 404 || error.status === 0 || error.status >= 500)
+				error instanceof DataikuError &&
+				(error.status === 404 || error.status === 0 || error.status >= 500)
 			) {
 				throw new ClientValidationError(
 					`DSS reported import success for project ${usedProjectKey}, but the project could not be re-read for verification.`,
 					"ambiguous_outcome",
 					PROJECT_IMPORT_AMBIGUOUS_REMEDIATION,
-					{ importId, usedProjectKey, },
-					{ cause: error, },
+					{ importId, usedProjectKey },
+					{ cause: error },
 				);
 			}
 			throw error;
 		}
-		const incarnation = projectIncarnationHash(usedProjectKey, details,);
+		const incarnation = projectIncarnationHash(usedProjectKey, details);
 		if (incarnation === undefined) {
 			throw new ClientValidationError(
 				`DSS imported project ${usedProjectKey}, but returned no creationTag identity.`,
 				"ambiguous_outcome",
 				"Refusing to claim identity-bound success without a project-incarnation hash. Verify the project identity before any cleanup or guarded delete.",
-				{ importId, usedProjectKey, },
+				{ importId, usedProjectKey },
 			);
 		}
 
@@ -579,16 +572,16 @@ export class ProjectsResource extends BaseResource {
 			...(requestedProjectKey === undefined
 				? {}
 				: {
-					requestedProjectKey,
-					remapped: requestedProjectKey !== usedProjectKey,
-				}),
+						requestedProjectKey,
+						remapped: requestedProjectKey !== usedProjectKey,
+					}),
 		};
 	}
 
 	/** Get project permissions. */
-	async getPermissions(projectKey?: string,): Promise<ProjectPermissions> {
+	async getPermissions(projectKey?: string): Promise<ProjectPermissions> {
 		return this.client.get<ProjectPermissions>(
-			`/public/api/projects/${this.enc(projectKey,)}/permissions`,
+			`/public/api/projects/${this.enc(projectKey)}/permissions`,
 		);
 	}
 
@@ -598,52 +591,49 @@ export class ProjectsResource extends BaseResource {
 		permissions: ProjectPermissions,
 	): Promise<void> {
 		await this.client.putVoid(
-			`/public/api/projects/${this.enc(projectKey,)}/permissions`,
+			`/public/api/projects/${this.enc(projectKey)}/permissions`,
 			permissions,
 		);
 	}
 
 	/** Get project settings. */
-	async getSettings(projectKey?: string,): Promise<ProjectLifecycleSettings> {
+	async getSettings(projectKey?: string): Promise<ProjectLifecycleSettings> {
 		return this.client.get<ProjectLifecycleSettings>(
-			`/public/api/projects/${this.enc(projectKey,)}/settings`,
+			`/public/api/projects/${this.enc(projectKey)}/settings`,
 		);
 	}
 
 	/** Set project settings. */
-	async setSettings(projectKey: string | undefined, body: ProjectLifecycleSettings,): Promise<void> {
-		await this.client.putVoid(
-			`/public/api/projects/${this.enc(projectKey,)}/settings`,
-			body,
-		);
+	async setSettings(projectKey: string | undefined, body: ProjectLifecycleSettings): Promise<void> {
+		await this.client.putVoid(`/public/api/projects/${this.enc(projectKey)}/settings`, body);
 	}
 
 	/** List all projects visible to the API key. */
 	async list(): Promise<ProjectSummary[]> {
-		const raw = await this.client.get("/public/api/projects/",);
-		return this.client.safeParse(ProjectSummaryArraySchema, raw, "projects.list",);
+		const raw = await this.client.get("/public/api/projects/");
+		return this.client.safeParse(ProjectSummaryArraySchema, raw, "projects.list");
 	}
 
 	/** Get details for a single project. */
-	async get(projectKey?: string,): Promise<ProjectDetails> {
-		const enc = this.enc(projectKey,);
-		const raw = await this.client.get(`/public/api/projects/${enc}/`,);
-		return this.client.safeParse(ProjectDetailsSchema, raw, "projects.get",);
+	async get(projectKey?: string): Promise<ProjectDetails> {
+		const enc = this.enc(projectKey);
+		const raw = await this.client.get(`/public/api/projects/${enc}/`);
+		return this.client.safeParse(ProjectDetailsSchema, raw, "projects.get");
 	}
 
 	/** Diagnose project health using bounded, read-only DSS checks. */
-	async doctor(projectKey?: string,): Promise<ProjectDoctorResult> {
+	async doctor(projectKey?: string): Promise<ProjectDoctorResult> {
 		return runProjectDoctor(
 			this.client,
-			requirePathSegment(this.resolveProjectKey(projectKey,), "projectKey",),
+			requirePathSegment(this.resolveProjectKey(projectKey), "projectKey"),
 		);
 	}
 
 	/** Get metadata (tags, custom fields, checklists) for a project. */
-	async metadata(projectKey?: string,): Promise<ProjectMetadata> {
-		const enc = this.enc(projectKey,);
-		const raw = await this.client.get(`/public/api/projects/${enc}/metadata`,);
-		return this.client.safeParse(ProjectMetadataSchema, raw, "projects.metadata",);
+	async metadata(projectKey?: string): Promise<ProjectMetadata> {
+		const enc = this.enc(projectKey);
+		const raw = await this.client.get(`/public/api/projects/${enc}/metadata`);
+		return this.client.safeParse(ProjectMetadataSchema, raw, "projects.metadata");
 	}
 
 	/**
@@ -653,11 +643,8 @@ export class ProjectsResource extends BaseResource {
 	 * object obtained from {@link metadata}, edit it, and send it back — fields
 	 * absent from the payload are removed from the project.
 	 */
-	async setMetadata(projectKey: string | undefined, metadata: ProjectMetadata,): Promise<void> {
-		await this.client.putVoid(
-			`/public/api/projects/${this.enc(projectKey,)}/metadata`,
-			metadata,
-		);
+	async setMetadata(projectKey: string | undefined, metadata: ProjectMetadata): Promise<void> {
+		await this.client.putVoid(`/public/api/projects/${this.enc(projectKey)}/metadata`, metadata);
 	}
 
 	/**
@@ -665,11 +652,11 @@ export class ProjectsResource extends BaseResource {
 	 * mode): POST /actions/push-to-git-remote?remote=. The project-git family
 	 * covers branches, commits, pulls, and remotes.
 	 */
-	async pushToGitRemote(remote: string, projectKey?: string,): Promise<void> {
+	async pushToGitRemote(remote: string, projectKey?: string): Promise<void> {
 		await this.client.post(
-			`/public/api/projects/${this.enc(projectKey,)}/actions/push-to-git-remote?remote=${
-				encodeURIComponent(remote,)
-			}`,
+			`/public/api/projects/${this.enc(projectKey)}/actions/push-to-git-remote?remote=${encodeURIComponent(
+				remote,
+			)}`,
 		);
 	}
 
@@ -678,12 +665,9 @@ export class ProjectsResource extends BaseResource {
 	 * runs of its test scenarios. On an Automation node, `bundleId` restricts
 	 * the runs to those made while that bundle was active.
 	 */
-	async getTestingStatus(
-		projectKey?: string,
-		bundleId?: string,
-	): Promise<Record<string, unknown>> {
+	async getTestingStatus(projectKey?: string, bundleId?: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			this.testScenarioRoute(projectKey, "testing-status", bundleId,),
+			this.testScenarioRoute(projectKey, "testing-status", bundleId),
 		);
 	}
 
@@ -697,7 +681,7 @@ export class ProjectsResource extends BaseResource {
 		options: TestScenarioRunsReportOptions = {},
 	): Promise<string> {
 		return this.client.getText(
-			this.testScenarioRoute(projectKey, testReportRoute(options,), options.bundleId,),
+			this.testScenarioRoute(projectKey, testReportRoute(options), options.bundleId),
 		);
 	}
 
@@ -711,14 +695,14 @@ export class ProjectsResource extends BaseResource {
 		options: TestScenarioRunsReportOptions = {},
 	): Promise<number> {
 		const res = await this.client.stream(
-			this.testScenarioRoute(projectKey, testReportRoute(options,), options.bundleId,),
+			this.testScenarioRoute(projectKey, testReportRoute(options), options.bundleId),
 		);
 		if (!res.body) {
 			throw unexpectedResponseError(
 				"projects.downloadTestScenarioRunsReport response did not include a body",
 			);
 		}
-		return writeResponseToFile(filePath, res,);
+		return writeResponseToFile(filePath, res);
 	}
 
 	private testScenarioRoute(
@@ -726,15 +710,15 @@ export class ProjectsResource extends BaseResource {
 		route: string,
 		bundleId: string | undefined,
 	): string {
-		const query = bundleId === undefined ? "" : `?bundleId=${encodeURIComponent(bundleId,)}`;
-		return `/public/api/projects/${this.enc(projectKey,)}/scenarios/${route}${query}`;
+		const query = bundleId === undefined ? "" : `?bundleId=${encodeURIComponent(bundleId)}`;
+		return `/public/api/projects/${this.enc(projectKey)}/scenarios/${route}${query}`;
 	}
 
 	/** Get project-level tags (tag name → {color?}). */
-	async tags(projectKey?: string,): Promise<ProjectTags> {
-		const enc = this.enc(projectKey,);
-		const raw = await this.client.get(`/public/api/projects/${enc}/tags`,);
-		return this.client.safeParse(ProjectTagsSchema, raw, "projects.tags",);
+	async tags(projectKey?: string): Promise<ProjectTags> {
+		const enc = this.enc(projectKey);
+		const raw = await this.client.get(`/public/api/projects/${enc}/tags`);
+		return this.client.safeParse(ProjectTagsSchema, raw, "projects.tags");
 	}
 
 	/**
@@ -744,17 +728,14 @@ export class ProjectsResource extends BaseResource {
 	 * obtained from {@link tags}, edit it, and send it back — tags absent from
 	 * the payload are removed from the project.
 	 */
-	async setTags(projectKey: string | undefined, tags: ProjectTags,): Promise<void> {
-		await this.client.putVoid(
-			`/public/api/projects/${this.enc(projectKey,)}/tags`,
-			tags,
-		);
+	async setTags(projectKey: string | undefined, tags: ProjectTags): Promise<void> {
+		await this.client.putVoid(`/public/api/projects/${this.enc(projectKey)}/tags`, tags);
 	}
 
 	/** Get the raw flow graph for a project. */
-	async flow(projectKey?: string,): Promise<unknown> {
-		const enc = this.enc(projectKey,);
-		return this.client.get(`/public/api/projects/${enc}/flow/graph/`,);
+	async flow(projectKey?: string): Promise<unknown> {
+		const enc = this.enc(projectKey);
+		return this.client.get(`/public/api/projects/${enc}/flow/graph/`);
 	}
 
 	/**
@@ -763,15 +744,15 @@ export class ProjectsResource extends BaseResource {
 	 */
 	async flowTopology(
 		projectKey?: string,
-	): Promise<{ graph: NormalizedFlowMap; topologyFingerprint: string; }> {
-		const pk = this.resolveProjectKey(projectKey,);
-		const graph = normalizeFlowGraph(await this.flow(pk,), pk,);
-		return { graph, topologyFingerprint: flowTopologyFingerprint(graph,), };
+	): Promise<{ graph: NormalizedFlowMap; topologyFingerprint: string }> {
+		const pk = this.resolveProjectKey(projectKey);
+		const graph = normalizeFlowGraph(await this.flow(pk), pk);
+		return { graph, topologyFingerprint: flowTopologyFingerprint(graph) };
 	}
 
 	/** Compute a stable fingerprint of flow nodes and edges, excluding visual metadata. */
-	async topologyFingerprint(projectKey?: string,): Promise<string> {
-		return (await this.flowTopology(projectKey,)).topologyFingerprint;
+	async topologyFingerprint(projectKey?: string): Promise<string> {
+		return (await this.flowTopology(projectKey)).topologyFingerprint;
 	}
 
 	/**
@@ -783,63 +764,52 @@ export class ProjectsResource extends BaseResource {
 	 * aborted and the map is returned without that metadata, reported as a
 	 * warning.
 	 */
-	async map(opts?: FlowMapOptions & { projectKey?: string; },): Promise<FlowMapResult> {
-		const enc = this.enc(opts?.projectKey,);
-		const pk = this.resolveProjectKey(opts?.projectKey,);
+	async map(opts?: FlowMapOptions & { projectKey?: string }): Promise<FlowMapResult> {
+		const enc = this.enc(opts?.projectKey);
+		const pk = this.resolveProjectKey(opts?.projectKey);
 		const timeoutMs = DEFAULT_METADATA_TIMEOUT_MS;
 
-		const [rawGraph, foldersMeta, datasetsMeta, recipesMeta, zonesMeta,] = await Promise.all([
-			this.client.get(`/public/api/projects/${enc}/flow/graph/`,),
-			fetchWithTimeout(
-				"Managed folders",
-				timeoutMs,
-				(getOptions,) =>
-					this.client.get<Array<{ id?: string; name?: string; }>>(
-						`/public/api/projects/${enc}/managedfolders/`,
-						getOptions,
-					),
+		const [rawGraph, foldersMeta, datasetsMeta, recipesMeta, zonesMeta] = await Promise.all([
+			this.client.get(`/public/api/projects/${enc}/flow/graph/`),
+			fetchWithTimeout("Managed folders", timeoutMs, (getOptions) =>
+				this.client.get<Array<{ id?: string; name?: string }>>(
+					`/public/api/projects/${enc}/managedfolders/`,
+					getOptions,
+				),
 			),
-			fetchWithTimeout(
-				"Datasets",
-				timeoutMs,
-				(getOptions,) =>
-					this.client.get<Array<{ name?: string; }>>(
-						`/public/api/projects/${enc}/datasets/`,
-						getOptions,
-					),
+			fetchWithTimeout("Datasets", timeoutMs, (getOptions) =>
+				this.client.get<Array<{ name?: string }>>(
+					`/public/api/projects/${enc}/datasets/`,
+					getOptions,
+				),
 			),
-			fetchWithTimeout(
-				"Recipes",
-				timeoutMs,
-				(getOptions,) =>
-					this.client.get<Array<{ name?: string; }>>(
-						`/public/api/projects/${enc}/recipes/`,
-						getOptions,
-					),
+			fetchWithTimeout("Recipes", timeoutMs, (getOptions) =>
+				this.client.get<Array<{ name?: string }>>(
+					`/public/api/projects/${enc}/recipes/`,
+					getOptions,
+				),
 			),
-			fetchWithTimeout(
-				"Flow zones",
-				timeoutMs,
-				(getOptions,) => this.client.flowZones.list(pk, getOptions,),
+			fetchWithTimeout("Flow zones", timeoutMs, (getOptions) =>
+				this.client.flowZones.list(pk, getOptions),
 			),
-		],);
+		]);
 
 		// Build folder name lookup
 		const folderNamesById: Record<string, string> = {};
 		const allFolderIds: string[] = [];
 		for (const f of foldersMeta.value ?? []) {
 			if (!f.id || f.id.length === 0) continue;
-			allFolderIds.push(f.id,);
+			allFolderIds.push(f.id);
 			folderNamesById[f.id] = f.name ?? f.id;
 		}
 
 		const allDatasetNames = (datasetsMeta.value ?? [])
-			.map((d,) => d.name,)
-			.filter((n,): n is string => typeof n === "string" && n.length > 0,);
+			.map((d) => d.name)
+			.filter((n): n is string => typeof n === "string" && n.length > 0);
 
 		const allRecipeNames = (recipesMeta.value ?? [])
-			.map((r,) => r.name,)
-			.filter((n,): n is string => typeof n === "string" && n.length > 0,);
+			.map((r) => r.name)
+			.filter((n): n is string => typeof n === "string" && n.length > 0);
 
 		// Normalize the flow graph
 		const normalizedBase = normalizeFlowGraph(rawGraph, pk, {
@@ -847,7 +817,7 @@ export class ProjectsResource extends BaseResource {
 			allDatasetNames,
 			allRecipeNames,
 			allFolderIds,
-		},);
+		});
 
 		// Append any metadata fetch warnings
 		const metadataWarnings = [
@@ -855,27 +825,28 @@ export class ProjectsResource extends BaseResource {
 			datasetsMeta.warning,
 			recipesMeta.warning,
 			zonesMeta.warning,
-		].filter((w,): w is string => typeof w === "string" && w.length > 0,);
+		].filter((w): w is string => typeof w === "string" && w.length > 0);
 
-		const normalized = metadataWarnings.length > 0
-			? {
-				...normalizedBase,
-				warnings: [...normalizedBase.warnings, ...metadataWarnings,],
-			}
-			: normalizedBase;
+		const normalized =
+			metadataWarnings.length > 0
+				? {
+						...normalizedBase,
+						warnings: [...normalizedBase.warnings, ...metadataWarnings],
+					}
+				: normalizedBase;
 
 		// Truncate
 		const effectiveMaxNodes = opts?.maxNodes ?? DEFAULT_MAX_NODES;
 		const effectiveMaxEdges = opts?.maxEdges ?? DEFAULT_MAX_EDGES;
-		const topologyFingerprint = flowTopologyFingerprint(normalizeFlowGraph(rawGraph, pk,),);
-		const { map, truncation, } = truncateFlowMap(normalized, effectiveMaxNodes, effectiveMaxEdges,);
+		const topologyFingerprint = flowTopologyFingerprint(normalizeFlowGraph(rawGraph, pk));
+		const { map, truncation } = truncateFlowMap(normalized, effectiveMaxNodes, effectiveMaxEdges);
 		const analyzed = analyzeFlowMap(map, zonesMeta.value ?? [], {
 			topologyFingerprint,
 			truncated: truncation.truncated,
-		},);
+		});
 
-		const result: FlowMapResult = { map: analyzed, truncation, };
-		if (opts?.render) result.rendering = renderFlowMap(analyzed, opts.render,);
+		const result: FlowMapResult = { map: analyzed, truncation };
+		if (opts?.render) result.rendering = renderFlowMap(analyzed, opts.render);
 		if (opts?.includeRaw) {
 			result.raw = rawGraph;
 		}

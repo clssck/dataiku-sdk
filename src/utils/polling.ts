@@ -2,7 +2,7 @@
 export const DEFAULT_POLL_INTERVAL_MS = 2_000;
 export const DEFAULT_TIMEOUT_MS = 120_000;
 
-import { ClientValidationError, DataikuError, } from "../errors.js";
+import { ClientValidationError, DataikuError } from "../errors.js";
 
 /**
  * Shared polling helpers used by every long-running wait loop (jobs, futures,
@@ -27,13 +27,13 @@ export function computeNextPollDelayMs({
 	pollCount,
 	baseIntervalMs,
 	adaptiveEnabled,
-}: ComputeNextPollDelayMsOptions,): number {
+}: ComputeNextPollDelayMsOptions): number {
 	if (!adaptiveEnabled) {
 		return baseIntervalMs;
 	}
-	const step = Math.max(0, Math.floor((pollCount - 1) / 3,),);
+	const step = Math.max(0, Math.floor((pollCount - 1) / 3));
 	const interval = baseIntervalMs * 2 ** step;
-	return Math.min(interval, Math.max(baseIntervalMs, MAX_POLL_INTERVAL_MS,),);
+	return Math.min(interval, Math.max(baseIntervalMs, MAX_POLL_INTERVAL_MS));
 }
 
 /**
@@ -41,9 +41,9 @@ export function computeNextPollDelayMs({
  * the operation, so a malformed budget can never leave started work behind a
  * thrown error. `undefined` (use the default) passes through.
  */
-export function validateWaitBudgetMs(timeoutMs: number | undefined,): void {
-	if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs,) || timeoutMs < 0)) {
-		throw new ClientValidationError("timeoutMs must be a finite non-negative number.",);
+export function validateWaitBudgetMs(timeoutMs: number | undefined): void {
+	if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs < 0)) {
+		throw new ClientValidationError("timeoutMs must be a finite non-negative number.");
 	}
 }
 
@@ -54,16 +54,16 @@ export function validateWaitBudgetMs(timeoutMs: number | undefined,): void {
  * exactly one transport attempt (no retries) so the first observation
  * reaches the server.
  */
-export function pollRequestOptions(
-	remainingMs: number,
-): { timeoutMs: number; } | { noRetry: true; } {
-	return remainingMs > 0 ? { timeoutMs: Math.ceil(remainingMs,), } : { noRetry: true, };
+export function pollRequestOptions(remainingMs: number): { timeoutMs: number } | { noRetry: true } {
+	return remainingMs > 0 ? { timeoutMs: Math.ceil(remainingMs) } : { noRetry: true };
 }
 
 /** Distinguish an exhausted wait deadline from an earlier request timeout. */
-export function isRequestDeadlineError(error: unknown, deadlineAt: number,): boolean {
-	return Date.now() >= deadlineAt
-		&& error instanceof DataikuError
-		&& error.status === 0
-		&& (error.retry?.timedOut === true || error.statusText === "Request Timeout");
+export function isRequestDeadlineError(error: unknown, deadlineAt: number): boolean {
+	return (
+		Date.now() >= deadlineAt &&
+		error instanceof DataikuError &&
+		error.status === 0 &&
+		(error.retry?.timedOut === true || error.statusText === "Request Timeout")
+	);
 }

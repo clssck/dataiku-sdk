@@ -1,19 +1,19 @@
-import { describe, } from "bun:test";
-import { execFile, } from "node:child_process";
-import { randomUUID, } from "node:crypto";
+import { describe } from "bun:test";
+import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import * as nodeFs from "node:fs";
 import * as path from "node:path";
-import { fileURLToPath, } from "node:url";
-import { promisify, } from "node:util";
-import { DataikuClient, } from "../src/client.js";
-import { resolveAdminManagedStorageConnection, } from "../src/resources/connections.js";
-import type { ConnectionSummary, } from "../src/schemas.js";
-import { type LiveManifest, loadLiveManifest, } from "./live-context.js";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { DataikuClient } from "../src/client.js";
+import { resolveAdminManagedStorageConnection } from "../src/resources/connections.js";
+import type { ConnectionSummary } from "../src/schemas.js";
+import { type LiveManifest, loadLiveManifest } from "./live-context.js";
 
-const exec = promisify(execFile,);
+const exec = promisify(execFile);
 
-export const SDK_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url,),), "..",);
-export const CLI_PATH = path.join(SDK_ROOT, "src/cli.ts",);
+export const SDK_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const CLI_PATH = path.join(SDK_ROOT, "src/cli.ts");
 export const BUN = process.execPath;
 
 export interface DssRunOptions {
@@ -33,27 +33,30 @@ export interface DssRawResult extends DssOutput {
 export type CleanupFn = () => Promise<void> | void;
 
 export interface CleanupStack {
-	push(cleanup: CleanupFn,): void;
-	defer(cleanup: CleanupFn,): void;
+	push(cleanup: CleanupFn): void;
+	defer(cleanup: CleanupFn): void;
 	run(): Promise<void>;
 }
 
 export function loadDotEnv(): void {
-	const envPath = path.join(SDK_ROOT, ".env",);
-	if (!nodeFs.existsSync(envPath,)) return;
-	const content = nodeFs.readFileSync(envPath, "utf-8",);
-	for (const line of content.split("\n",)) {
+	const envPath = path.join(SDK_ROOT, ".env");
+	if (!nodeFs.existsSync(envPath)) return;
+	const content = nodeFs.readFileSync(envPath, "utf-8");
+	for (const line of content.split("\n")) {
 		const trimmed = line.trim();
-		if (!trimmed || trimmed.startsWith("#",)) continue;
-		const eq = trimmed.indexOf("=",);
+		if (!trimmed || trimmed.startsWith("#")) continue;
+		const eq = trimmed.indexOf("=");
 		if (eq === -1) continue;
-		const key = trimmed.slice(0, eq,).trim();
-		const value = trimmed.slice(eq + 1,).trim().replace(/^['"]|['"]$/g, "",);
+		const key = trimmed.slice(0, eq).trim();
+		const value = trimmed
+			.slice(eq + 1)
+			.trim()
+			.replace(/^['"]|['"]$/g, "");
 		if (!process.env[key]) process.env[key] = value;
 	}
 }
 
-export function parseTlsRejectUnauthorized(value: string | undefined,): boolean | undefined {
+export function parseTlsRejectUnauthorized(value: string | undefined): boolean | undefined {
 	if (value === undefined) return undefined;
 	const normalized = value.trim().toLowerCase();
 	if (normalized === "0" || normalized === "false" || normalized === "no") return false;
@@ -64,47 +67,47 @@ export function parseTlsRejectUnauthorized(value: string | undefined,): boolean 
 loadDotEnv();
 
 export const integrationEnabled = process.env.RUN_DATAIKU_INTEGRATION === "1";
-export const hasCredentials = Boolean(process.env.DATAIKU_URL && process.env.DATAIKU_API_KEY,);
-export const hasProjectKey = Boolean(process.env.DATAIKU_PROJECT_KEY,);
+export const hasCredentials = Boolean(process.env.DATAIKU_URL && process.env.DATAIKU_API_KEY);
+export const hasProjectKey = Boolean(process.env.DATAIKU_PROJECT_KEY);
 export const describeIntegration = integrationEnabled && hasCredentials ? describe : describe.skip;
-export const describeProjectIntegration = integrationEnabled && hasCredentials && hasProjectKey
-	? describe
-	: describe.skip;
+export const describeProjectIntegration =
+	integrationEnabled && hasCredentials && hasProjectKey ? describe : describe.skip;
 export const liveManifestPath = process.env.DATAIKU_LIVE_MANIFEST?.trim() || undefined;
 let liveManifestCache: LiveManifest | undefined;
 /** Loaded lazily: the manifest file may be written moments before the child starts. */
 export async function getLiveManifest(): Promise<LiveManifest | undefined> {
 	if (!liveManifestPath) return undefined;
-	liveManifestCache ??= await loadLiveManifest(liveManifestPath,);
+	liveManifestCache ??= await loadLiveManifest(liveManifestPath);
 	return liveManifestCache;
 }
 /** True when the suite runs under a parent-provisioned self-provisioned live manifest. */
 export const liveMode = liveManifestPath !== undefined;
 
-export const mutatingProjectIntegrationEnabled = integrationEnabled
-	&& process.env.RUN_DATAIKU_INTEGRATION_MUTATING === "1"
-	&& hasCredentials
-	&& hasProjectKey
-	&& !liveMode;
+export const mutatingProjectIntegrationEnabled =
+	integrationEnabled &&
+	process.env.RUN_DATAIKU_INTEGRATION_MUTATING === "1" &&
+	hasCredentials &&
+	hasProjectKey &&
+	!liveMode;
 export const describeMutatingProjectIntegration = mutatingProjectIntegrationEnabled
 	? describe
 	: describe.skip;
-export const adminMutatingIntegrationEnabled = integrationEnabled
-	&& process.env.RUN_DATAIKU_ADMIN_MUTATING === "1"
-	&& hasCredentials
-	&& !liveMode;
+export const adminMutatingIntegrationEnabled =
+	integrationEnabled &&
+	process.env.RUN_DATAIKU_ADMIN_MUTATING === "1" &&
+	hasCredentials &&
+	!liveMode;
 export const describeAdminMutatingIntegration = adminMutatingIntegrationEnabled
 	? describe
 	: describe.skip;
 
-export const sqlLiveIntegrationEnabled = integrationEnabled
-	&& process.env.RUN_DATAIKU_SQL_LIVE === "1"
-	&& hasCredentials
-	&& !liveMode
-	&& Boolean(process.env.DATAIKU_SQL_CONNECTION || process.env.DATAIKU_SQL_DATASET_FULL_NAME,);
-export const describeSqlLiveIntegration = sqlLiveIntegrationEnabled
-	? describe
-	: describe.skip;
+export const sqlLiveIntegrationEnabled =
+	integrationEnabled &&
+	process.env.RUN_DATAIKU_SQL_LIVE === "1" &&
+	hasCredentials &&
+	!liveMode &&
+	Boolean(process.env.DATAIKU_SQL_CONNECTION || process.env.DATAIKU_SQL_DATASET_FULL_NAME);
+export const describeSqlLiveIntegration = sqlLiveIntegrationEnabled ? describe : describe.skip;
 
 /**
  * Resolve the writable storage connection for disposable fixtures without
@@ -112,16 +115,18 @@ export const describeSqlLiveIntegration = sqlLiveIntegrationEnabled
  * live-suite manifest connection, then an admin-visible managed-storage
  * connection, then connection inference against the project.
  */
-export async function resolveStorageConnection(client: DataikuClient,): Promise<string> {
-	const explicit = process.env.DATAIKU_TEST_CONNECTION?.trim()
-		?? process.env.DATAIKU_TEST_STORAGE_CONNECTION?.trim()
-		?? (await getLiveManifest())?.connection;
+export async function resolveStorageConnection(client: DataikuClient): Promise<string> {
+	const explicit =
+		process.env.DATAIKU_TEST_CONNECTION?.trim() ??
+		process.env.DATAIKU_TEST_STORAGE_CONNECTION?.trim() ??
+		(await getLiveManifest())?.connection;
 	if (explicit) return explicit;
-	const admin = await resolveAdminManagedStorageConnection(client, "allowManagedDatasets",);
+	const admin = await resolveAdminManagedStorageConnection(client, "allowManagedDatasets");
 	if (admin) return admin;
-	const inferred = await client.connections.infer({ projectKey: process.env.DATAIKU_PROJECT_KEY, },)
-		.catch(() => [] as ConnectionSummary[],);
-	const managed = inferred.find((connection,) => connection.managed === true,);
+	const inferred = await client.connections
+		.infer({ projectKey: process.env.DATAIKU_PROJECT_KEY })
+		.catch(() => [] as ConnectionSummary[]);
+	const managed = inferred.find((connection) => connection.managed === true);
 	return managed?.name ?? inferred[0]?.name ?? "filesystem_managed";
 }
 
@@ -132,26 +137,28 @@ export async function resolveStorageConnection(client: DataikuClient,): Promise<
  */
 export async function selectSafeDataset(): Promise<string | undefined> {
 	const manifest = await getLiveManifest();
-	const manifestDatasets = Object.values(manifest?.fixtures.datasets ?? {},)
-		.filter((name,): name is string => typeof name === "string" && name.length > 0,);
+	const manifestDatasets = Object.values(manifest?.fixtures.datasets ?? {}).filter(
+		(name): name is string => typeof name === "string" && name.length > 0,
+	);
 	if (manifestDatasets.length > 0) return manifestDatasets[0];
-	const projectKey = detectProjectKey(process.env, manifest?.projectKey,);
+	const projectKey = detectProjectKey(process.env, manifest?.projectKey);
 	if (!projectKey) return undefined;
-	const fixturesResult = await dss(["fixtures", "--project-key", projectKey,],)
-		.catch(() => undefined,);
+	const fixturesResult = await dss(["fixtures", "--project-key", projectKey]).catch(
+		() => undefined,
+	);
 	if (!fixturesResult) return undefined;
 	try {
-		const parsed = parseJsonOutput<{ safeDataset?: { name?: unknown; } | null; }>(
+		const parsed = parseJsonOutput<{ safeDataset?: { name?: unknown } | null }>(
 			fixturesResult.stdout,
 		);
-		return fixtureString(parsed.safeDataset, ["name",],);
+		return fixtureString(parsed.safeDataset, ["name"]);
 	} catch {
 		return undefined;
 	}
 }
 
-function fixtureString(value: unknown, fields: string[],): string | undefined {
-	if (value === null || typeof value !== "object" || Array.isArray(value,)) return undefined;
+function fixtureString(value: unknown, fields: string[]): string | undefined {
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
 	const record = value as Record<string, unknown>;
 	for (const field of fields) {
 		const candidate = record[field];
@@ -171,9 +178,11 @@ export function detectProjectKey(
 	return env.DATAIKU_PROJECT_KEY?.trim() || manifestProjectKey || "";
 }
 
-function dssExecOptions(
-	opts: DssRunOptions,
-): { cwd: string; env: typeof process.env; maxBuffer: number; } {
+function dssExecOptions(opts: DssRunOptions): {
+	cwd: string;
+	env: typeof process.env;
+	maxBuffer: number;
+} {
 	return {
 		cwd: opts.cwd ?? SDK_ROOT,
 		env: opts.env ?? process.env,
@@ -181,7 +190,7 @@ function dssExecOptions(
 	};
 }
 
-function exitCodeFromError(error: (Error & { code?: number | string | null; }) | null,): number {
+function exitCodeFromError(error: (Error & { code?: number | string | null }) | null): number {
 	if (!error) return 0;
 	return typeof error.code === "number" ? error.code : 1;
 }
@@ -192,56 +201,56 @@ export function createClient(): DataikuClient {
 		apiKey: process.env.DATAIKU_API_KEY!,
 		projectKey: process.env.DATAIKU_PROJECT_KEY,
 		caCertPath: process.env.NODE_EXTRA_CA_CERTS,
-		tlsRejectUnauthorized: parseTlsRejectUnauthorized(process.env.NODE_TLS_REJECT_UNAUTHORIZED,),
-	},);
+		tlsRejectUnauthorized: parseTlsRejectUnauthorized(process.env.NODE_TLS_REJECT_UNAUTHORIZED),
+	});
 }
 
-export async function dssRaw(args: string[], opts: DssRunOptions = {},): Promise<DssRawResult> {
-	return await new Promise<DssRawResult>((resolveRun,) => {
+export async function dssRaw(args: string[], opts: DssRunOptions = {}): Promise<DssRawResult> {
+	return await new Promise<DssRawResult>((resolveRun) => {
 		try {
 			execFile(
 				BUN,
-				["--no-env-file", "run", CLI_PATH, ...args,],
-				dssExecOptions(opts,),
-				(error, stdout, stderr,) => {
+				["--no-env-file", "run", CLI_PATH, ...args],
+				dssExecOptions(opts),
+				(error, stdout, stderr) => {
 					resolveRun({
-						code: exitCodeFromError(error,),
-						stdout: String(stdout,),
-						stderr: String(stderr,),
-					},);
+						code: exitCodeFromError(error),
+						stdout: String(stdout),
+						stderr: String(stderr),
+					});
 				},
 			);
 		} catch (error) {
 			resolveRun({
 				code: 1,
 				stdout: "",
-				stderr: error instanceof Error ? error.message : String(error,),
-			},);
+				stderr: error instanceof Error ? error.message : String(error),
+			});
 		}
-	},);
+	});
 }
 
-export async function dss(args: string[], opts: DssRunOptions = {},): Promise<DssOutput> {
-	const { stdout, stderr, } = await exec(
+export async function dss(args: string[], opts: DssRunOptions = {}): Promise<DssOutput> {
+	const { stdout, stderr } = await exec(
 		BUN,
-		["--no-env-file", "run", CLI_PATH, ...args,],
-		dssExecOptions(opts,),
+		["--no-env-file", "run", CLI_PATH, ...args],
+		dssExecOptions(opts),
 	);
-	return { stdout: String(stdout,), stderr: String(stderr,), };
+	return { stdout: String(stdout), stderr: String(stderr) };
 }
 
-export function parseJsonOutput<T = unknown,>(stdout: string,): T {
-	return JSON.parse(stdout,) as T;
+export function parseJsonOutput<T = unknown>(stdout: string): T {
+	return JSON.parse(stdout) as T;
 }
 
-export function uniqueTestName(prefix: string,): string {
-	return `${prefix}_${Date.now()}_${randomUUID().replace(/-/g, "",).slice(0, 8,)}`;
+export function uniqueTestName(prefix: string): string {
+	return `${prefix}_${Date.now()}_${randomUUID().replace(/-/g, "").slice(0, 8)}`;
 }
 
 export function createCleanupStack(): CleanupStack {
 	const cleanups: CleanupFn[] = [];
-	const push = (cleanup: CleanupFn,): void => {
-		cleanups.push(cleanup,);
+	const push = (cleanup: CleanupFn): void => {
+		cleanups.push(cleanup);
 	};
 
 	return {
@@ -254,12 +263,12 @@ export function createCleanupStack(): CleanupStack {
 				try {
 					await cleanup();
 				} catch (error) {
-					errors.push(error,);
+					errors.push(error);
 				}
 			}
 
 			if (errors.length === 1) throw errors[0];
-			if (errors.length > 1) throw new AggregateError(errors, "Cleanup stack failed",);
+			if (errors.length > 1) throw new AggregateError(errors, "Cleanup stack failed");
 		},
 	};
 }

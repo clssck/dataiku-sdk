@@ -1,4 +1,4 @@
-import type { LiveContext, } from "./live-context.js";
+import type { LiveContext } from "./live-context.js";
 
 export async function gitPython(
 	ctx: LiveContext,
@@ -6,16 +6,12 @@ export async function gitPython(
 	label: string,
 	script: string,
 ): Promise<string> {
-	const file = await ctx.writeFile(`git-${directory.nonce}-${label}.py`, script,);
-	const result = await ctx.run<{ success: boolean; output: string; }>([
-		"code",
-		"run",
-		"--file",
-		file,
-		"--timeout",
-		"120000",
-	], { projectKey: directory.projectKey, },);
-	if (!result.success) throw new Error(`Git fixture operation failed: ${label}`,);
+	const file = await ctx.writeFile(`git-${directory.nonce}-${label}.py`, script);
+	const result = await ctx.run<{ success: boolean; output: string }>(
+		["code", "run", "--file", file, "--timeout", "120000"],
+		{ projectKey: directory.projectKey },
+	);
+	if (!result.success) throw new Error(`Git fixture operation failed: ${label}`);
 	return result.output.trim();
 }
 export async function provisionGit(
@@ -24,14 +20,14 @@ export async function provisionGit(
 	branches: Record<string, Record<string, string>> = {},
 ): Promise<string> {
 	const repo = `${directory.path}/fixture.git`;
-	const config = JSON.stringify({ repo, work: `${directory.path}/work`, branches, },);
+	const config = JSON.stringify({ repo, work: `${directory.path}/work`, branches });
 	await gitPython(
 		ctx,
 		directory,
 		"init",
 		[
 			"import json, pathlib, subprocess",
-			`c=json.loads(${JSON.stringify(config,)})`,
+			`c=json.loads(${JSON.stringify(config)})`,
 			"def git(*args): subprocess.run(['git',*args],check=True,capture_output=True)",
 			"git('init','--bare','--initial-branch=main',c['repo'])",
 			"if c['branches']:",
@@ -48,7 +44,7 @@ export async function provisionGit(
 			"  git('-C',c['work'],'add','--all')",
 			"  git('-C',c['work'],'commit','-m',branch)",
 			"  git('-C',c['work'],'push',c['repo'],branch)",
-		].join("\n",),
+		].join("\n"),
 	);
 	return repo;
 }
@@ -58,14 +54,14 @@ export async function readBare(
 	repo: string,
 	args: string[],
 ): Promise<string> {
-	const command = JSON.stringify(["git", `--git-dir=${repo}`, ...args,],);
+	const command = JSON.stringify(["git", `--git-dir=${repo}`, ...args]);
 	return gitPython(
 		ctx,
 		directory,
 		"read",
-		`import json,subprocess\nprint(subprocess.check_output(json.loads(${
-			JSON.stringify(command,)
-		}),text=True).strip())\n`,
+		`import json,subprocess\nprint(subprocess.check_output(json.loads(${JSON.stringify(
+			command,
+		)}),text=True).strip())\n`,
 	);
 }
 export interface HostDirectory {
@@ -94,11 +90,11 @@ export function hostDirectoryScript(
 	service?: "sse",
 ): string {
 	if (service === "sse") {
-		if (repositories.length) throw new Error("SSE host daemon takes no repositories",);
+		if (repositories.length) throw new Error("SSE host daemon takes no repositories");
 	} else if (service) {
-		throw new Error(`Unsupported host daemon service: ${String(service,)}`,);
+		throw new Error(`Unsupported host daemon service: ${String(service)}`);
 	} else if (operation === "start" && !repositories.length) {
-		throw new Error("Git host daemon requires repositories",);
+		throw new Error("Git host daemon requires repositories");
 	}
 	const config = {
 		...directory,
@@ -107,13 +103,12 @@ export function hostDirectoryScript(
 		serverSource: service === "sse" ? SSE_HOST_PYTHON : GIT_HTTP_PYTHON,
 		service,
 	};
-	return `import json\nconfig = json.loads(${
-		JSON.stringify(JSON.stringify(config,),)
-	})\n${HOST_PYTHON}`;
+	return `import json\nconfig = json.loads(${JSON.stringify(
+		JSON.stringify(config),
+	)})\n${HOST_PYTHON}`;
 }
 
-const HOST_PYTHON = String
-	.raw`import json, os, pathlib, shutil, signal, socket, stat, subprocess, sys, time
+const HOST_PYTHON = String.raw`import json, os, pathlib, shutil, signal, socket, stat, subprocess, sys, time
 p = config['path']
 nonce = config['nonce']
 assert isinstance(nonce, str) and len(nonce) == 32 and all(c in "0123456789abcdef" for c in nonce)

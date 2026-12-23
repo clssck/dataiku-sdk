@@ -1,34 +1,35 @@
-import type { StableErrorCode, } from "../errors.js";
-import { suggestSelectors, } from "./selector-suggestions.js";
-import { commandSyntaxKeys, commandSyntaxTree, renderNodes, syntaxHasFlag, } from "./syntax.js";
+import type { StableErrorCode } from "../errors.js";
+import { suggestSelectors } from "./selector-suggestions.js";
+import { commandSyntaxKeys, commandSyntaxTree, renderNodes, syntaxHasFlag } from "./syntax.js";
 
 /**
  * `dss resource action` commands close to a mistyped one (`flow map` -> `project map`,
  * `recipes list` -> `recipe list`), from the syntax tree, so the error names the fix.
  */
-function commandSuggestions(resource: string, action: string | undefined,): string[] {
+function commandSuggestions(resource: string, action: string | undefined): string[] {
 	const actionsByResource: Record<string, string[]> = {};
 	for (const key of commandSyntaxKeys()) {
-		const dot = key.indexOf(".",);
-		(actionsByResource[key.slice(0, dot,)] ??= []).push(key.slice(dot + 1,),);
+		const dot = key.indexOf(".");
+		(actionsByResource[key.slice(0, dot)] ??= []).push(key.slice(dot + 1));
 	}
 	// An unknown resource with no close name gets no suggestions: the same action under
 	// arbitrary resources (`pipelines list` -> `app list`) misleads more than it helps.
 	if (
-		!Object.hasOwn(actionsByResource, resource,)
-		&& suggestSelectors(resource, actionsByResource,).length === 0
+		!Object.hasOwn(actionsByResource, resource) &&
+		suggestSelectors(resource, actionsByResource).length === 0
 	) {
 		return [];
 	}
-	return suggestSelectors(action ? `${resource}.${action}` : resource, actionsByResource,)
-		.map((selector,) => `dss ${selector.replace(".", " ",)}`,);
+	return suggestSelectors(action ? `${resource}.${action}` : resource, actionsByResource).map(
+		(selector) => `dss ${selector.replace(".", " ")}`,
+	);
 }
 
-function suggestionHint(suggestions: string[],): string {
+function suggestionHint(suggestions: string[]): string {
 	return suggestions.length > 0
-		? `Did you mean ${
-			suggestions.map((command,) => `\`${command}\``,).join(" or ",)
-		}? ${COMMANDS_RUN_HINT}`
+		? `Did you mean ${suggestions
+				.map((command) => `\`${command}\``)
+				.join(" or ")}? ${COMMANDS_RUN_HINT}`
 		: COMMANDS_RUN_HINT;
 }
 
@@ -97,8 +98,7 @@ export const RESOURCE_NAMES = [
 	"fixtures",
 	"install-skill",
 	"version",
-]
-	.sort();
+].sort();
 
 const PROJECT_SCOPED_RESOURCES = new Set([
 	"analysis",
@@ -126,20 +126,25 @@ const PROJECT_SCOPED_RESOURCES = new Set([
 	"variable",
 	"saved-model",
 	"wiki",
-],);
+]);
 
-export function inferRequiresProject(resource: string, action: string,): boolean {
+export function inferRequiresProject(resource: string, action: string): boolean {
 	if (
-		resource === "agent" || resource === "auth" || resource === "doctor" || resource === "commands"
-		|| resource === "install-skill" || resource === "version"
-	) return false;
+		resource === "agent" ||
+		resource === "auth" ||
+		resource === "doctor" ||
+		resource === "commands" ||
+		resource === "install-skill" ||
+		resource === "version"
+	)
+		return false;
 	if (resource === "sql" && action === "query") return false;
-	if (PROJECT_SCOPED_RESOURCES.has(resource,)) return true;
+	if (PROJECT_SCOPED_RESOURCES.has(resource)) return true;
 	// A project narrows these instance-level reads but isn't required.
 	if (resource === "plugin" || resource === "environment") return false;
-	if (resource === "project-git") return !action.startsWith("future-",);
-	const syntax = commandSyntaxTree(resource, action,);
-	return syntax !== undefined && syntaxHasFlag(syntax, "project-key",);
+	if (resource === "project-git") return !action.startsWith("future-");
+	const syntax = commandSyntaxTree(resource, action);
+	return syntax !== undefined && syntaxHasFlag(syntax, "project-key");
 }
 
 export class UsageError extends Error {
@@ -153,7 +158,7 @@ export class UsageError extends Error {
 		hint?: string,
 		details?: Record<string, unknown>,
 	) {
-		super(message,);
+		super(message);
 		this.name = "UsageError";
 		this.code = code;
 		this.hint = hint;
@@ -165,12 +170,10 @@ export const COMMANDS_RUN_HINT =
 	"List actions with `dss RESOURCE --help`; get usage and examples with `dss commands run --fields RESOURCE.ACTION`.";
 
 export function noCommandError(): UsageError {
-	return new UsageError(
-		"No command provided.",
-		"usage_error",
-		COMMANDS_RUN_HINT,
-		{ command: "dss commands run", resources: RESOURCE_NAMES, },
-	);
+	return new UsageError("No command provided.", "usage_error", COMMANDS_RUN_HINT, {
+		command: "dss commands run",
+		resources: RESOURCE_NAMES,
+	});
 }
 
 export function missingActionError(
@@ -182,20 +185,20 @@ export function missingActionError(
 		`Missing action for ${resource}.`,
 		"usage_error",
 		usage ?? COMMANDS_RUN_HINT,
-		{ resource, validActions, },
+		{ resource, validActions },
 	);
 }
 
-export function unknownResourceError(resource: string, action?: string,): UsageError {
-	const suggestions = commandSuggestions(resource, action,);
+export function unknownResourceError(resource: string, action?: string): UsageError {
+	const suggestions = commandSuggestions(resource, action);
 	return new UsageError(
 		`Unknown resource: ${resource}.`,
 		"usage_error",
-		suggestionHint(suggestions,),
+		suggestionHint(suggestions),
 		{
 			resource,
 			validResources: RESOURCE_NAMES,
-			...(suggestions.length > 0 ? { suggestions, } : {}),
+			...(suggestions.length > 0 ? { suggestions } : {}),
 		},
 	);
 }
@@ -211,16 +214,16 @@ export function unknownFlagError(
 	resource?: string,
 	action?: string,
 ): UsageError {
-	const command = resource && action ? commandSyntaxTree(resource, action,) : undefined;
+	const command = resource && action ? commandSyntaxTree(resource, action) : undefined;
 	// The envelope already names resource and action; the message stays the flag.
 	const message = `Unknown flag: ${flagLabel}`;
 	if (flagLabel === "--json") {
-		return new UsageError(message, "unknown_flag", "Drop --json: stdout is always one JSON value.",);
+		return new UsageError(message, "unknown_flag", "Drop --json: stdout is always one JSON value.");
 	}
 	return new UsageError(
 		message,
 		"unknown_flag",
-		command ? `Usage: ${renderNodes(command,)}` : undefined,
+		command ? `Usage: ${renderNodes(command)}` : undefined,
 	);
 }
 
@@ -230,16 +233,16 @@ export function unknownActionError(
 	validActions: string[],
 	hint?: string,
 ): UsageError {
-	const suggestions = commandSuggestions(resource, action,);
+	const suggestions = commandSuggestions(resource, action);
 	return new UsageError(
 		`Unknown action: ${resource} ${action ?? ""}`.trim(),
 		"usage_error",
-		hint ?? suggestionHint(suggestions,),
-		{ resource, action, validActions, ...(suggestions.length > 0 ? { suggestions, } : {}), },
+		hint ?? suggestionHint(suggestions),
+		{ resource, action, validActions, ...(suggestions.length > 0 ? { suggestions } : {}) },
 	);
 }
 
-export function requireArgs(args: string[], count: number, usage: string,): void {
+export function requireArgs(args: string[], count: number, usage: string): void {
 	if (args.length < count) {
 		throw new UsageError(
 			`Expected ${count} argument(s), got ${args.length}.\nUsage: ${usage}`,
@@ -248,10 +251,10 @@ export function requireArgs(args: string[], count: number, usage: string,): void
 	}
 }
 
-export function requireNoArgs(args: string[], usage: string,): void {
+export function requireNoArgs(args: string[], usage: string): void {
 	if (args.length > 0) {
 		throw new UsageError(
-			`Unexpected argument(s): ${args.join(" ",)}.\nUsage: ${usage}`,
+			`Unexpected argument(s): ${args.join(" ")}.\nUsage: ${usage}`,
 			"usage_error",
 		);
 	}

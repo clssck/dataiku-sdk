@@ -1,13 +1,9 @@
-import { ClientValidationError, } from "../errors.js";
-import { BaseResource, requireNonEmpty, } from "./base.js";
+import { ClientValidationError } from "../errors.js";
+import { BaseResource, requireNonEmpty } from "./base.js";
 
 /** Search algorithm for knowledge-bank search, per the DSS 15 REST schema. */
 export type KnowledgeBankSearchType =
-	| "SIMILARITY"
-	| "SIMILARITY_THRESHOLD"
-	| "MMR"
-	| "HYBRID"
-	| (string & {});
+	"SIMILARITY" | "SIMILARITY_THRESHOLD" | "MMR" | "HYBRID" | (string & {});
 
 /**
  * Optional search parameters, documented in the DSS 15 REST reference for
@@ -65,10 +61,10 @@ export class KnowledgeBanksResource extends BaseResource {
 		body: KnowledgeBankSearchBody,
 		projectKey?: string,
 	): Promise<KnowledgeBankSearchResult> {
-		const id = encodeURIComponent(requireNonEmpty(knowledgeBankId, "knowledgeBankId",),);
-		const payload = validateKnowledgeBankSearchBody(body,);
+		const id = encodeURIComponent(requireNonEmpty(knowledgeBankId, "knowledgeBankId"));
+		const payload = validateKnowledgeBankSearchBody(body);
 		return this.client.post<KnowledgeBankSearchResult>(
-			`/public/api/projects/${this.enc(projectKey,)}/knowledge-banks/${id}/search`,
+			`/public/api/projects/${this.enc(projectKey)}/knowledge-banks/${id}/search`,
 			payload,
 		);
 	}
@@ -78,10 +74,10 @@ export class KnowledgeBanksResource extends BaseResource {
 	 * bank content is removed and cannot be recovered from this call. Requires
 	 * WRITE_CONF.
 	 */
-	async clear(knowledgeBankId: string, projectKey?: string,): Promise<void> {
-		const id = encodeURIComponent(requireNonEmpty(knowledgeBankId, "knowledgeBankId",),);
+	async clear(knowledgeBankId: string, projectKey?: string): Promise<void> {
+		const id = encodeURIComponent(requireNonEmpty(knowledgeBankId, "knowledgeBankId"));
 		await this.client.post(
-			`/public/api/projects/${this.enc(projectKey,)}/knowledge-banks/${id}/clear`,
+			`/public/api/projects/${this.enc(projectKey)}/knowledge-banks/${id}/clear`,
 			{},
 		);
 	}
@@ -92,26 +88,26 @@ export class KnowledgeBanksResource extends BaseResource {
  * be a non-empty string and `params`, when present, an object. Documented
  * params are checked for type; unknown fields pass through untouched.
  */
-function validateKnowledgeBankSearchBody(body: KnowledgeBankSearchBody,): Record<string, unknown> {
-	if (body === null || typeof body !== "object" || Array.isArray(body,)) {
+function validateKnowledgeBankSearchBody(body: KnowledgeBankSearchBody): Record<string, unknown> {
+	if (body === null || typeof body !== "object" || Array.isArray(body)) {
 		throw new ClientValidationError(
 			"knowledgeBanks.search body must be an object with a query string.",
 		);
 	}
-	const query = requireNonEmpty(body.query, "query",);
-	const payload: Record<string, unknown> = { query, };
+	const query = requireNonEmpty(body.query, "query");
+	const payload: Record<string, unknown> = { query };
 	const params = body.params;
 	if (params !== undefined) {
-		if (params === null || typeof params !== "object" || Array.isArray(params,)) {
-			throw new ClientValidationError("knowledgeBanks.search params must be an object.",);
+		if (params === null || typeof params !== "object" || Array.isArray(params)) {
+			throw new ClientValidationError("knowledgeBanks.search params must be an object.");
 		}
-		const searchParams: Record<string, unknown> = { ...params, };
-		validateSearchParamNumber(searchParams, "maxDocuments",);
-		validateSearchParamNumber(searchParams, "similarityThreshold",);
-		validateSearchParamNumber(searchParams, "mmrK",);
-		validateSearchParamNumber(searchParams, "mmrDiversity",);
-		validateSearchParamNumber(searchParams, "rrfRankConstant",);
-		validateSearchParamNumber(searchParams, "rrfRankWindowSize",);
+		const searchParams: Record<string, unknown> = { ...params };
+		validateSearchParamNumber(searchParams, "maxDocuments");
+		validateSearchParamNumber(searchParams, "similarityThreshold");
+		validateSearchParamNumber(searchParams, "mmrK");
+		validateSearchParamNumber(searchParams, "mmrDiversity");
+		validateSearchParamNumber(searchParams, "rrfRankConstant");
+		validateSearchParamNumber(searchParams, "rrfRankWindowSize");
 		const reranking = searchParams["useAdvancedReranking"];
 		if (reranking !== undefined && typeof reranking !== "boolean") {
 			throw new ClientValidationError(
@@ -123,13 +119,10 @@ function validateKnowledgeBankSearchBody(body: KnowledgeBankSearchBody,): Record
 	return payload;
 }
 
-function validateSearchParamNumber(
-	params: Record<string, unknown>,
-	name: string,
-): void {
+function validateSearchParamNumber(params: Record<string, unknown>, name: string): void {
 	const value = params[name];
 	if (value === undefined) return;
-	if (typeof value !== "number" || !Number.isFinite(value,)) {
+	if (typeof value !== "number" || !Number.isFinite(value)) {
 		throw new ClientValidationError(
 			`knowledgeBanks.search params.${name} must be a finite number.`,
 		);

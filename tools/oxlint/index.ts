@@ -11,166 +11,189 @@ function binding(
 	node: ESTree.IdentifierReference | ESTree.BindingIdentifier,
 ): Variable | undefined {
 	for (
-		let scope: ReturnType<Context["sourceCode"]["getScope"]> | null = context.sourceCode.getScope(
-			node,
-		);
+		let scope: ReturnType<Context["sourceCode"]["getScope"]> | null =
+			context.sourceCode.getScope(node);
 		scope;
 		scope = scope.upper
 	) {
-		const variable = scope.set.get(node.name,);
+		const variable = scope.set.get(node.name);
 		if (variable) return variable;
 	}
 	return undefined;
 }
 
-function unwrap(node: ESTree.Expression,): ESTree.Expression {
+function unwrap(node: ESTree.Expression): ESTree.Expression {
 	while (
-		node.type === "ParenthesizedExpression" || node.type === "TSNonNullExpression"
-		|| node.type === "TSSatisfiesExpression"
-	) node = node.expression;
+		node.type === "ParenthesizedExpression" ||
+		node.type === "TSNonNullExpression" ||
+		node.type === "TSSatisfiesExpression"
+	)
+		node = node.expression;
 	return node;
 }
 
-function memberName(node: ESTree.Expression,): string | undefined {
+function memberName(node: ESTree.Expression): string | undefined {
 	if (node.type !== "MemberExpression") return undefined;
 	if (!node.computed && node.property.type === "Identifier") return node.property.name;
-	if (node.computed && node.property.type === "Literal" && typeof node.property.value === "string") {
+	if (
+		node.computed &&
+		node.property.type === "Literal" &&
+		typeof node.property.value === "string"
+	) {
 		return node.property.value;
 	}
 	return undefined;
 }
 
 const chainedAssertions = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		function inspect(node: ESTree.TSAsExpression | ESTree.TSTypeAssertion,) {
-			const inner = unwrap(node.expression,);
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		function inspect(node: ESTree.TSAsExpression | ESTree.TSTypeAssertion) {
+			const inner = unwrap(node.expression);
 			if (inner.type === "TSAsExpression" || inner.type === "TSTypeAssertion") {
 				context.report({
 					node,
 					message: "Replace chained assertions with a correctly typed boundary.",
-				},);
+				});
 			}
 		}
-		return { TSAsExpression: inspect, TSTypeAssertion: inspect, };
+		return { TSAsExpression: inspect, TSTypeAssertion: inspect };
 	},
-},);
+});
 
-function broadType(node: ESTree.TSType,): boolean {
+function broadType(node: ESTree.TSType): boolean {
 	if (
-		node.type === "TSAnyKeyword" || node.type === "TSUnknownKeyword"
-		|| node.type === "TSObjectKeyword"
-	) return true;
-	if (node.type === "TSUnionType") return node.types.some(broadType,);
+		node.type === "TSAnyKeyword" ||
+		node.type === "TSUnknownKeyword" ||
+		node.type === "TSObjectKeyword"
+	)
+		return true;
+	if (node.type === "TSUnionType") return node.types.some(broadType);
 	if (node.type === "TSTypeLiteral") return node.members.length === 0;
-	return node.type === "TSTypeReference" && node.typeName.type === "Identifier"
-		&& node.typeName.name === "Record" && node.typeArguments?.params[1] !== undefined
-		&& broadType(node.typeArguments.params[1],);
+	return (
+		node.type === "TSTypeReference" &&
+		node.typeName.type === "Identifier" &&
+		node.typeName.name === "Record" &&
+		node.typeArguments?.params[1] !== undefined &&
+		broadType(node.typeArguments.params[1])
+	);
 }
 
 const widenThenAssert = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		function inspect(node: ESTree.TSAsExpression | ESTree.TSTypeAssertion,) {
-			const value = unwrap(node.expression,);
-			if (value.type !== "Identifier" || broadType(node.typeAnnotation,)) return;
-			const variable = binding(context, value,);
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		function inspect(node: ESTree.TSAsExpression | ESTree.TSTypeAssertion) {
+			const value = unwrap(node.expression);
+			if (value.type !== "Identifier" || broadType(node.typeAnnotation)) return;
+			const variable = binding(context, value);
 			if (
-				!variable || variable.references.some(reference => reference.isWrite() && !reference.init,)
+				!variable ||
+				variable.references.some((reference) => reference.isWrite() && !reference.init)
 			) {
 				return;
 			}
 			const declaration = variable.defs[0]?.node;
 			if (
-				declaration?.type !== "VariableDeclarator" || declaration.id.type !== "Identifier"
-				|| !declaration.id.typeAnnotation || !declaration.init
-				|| !broadType(declaration.id.typeAnnotation.typeAnnotation,)
-			) return;
-			const original = unwrap(declaration.init,);
+				declaration?.type !== "VariableDeclarator" ||
+				declaration.id.type !== "Identifier" ||
+				!declaration.id.typeAnnotation ||
+				!declaration.init ||
+				!broadType(declaration.id.typeAnnotation.typeAnnotation)
+			)
+				return;
+			const original = unwrap(declaration.init);
 			let known = original.type === "Literal";
 			if (original.type === "Identifier") {
 				known =
-					binding(context, original,)?.defs.some(definition =>
-						definition.name.typeAnnotation !== undefined && definition.name.typeAnnotation !== null
-						&& !broadType(definition.name.typeAnnotation.typeAnnotation,),
+					binding(context, original)?.defs.some(
+						(definition) =>
+							definition.name.typeAnnotation !== undefined &&
+							definition.name.typeAnnotation !== null &&
+							!broadType(definition.name.typeAnnotation.typeAnnotation),
 					) ?? false;
 			} else if (original.type === "TSAsExpression" || original.type === "TSTypeAssertion") {
-				known = !broadType(original.typeAnnotation,);
+				known = !broadType(original.typeAnnotation);
 			}
 			if (known) {
 				context.report({
 					node,
 					message: "Keep the initializer's known type instead of widening and asserting it back.",
-				},);
+				});
 			}
 		}
-		return { TSAsExpression: inspect, TSTypeAssertion: inspect, };
+		return { TSAsExpression: inspect, TSTypeAssertion: inspect };
 	},
-},);
+});
 
 const accumulatorCopy = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		function accumulator(node: ESTree.CallExpression | ESTree.NewExpression,): Variable | undefined {
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		function accumulator(node: ESTree.CallExpression | ESTree.NewExpression): Variable | undefined {
 			for (let parent: ESTree.Node | null = node.parent; parent; parent = parent.parent) {
-				if (parent.type !== "ArrowFunctionExpression" && parent.type !== "FunctionExpression") continue;
+				if (parent.type !== "ArrowFunctionExpression" && parent.type !== "FunctionExpression")
+					continue;
 				const call: ESTree.Node = parent.parent;
 				if (
-					call.type !== "CallExpression" || call.arguments[0] !== parent
-					|| !["reduce", "reduceRight",].includes(memberName(call.callee,) ?? "",)
-				) continue;
+					call.type !== "CallExpression" ||
+					call.arguments[0] !== parent ||
+					!["reduce", "reduceRight"].includes(memberName(call.callee) ?? "")
+				)
+					continue;
 				const parameter = parent.params[0];
-				if (parameter?.type === "Identifier") return binding(context, parameter,);
+				if (parameter?.type === "Identifier") return binding(context, parameter);
 			}
 			return undefined;
 		}
-		function inspect(node: ESTree.CallExpression | ESTree.NewExpression,) {
-			const target = accumulator(node,);
+		function inspect(node: ESTree.CallExpression | ESTree.NewExpression) {
+			const target = accumulator(node);
 			if (!target) return;
-			function isAccumulator(value: ESTree.Argument | undefined,): boolean {
+			function isAccumulator(value: ESTree.Argument | undefined): boolean {
 				if (!value || value.type === "SpreadElement") return false;
-				const expression = unwrap(value,);
-				return expression.type === "Identifier" && binding(context, expression,) === target;
+				const expression = unwrap(value);
+				return expression.type === "Identifier" && binding(context, expression) === target;
 			}
 			const callee = node.callee;
-			const name = memberName(callee,);
+			const name = memberName(callee);
 			let copies = false;
 			if (callee.type === "MemberExpression") {
-				copies = ["concat", "slice", "toSpliced", "toSorted", "toReversed",].includes(name ?? "",)
-					&& isAccumulator(callee.object,);
+				copies =
+					["concat", "slice", "toSpliced", "toSorted", "toReversed"].includes(name ?? "") &&
+					isAccumulator(callee.object);
 				if (
-					callee.object.type === "Identifier" && context.sourceCode.isGlobalReference(callee.object,)
+					callee.object.type === "Identifier" &&
+					context.sourceCode.isGlobalReference(callee.object)
 				) {
 					if (
-						(callee.object.name === "Array" && name === "from")
-						|| (callee.object.name === "Object" && ["entries", "values", "keys",].includes(name ?? "",))
+						(callee.object.name === "Array" && name === "from") ||
+						(callee.object.name === "Object" && ["entries", "values", "keys"].includes(name ?? ""))
 					) {
-						copies ||= isAccumulator(node.arguments[0],);
+						copies ||= isAccumulator(node.arguments[0]);
 					}
 					if (callee.object.name === "Object" && name === "assign") {
-						copies ||= !isAccumulator(node.arguments[0],)
-							&& node.arguments.slice(1,).some(isAccumulator,);
+						copies ||=
+							!isAccumulator(node.arguments[0]) && node.arguments.slice(1).some(isAccumulator);
 					}
 				}
-			} else if (callee.type === "Identifier" && context.sourceCode.isGlobalReference(callee,)) {
-				copies = (node.type === "NewExpression" && ["Map", "Set",].includes(callee.name,)
-					|| node.type === "CallExpression" && callee.name === "structuredClone")
-					&& isAccumulator(node.arguments[0],);
+			} else if (callee.type === "Identifier" && context.sourceCode.isGlobalReference(callee)) {
+				copies =
+					((node.type === "NewExpression" && ["Map", "Set"].includes(callee.name)) ||
+						(node.type === "CallExpression" && callee.name === "structuredClone")) &&
+					isAccumulator(node.arguments[0]);
 			}
 			if (copies) {
 				context.report({
 					node,
 					message:
 						"Do not copy a growing reduction accumulator on every iteration; update a fresh accumulator instead.",
-				},);
+				});
 			}
 		}
-		return { CallExpression: inspect, NewExpression: inspect, };
+		return { CallExpression: inspect, NewExpression: inspect };
 	},
-},);
+});
 
-function sourcePath(context: Context,): string {
-	return context.filename.replaceAll("\\", "/",);
+function sourcePath(context: Context): string {
+	return context.filename.replaceAll("\\", "/");
 }
 
 const BUILTIN_ERRORS: Record<string, true> = {
@@ -180,9 +203,13 @@ const BUILTIN_ERRORS: Record<string, true> = {
 	SyntaxError: true,
 };
 
-function isBuiltinErrorConstruction(node: ESTree.Expression | null | undefined,): boolean {
-	return !!node && node.type === "NewExpression" && node.callee.type === "Identifier"
-		&& BUILTIN_ERRORS[node.callee.name] === true;
+function isBuiltinErrorConstruction(node: ESTree.Expression | null | undefined): boolean {
+	return (
+		!!node &&
+		node.type === "NewExpression" &&
+		node.callee.type === "Identifier" &&
+		BUILTIN_ERRORS[node.callee.name] === true
+	);
 }
 
 /**
@@ -191,102 +218,107 @@ function isBuiltinErrorConstruction(node: ESTree.Expression | null | undefined,)
  * Throw DataikuError (DSS responses), ClientValidationError, or UsageError.
  */
 const uncodedErrors = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		if (!sourcePath(context,).includes("/src/",)) return {};
-		const report = (node: ESTree.Node,) =>
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		if (!sourcePath(context).includes("/src/")) return {};
+		const report = (node: ESTree.Node) =>
 			context.report({
 				node,
 				message:
 					"Raise a coded error (DataikuError, ClientValidationError with a StableErrorCode, or UsageError), not a built-in Error.",
-			},);
+			});
 		return {
 			// Any built-in error construction is an uncoded error, however it
 			// leaves (throw, reject, Promise.reject, callbacks, stream.destroy).
-			NewExpression(node,) {
-				if (isBuiltinErrorConstruction(node,)) report(node,);
+			NewExpression(node) {
+				if (isBuiltinErrorConstruction(node)) report(node);
 			},
 		};
 	},
-},);
+});
 
 /** Response bodies go through the client's parser, which classifies non-JSON (proxy/login pages) as unexpected_response. */
 const rawJsonParseInResources = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		if (!sourcePath(context,).includes("/src/resources/",)) return {};
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		if (!sourcePath(context).includes("/src/resources/")) return {};
 		return {
-			CallExpression(node,) {
+			CallExpression(node) {
 				const callee = node.callee;
 				if (
-					callee.type !== "MemberExpression" || callee.object.type !== "Identifier"
-					|| callee.object.name !== "JSON" || memberName(callee,) !== "parse"
-				) return;
+					callee.type !== "MemberExpression" ||
+					callee.object.type !== "Identifier" ||
+					callee.object.name !== "JSON" ||
+					memberName(callee) !== "parse"
+				)
+					return;
 				// Only the `try` block of a try/catch handles a parse failure; a parse in
 				// `catch`/`finally`, or under try/finally alone, still leaks SyntaxError.
-				const ancestors = context.sourceCode.getAncestors(node,);
-				const guarded = ancestors.some((ancestor, index,) =>
-					Reflect.get(ancestor, "type",) === "TryStatement"
-					&& Boolean(Reflect.get(ancestor, "handler",),)
-					&& Reflect.get(ancestor, "block",) === ancestors[index + 1],
+				const ancestors = context.sourceCode.getAncestors(node);
+				const guarded = ancestors.some(
+					(ancestor, index) =>
+						Reflect.get(ancestor, "type") === "TryStatement" &&
+						Boolean(Reflect.get(ancestor, "handler")) &&
+						Reflect.get(ancestor, "block") === ancestors[index + 1],
 				);
 				if (!guarded) {
 					context.report({
 						node,
 						message:
 							"Guard JSON.parse of DSS bodies so a non-JSON body becomes a classified error, not a SyntaxError.",
-					},);
+					});
 				}
 			},
 		};
 	},
-},);
+});
 const USAGE_PREFIX = /^dss [a-z][a-z-]* [a-z]/;
 const USAGE_MESSAGE = /Usage: dss /;
 
 /** Whether a literal sits where a usage line belongs: a requireArgs/requireNoArgs argument or a `usage`/`*_USAGE` binding. */
-function inUsagePosition(node: ESTree.Node,): boolean {
-	const parent: unknown = Reflect.get(node, "parent",);
+function inUsagePosition(node: ESTree.Node): boolean {
+	const parent: unknown = Reflect.get(node, "parent");
 	if (!parent || typeof parent !== "object") return false;
-	const type = Reflect.get(parent, "type",);
+	const type = Reflect.get(parent, "type");
 	if (type === "CallExpression") {
-		const callee: unknown = Reflect.get(parent, "callee",);
-		const name = callee && typeof callee === "object" ? Reflect.get(callee, "name",) : undefined;
+		const callee: unknown = Reflect.get(parent, "callee");
+		const name = callee && typeof callee === "object" ? Reflect.get(callee, "name") : undefined;
 		return name === "requireArgs" || name === "requireNoArgs";
 	}
 	if (type === "VariableDeclarator") {
-		const id: unknown = Reflect.get(parent, "id",);
-		const name = id && typeof id === "object" ? Reflect.get(id, "name",) : undefined;
-		return typeof name === "string" && /^usage$|_USAGE$/.test(name,);
+		const id: unknown = Reflect.get(parent, "id");
+		const name = id && typeof id === "object" ? Reflect.get(id, "name") : undefined;
+		return typeof name === "string" && /^usage$|_USAGE$/.test(name);
 	}
 	return false;
 }
 
 /** Usage lines are rendered from src/cli/command-syntax.json; hand-written copies drift. */
 const usageLiterals = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		if (!sourcePath(context,).includes("/src/",)) return {};
-		const report = (node: ESTree.Node,) =>
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		if (!sourcePath(context).includes("/src/")) return {};
+		const report = (node: ESTree.Node) =>
 			context.report({
 				node,
 				message: "Render usage with commandUsage(resource, action) instead of writing it by hand.",
-			},);
+			});
 		return {
-			Literal(node,) {
+			Literal(node) {
 				if (typeof node.value !== "string") return;
 				if (
-					USAGE_MESSAGE.test(node.value,) || (USAGE_PREFIX.test(node.value,) && inUsagePosition(node,))
+					USAGE_MESSAGE.test(node.value) ||
+					(USAGE_PREFIX.test(node.value) && inUsagePosition(node))
 				) {
-					report(node,);
+					report(node);
 				}
 			},
-			TemplateElement(node,) {
-				if (USAGE_MESSAGE.test(node.value.cooked ?? node.value.raw,)) report(node,);
+			TemplateElement(node) {
+				if (USAGE_MESSAGE.test(node.value.cooked ?? node.value.raw)) report(node);
 			},
 		};
 	},
-},);
+});
 
 /** Environment reads live in the modules that own .env loading, provenance, and credentials. */
 const ENV_OWNERS = [
@@ -295,26 +327,27 @@ const ENV_OWNERS = [
 	"/src/config.ts", // saved-credential location
 ];
 const directProcessEnv = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		const path = sourcePath(context,);
-		if (!path.includes("/src/",) || ENV_OWNERS.some((owner,) => path.endsWith(owner,),)) return {};
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		const path = sourcePath(context);
+		if (!path.includes("/src/") || ENV_OWNERS.some((owner) => path.endsWith(owner))) return {};
 		return {
-			MemberExpression(node,) {
+			MemberExpression(node) {
 				if (
-					node.object.type === "Identifier" && node.object.name === "process"
-					&& memberName(node,) === "env"
+					node.object.type === "Identifier" &&
+					node.object.name === "process" &&
+					memberName(node) === "env"
 				) {
 					context.report({
 						node,
 						message:
 							"Read environment variables through the env/runtime/config modules, not process.env directly.",
-					},);
+					});
 				}
 			},
 		};
 	},
-},);
+});
 
 const FUNCTION_TYPES: Record<string, true> = {
 	FunctionDeclaration: true,
@@ -323,7 +356,7 @@ const FUNCTION_TYPES: Record<string, true> = {
 };
 
 /** Strip parentheses, type assertions, non-null assertions, and optional-chain wrappers. */
-function peel(node: ESTree.Node,): ESTree.Node {
+function peel(node: ESTree.Node): ESTree.Node {
 	for (;;) {
 		switch (node.type) {
 			case "ParenthesizedExpression":
@@ -341,7 +374,7 @@ function peel(node: ESTree.Node,): ESTree.Node {
 }
 
 /** The nearest enclosing function, or the outermost ancestor (the Program) at top level. */
-function enclosingFunction(node: ESTree.Node,): ESTree.Node {
+function enclosingFunction(node: ESTree.Node): ESTree.Node {
 	let outermost: ESTree.Node = node;
 	for (let parent: ESTree.Node | null = node.parent; parent; parent = parent.parent) {
 		if (FUNCTION_TYPES[parent.type] === true) return parent;
@@ -350,72 +383,81 @@ function enclosingFunction(node: ESTree.Node,): ESTree.Node {
 	return outermost;
 }
 
-const FLAG_BAGS: Record<string, true> = { f: true, flags: true, };
+const FLAG_BAGS: Record<string, true> = { f: true, flags: true };
 
 /**
  * Whether an expression reads a CLI flag: a member or index access on `f` or
  * `flags`, directly or through one local `const` of the same function that was
  * initialized from such an access.
  */
-function flagRead(context: Context, node: ESTree.Node, followConst: boolean,): boolean {
-	const value = peel(node,);
+function flagRead(context: Context, node: ESTree.Node, followConst: boolean): boolean {
+	const value = peel(node);
 	if (value.type === "LogicalExpression") {
-		return flagRead(context, value.left, followConst,)
-			|| flagRead(context, value.right, followConst,);
+		return (
+			flagRead(context, value.left, followConst) || flagRead(context, value.right, followConst)
+		);
 	}
 	if (value.type === "MemberExpression") {
-		const object = peel(value.object,);
+		const object = peel(value.object);
 		return object.type === "Identifier" && FLAG_BAGS[object.name] === true;
 	}
 	if (value.type !== "Identifier" || !followConst) return false;
-	const declarator = binding(context, value,)?.defs[0]?.node;
+	const declarator = binding(context, value)?.defs[0]?.node;
 	if (declarator?.type !== "VariableDeclarator" || !declarator.init) return false;
 	const declaration = declarator.parent;
-	return declaration.type === "VariableDeclaration" && declaration.kind === "const"
-		&& enclosingFunction(declarator,) === enclosingFunction(value,)
-		&& flagRead(context, declarator.init, false,);
+	return (
+		declaration.type === "VariableDeclaration" &&
+		declaration.kind === "const" &&
+		enclosingFunction(declarator) === enclosingFunction(value) &&
+		flagRead(context, declarator.init, false)
+	);
 }
 
-const NUMBER_COERCERS: Record<string, true> = { Number: true, parseInt: true, parseFloat: true, };
+const NUMBER_COERCERS: Record<string, true> = { Number: true, parseInt: true, parseFloat: true };
 
 /** A blank flag value is "" and Number("") is 0: numeric flags go through the validating helpers. */
 const rawNumberCoercion = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		const path = sourcePath(context,);
-		if (!path.includes("/src/cli/",) || path.endsWith("/src/cli/coerce.ts",)) return {};
-		const report = (node: ESTree.Node,) =>
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		const path = sourcePath(context);
+		if (!path.includes("/src/cli/") || path.endsWith("/src/cli/coerce.ts")) return {};
+		const report = (node: ESTree.Node) =>
 			context.report({
 				node,
 				message:
 					"Coerce flag values with num() or numFlag() from src/cli/coerce.ts: Number(), parseInt(), parseFloat() and unary + turn a blank flag into 0 or NaN.",
-			},);
+			});
 		return {
-			CallExpression(node,) {
+			CallExpression(node) {
 				const callee = node.callee;
 				let coerces = false;
 				if (callee.type === "Identifier") {
-					coerces = NUMBER_COERCERS[callee.name] === true
-						&& context.sourceCode.isGlobalReference(callee,);
+					coerces =
+						NUMBER_COERCERS[callee.name] === true && context.sourceCode.isGlobalReference(callee);
 				} else if (
-					callee.type === "MemberExpression" && callee.object.type === "Identifier"
-					&& callee.object.name === "Number" && context.sourceCode.isGlobalReference(callee.object,)
+					callee.type === "MemberExpression" &&
+					callee.object.type === "Identifier" &&
+					callee.object.name === "Number" &&
+					context.sourceCode.isGlobalReference(callee.object)
 				) {
-					coerces = ["parseInt", "parseFloat",].includes(memberName(callee,) ?? "",);
+					coerces = ["parseInt", "parseFloat"].includes(memberName(callee) ?? "");
 				}
 				const argument = node.arguments[0];
 				if (
-					coerces && argument && argument.type !== "SpreadElement" && flagRead(context, argument, true,)
+					coerces &&
+					argument &&
+					argument.type !== "SpreadElement" &&
+					flagRead(context, argument, true)
 				) {
-					report(node,);
+					report(node);
 				}
 			},
-			UnaryExpression(node,) {
-				if (node.operator === "+" && flagRead(context, node.argument, true,)) report(node,);
+			UnaryExpression(node) {
+				if (node.operator === "+" && flagRead(context, node.argument, true)) report(node);
 			},
 		};
 	},
-},);
+});
 
 const BODY_READERS: Record<string, true> = {
 	text: true,
@@ -432,60 +474,67 @@ const BODY_READERS: Record<string, true> = {
  * both. Local files (`Bun.file(...)`) and in-memory `Blob`/`File` are exempt.
  */
 const unboundedResponseBody = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		const path = sourcePath(context,);
-		if (!path.includes("/src/resources/",) && !path.includes("/src/cli/",)) return {};
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		const path = sourcePath(context);
+		if (!path.includes("/src/resources/") && !path.includes("/src/cli/")) return {};
 		return {
-			CallExpression(node,) {
+			CallExpression(node) {
 				const callee = node.callee;
 				if (
-					node.arguments.length > 0 || callee.type !== "MemberExpression"
-					|| BODY_READERS[memberName(callee,) ?? ""] !== true
-				) return;
-				const receiver = peel(callee.object,);
+					node.arguments.length > 0 ||
+					callee.type !== "MemberExpression" ||
+					BODY_READERS[memberName(callee) ?? ""] !== true
+				)
+					return;
+				const receiver = peel(callee.object);
 				if (
-					receiver.type === "CallExpression" && receiver.callee.type === "MemberExpression"
-					&& receiver.callee.object.type === "Identifier" && receiver.callee.object.name === "Bun"
-					&& memberName(receiver.callee,) === "file"
-				) return;
+					receiver.type === "CallExpression" &&
+					receiver.callee.type === "MemberExpression" &&
+					receiver.callee.object.type === "Identifier" &&
+					receiver.callee.object.name === "Bun" &&
+					memberName(receiver.callee) === "file"
+				)
+					return;
 				if (
-					receiver.type === "NewExpression" && receiver.callee.type === "Identifier"
-					&& (receiver.callee.name === "Blob" || receiver.callee.name === "File")
-				) return;
+					receiver.type === "NewExpression" &&
+					receiver.callee.type === "Identifier" &&
+					(receiver.callee.name === "Blob" || receiver.callee.name === "File")
+				)
+					return;
 				context.report({
 					node,
 					message:
 						"Read buffered response bodies through the client's bounded readers (getText, readBoundedBytes, ...): a bare body read has no size cap and no deadline.",
-				},);
+				});
 			},
 		};
 	},
-},);
+});
 
-const STDIN_READERS: Record<string, true> = { readStdinText: true, };
+const STDIN_READERS: Record<string, true> = { readStdinText: true };
 const STDIN_TEST = /\.stdin\b|["']stdin["']|[=!]==?\s*["']-["']|["']-["']\s*[=!]==?/;
 
 /** Whether an enclosing `if`, ternary, or `&&` tests the stdin flag or compares against the `-` marker. */
-function guardedByStdinTest(context: Context, node: ESTree.Node,): boolean {
+function guardedByStdinTest(context: Context, node: ESTree.Node): boolean {
 	let child: ESTree.Node = node;
 	for (let parent: ESTree.Node | null = node.parent; parent; parent = parent.parent) {
 		let test: ESTree.Node | undefined;
 		if (
-			(parent.type === "IfStatement" || parent.type === "ConditionalExpression")
-			&& child !== parent.test
+			(parent.type === "IfStatement" || parent.type === "ConditionalExpression") &&
+			child !== parent.test
 		) {
 			test = parent.test;
 		} else if (parent.type === "LogicalExpression" && child === parent.right) {
 			test = parent.left;
 		}
-		if (test && STDIN_TEST.test(context.sourceCode.getText(test,),)) return true;
+		if (test && STDIN_TEST.test(context.sourceCode.getText(test))) return true;
 		child = parent;
 	}
 	return false;
 }
 
-function isWithin(node: ESTree.Node, scope: ESTree.Node,): boolean {
+function isWithin(node: ESTree.Node, scope: ESTree.Node): boolean {
 	for (let parent: ESTree.Node | null = node.parent; parent; parent = parent.parent) {
 		if (parent === scope) return true;
 	}
@@ -499,69 +548,77 @@ function isWithin(node: ESTree.Node, scope: ESTree.Node,): boolean {
  * earlier requireContentSource() call in one of its enclosing functions.
  */
 const implicitStdin = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		const path = sourcePath(context,);
-		if (!path.includes("/src/cli/commands/",) && !path.includes("/src/cli/helpers/",)) return {};
-		const requirements: { scope: ESTree.Node; start: number; }[] = [];
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		const path = sourcePath(context);
+		if (!path.includes("/src/cli/commands/") && !path.includes("/src/cli/helpers/")) return {};
+		const requirements: { scope: ESTree.Node; start: number }[] = [];
 		return {
-			CallExpression(node,) {
+			CallExpression(node) {
 				if (node.callee.type === "Identifier" && node.callee.name === "requireContentSource") {
-					requirements.push({ scope: enclosingFunction(node,), start: node.start, },);
+					requirements.push({ scope: enclosingFunction(node), start: node.start });
 				}
 			},
-			Identifier(node,) {
+			Identifier(node) {
 				const parent = node.parent;
 				if (STDIN_READERS[node.name] !== true) return;
 				// Uses only: not an import/export name, a declaration, a property key, or a member name.
 				if (
-					parent.type === "ImportSpecifier" || parent.type === "ExportSpecifier"
-					|| (parent.type === "FunctionDeclaration" && parent.id === node)
-					|| (parent.type === "MemberExpression" && parent.property === node && !parent.computed)
-					|| (parent.type === "Property" && parent.key === node && !parent.computed && !parent.shorthand)
-				) return;
-				if (guardedByStdinTest(context, node,)) return;
-				if (requirements.some((entry,) => entry.start < node.start && isWithin(node, entry.scope,),)) {
+					parent.type === "ImportSpecifier" ||
+					parent.type === "ExportSpecifier" ||
+					(parent.type === "FunctionDeclaration" && parent.id === node) ||
+					(parent.type === "MemberExpression" && parent.property === node && !parent.computed) ||
+					(parent.type === "Property" &&
+						parent.key === node &&
+						!parent.computed &&
+						!parent.shorthand)
+				)
+					return;
+				if (guardedByStdinTest(context, node)) return;
+				if (requirements.some((entry) => entry.start < node.start && isWithin(node, entry.scope))) {
 					return;
 				}
 				context.report({
 					node,
 					message:
 						"Read stdin only when asked: guard it with a test of --stdin or the - marker, or call requireContentSource() first, so a closed stdin cannot write an empty file.",
-				},);
+				});
 			},
 		};
 	},
-},);
+});
 
-const WRITERS: Record<string, true> = { writeFile: true, writeFileSync: true, "Bun.write": true, };
+const WRITERS: Record<string, true> = { writeFile: true, writeFileSync: true, "Bun.write": true };
 const CHMODS: Record<string, true> = {
 	chmod: true,
 	chmodSync: true,
 	fchmod: true,
 	fchmodSync: true,
 };
-const OWNER_ONLY_MODES = new Set([0o600, 0o700, 0o400,],);
+const OWNER_ONLY_MODES = new Set([0o600, 0o700, 0o400]);
 
-function callName(node: ESTree.CallExpression,): string | undefined {
+function callName(node: ESTree.CallExpression): string | undefined {
 	const callee = node.callee;
 	if (callee.type === "Identifier") return callee.name;
 	if (callee.type !== "MemberExpression") return undefined;
-	const name = memberName(callee,);
+	const name = memberName(callee);
 	return name === "write" && callee.object.type === "Identifier" && callee.object.name === "Bun"
 		? "Bun.write"
 		: name;
 }
 
-function hasModeOption(node: ESTree.CallExpression,): boolean {
-	return node.arguments.some((argument,) =>
-		argument.type === "ObjectExpression"
-		&& argument.properties.some((property,) =>
-			property.type === "Property" && !property.computed
-			&& (property.key.type === "Identifier"
-				? property.key.name === "mode"
-				: property.key.type === "Literal" && property.key.value === "mode"),
-		),
+function hasModeOption(node: ESTree.CallExpression): boolean {
+	return node.arguments.some(
+		(argument) =>
+			argument.type === "ObjectExpression" &&
+			argument.properties.some(
+				(property) =>
+					property.type === "Property" &&
+					!property.computed &&
+					(property.key.type === "Identifier"
+						? property.key.name === "mode"
+						: property.key.type === "Literal" && property.key.value === "mode"),
+			),
 	);
 }
 
@@ -573,30 +630,32 @@ function hasModeOption(node: ESTree.CallExpression,): boolean {
  * file without a `mode` option.
  */
 const chmodAfterWrite = defineRule({
-	meta: { type: "problem", schema: [], },
-	create(context,) {
-		if (!sourcePath(context,).includes("/src/",)) return {};
+	meta: { type: "problem", schema: [] },
+	create(context) {
+		if (!sourcePath(context).includes("/src/")) return {};
 		const scopes = new Map<
 			ESTree.Node,
-			{ chmods: ESTree.CallExpression[]; unmodedWrite: boolean; }
+			{ chmods: ESTree.CallExpression[]; unmodedWrite: boolean }
 		>();
 		return {
-			CallExpression(node,) {
-				const name = callName(node,);
+			CallExpression(node) {
+				const name = callName(node);
 				if (name === undefined) return;
-				const key = enclosingFunction(node,);
-				let scope = scopes.get(key,);
+				const key = enclosingFunction(node);
+				let scope = scopes.get(key);
 				if (!scope) {
-					scope = { chmods: [], unmodedWrite: false, };
-					scopes.set(key, scope,);
+					scope = { chmods: [], unmodedWrite: false };
+					scopes.set(key, scope);
 				}
 				if (CHMODS[name] === true) {
 					const mode = node.arguments[1];
 					if (
-						mode?.type === "Literal" && typeof mode.value === "number"
-						&& OWNER_ONLY_MODES.has(mode.value,)
-					) scope.chmods.push(node,);
-				} else if (WRITERS[name] === true && !hasModeOption(node,)) {
+						mode?.type === "Literal" &&
+						typeof mode.value === "number" &&
+						OWNER_ONLY_MODES.has(mode.value)
+					)
+						scope.chmods.push(node);
+				} else if (WRITERS[name] === true && !hasModeOption(node)) {
 					scope.unmodedWrite = true;
 				}
 			},
@@ -608,16 +667,16 @@ const chmodAfterWrite = defineRule({
 							node: call,
 							message:
 								"Create owner-only files with the mode at open time (writeFile mode option, or open with a mode and then write): chmod after the write leaves the file readable in between.",
-						},);
+						});
 					}
 				}
 			},
 		};
 	},
-},);
+});
 
 export default definePlugin({
-	meta: { name: "dss", },
+	meta: { name: "dss" },
 	rules: {
 		"no-chained-type-assertions": chainedAssertions,
 		"no-widen-then-assert": widenThenAssert,
@@ -631,4 +690,4 @@ export default definePlugin({
 		"no-implicit-stdin": implicitStdin,
 		"no-chmod-after-write": chmodAfterWrite,
 	},
-},);
+});

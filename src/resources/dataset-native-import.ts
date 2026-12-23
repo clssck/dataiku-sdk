@@ -1,8 +1,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { ClientValidationError, } from "../errors.js";
-import { isRecord, } from "../utils/records.js";
-import { IMPORT_STAGES, importStageDetails, } from "./dataset-import-common.js";
+import { ClientValidationError } from "../errors.js";
+import { isRecord } from "../utils/records.js";
+import { IMPORT_STAGES, importStageDetails } from "./dataset-import-common.js";
 
 /**
  * `formatType` values DSS 15 stores format parameters for (checked live: an
@@ -34,15 +34,15 @@ const HDFS_ONLY_FORMAT_TYPES: ReadonlySet<string> = new Set([
 	"delta",
 	"rcfile",
 	"sequencefile",
-],);
+]);
 
 /** Write-only formats: DSS cannot read data back from them. */
-const WRITE_ONLY_FORMAT_TYPES: ReadonlySet<string> = new Set(["html",],);
+const WRITE_ONLY_FORMAT_TYPES: ReadonlySet<string> = new Set(["html"]);
 
 /** `--format-type` values a native import accepts. */
-export const NATIVE_IMPORT_FORMAT_TYPES: readonly string[] = KNOWN_DSS_FORMAT_TYPES.filter((
-	type,
-) => !HDFS_ONLY_FORMAT_TYPES.has(type,) && !WRITE_ONLY_FORMAT_TYPES.has(type,),);
+export const NATIVE_IMPORT_FORMAT_TYPES: readonly string[] = KNOWN_DSS_FORMAT_TYPES.filter(
+	(type) => !HDFS_ONLY_FORMAT_TYPES.has(type) && !WRITE_ONLY_FORMAT_TYPES.has(type),
+);
 
 /** Extensions the canonical import reads; any other file is imported natively by default. */
 export const CANONICAL_IMPORT_EXTENSIONS: ReadonlySet<string> = new Set([
@@ -54,7 +54,7 @@ export const CANONICAL_IMPORT_EXTENSIONS: ReadonlySet<string> = new Set([
 	".ndjson",
 	".xlsx",
 	".parquet",
-],);
+]);
 
 /** Most rows the post-import read counts; past it `rowsExact` is false. */
 export const NATIVE_IMPORT_COUNT_CAP = 1_000_000;
@@ -90,20 +90,24 @@ export function nativeInvalid(
 	extra?: Record<string, unknown>,
 ): ClientValidationError {
 	return new ClientValidationError(message, "validation_failed", hint, {
-		...importStageDetails(datasetName, undefined, "validate", [], false, IMPORT_STAGES,),
+		...importStageDetails(datasetName, undefined, "validate", [], false, IMPORT_STAGES),
 		...extra,
-	},);
+	});
 }
 
 /** Whether any option asks for the native import. */
-export function hasNativeImportOptions(opts: NativeImportOptions,): boolean {
-	return opts.formatType !== undefined || opts.formatParams !== undefined
-		|| opts.sheet !== undefined || opts.rootPath !== undefined;
+export function hasNativeImportOptions(opts: NativeImportOptions): boolean {
+	return (
+		opts.formatType !== undefined ||
+		opts.formatParams !== undefined ||
+		opts.sheet !== undefined ||
+		opts.rootPath !== undefined
+	);
 }
 
 /** Whether a file without `--format` or `--native` is imported natively: its extension is not a canonical one. */
-export function defaultsToNativeImport(localPath: string,): boolean {
-	return !CANONICAL_IMPORT_EXTENSIONS.has(path.extname(localPath,).toLowerCase(),);
+export function defaultsToNativeImport(localPath: string): boolean {
+	return !CANONICAL_IMPORT_EXTENSIONS.has(path.extname(localPath).toLowerCase());
 }
 
 const PARQUET_HINT =
@@ -113,9 +117,9 @@ const PARQUET_HINT =
 function resolveOverrides(
 	opts: NativeImportOptions,
 	datasetName: string,
-): { formatType: string | undefined; formatParams: Record<string, unknown> | undefined; } {
-	if (opts.formatParams !== undefined && !isRecord(opts.formatParams,)) {
-		throw nativeInvalid("--format-params must be a JSON object.", datasetName,);
+): { formatType: string | undefined; formatParams: Record<string, unknown> | undefined } {
+	if (opts.formatParams !== undefined && !isRecord(opts.formatParams)) {
+		throw nativeInvalid("--format-params must be a JSON object.", datasetName);
 	}
 	if (opts.sheet !== undefined && opts.rootPath !== undefined) {
 		throw nativeInvalid(
@@ -123,25 +127,22 @@ function resolveOverrides(
 			datasetName,
 		);
 	}
-	const implied = opts.sheet !== undefined
-		? "excel"
-		: opts.rootPath !== undefined
-		? "xml"
-		: undefined;
+	const implied =
+		opts.sheet !== undefined ? "excel" : opts.rootPath !== undefined ? "xml" : undefined;
 	const formatType = opts.formatType ?? implied;
 	if (formatType !== undefined) {
-		if (HDFS_ONLY_FORMAT_TYPES.has(formatType,)) {
+		if (HDFS_ONLY_FORMAT_TYPES.has(formatType)) {
 			throw nativeInvalid(
 				`Format type ${formatType} is not supported on non-HDFS datasets, and an UploadedFiles dataset is not HDFS.`,
 				datasetName,
 				formatType === "parquet" ? PARQUET_HINT : "Load the file into an HDFS dataset instead.",
 			);
 		}
-		if (!NATIVE_IMPORT_FORMAT_TYPES.includes(formatType,)) {
+		if (!NATIVE_IMPORT_FORMAT_TYPES.includes(formatType)) {
 			throw nativeInvalid(
-				`Unknown --format-type "${formatType}"; expected one of ${
-					NATIVE_IMPORT_FORMAT_TYPES.join(", ",)
-				}.`,
+				`Unknown --format-type "${formatType}"; expected one of ${NATIVE_IMPORT_FORMAT_TYPES.join(
+					", ",
+				)}.`,
 				datasetName,
 				"Omit --format-type to let DSS detect the format. A plugin format can be set afterwards with dss dataset update NAME --data '{\"formatType\":...}'.",
 			);
@@ -155,38 +156,39 @@ function resolveOverrides(
 			datasetName,
 		);
 	}
-	for (
-		const [flag, value,] of [["--sheet", opts.sheet,], ["--root-path", opts.rootPath,],] as const
-	) {
+	for (const [flag, value] of [
+		["--sheet", opts.sheet],
+		["--root-path", opts.rootPath],
+	] as const) {
 		if (value !== undefined && value.trim() === "") {
-			throw nativeInvalid(`${flag} must not be empty.`, datasetName,);
+			throw nativeInvalid(`${flag} must not be empty.`, datasetName);
 		}
 	}
-	if (!hasNativeImportOptions(opts,)) return { formatType: undefined, formatParams: undefined, };
+	if (!hasNativeImportOptions(opts)) return { formatType: undefined, formatParams: undefined };
 	return {
 		formatType,
 		formatParams: {
 			...opts.formatParams,
 			// DSS's own selector for one sheet by name: `*` + the exact sheet name.
 			...(opts.sheet !== undefined
-				? { sheetSelectionMode: "NAMES", sheets: `*${opts.sheet}`, }
+				? { sheetSelectionMode: "NAMES", sheets: `*${opts.sheet}` }
 				: {}),
-			...(opts.rootPath !== undefined ? { rootPath: opts.rootPath, } : {}),
+			...(opts.rootPath !== undefined ? { rootPath: opts.rootPath } : {}),
 		},
 	};
 }
 
 /** Read the first and last four bytes of the file, enough for the Parquet and ORC signatures. */
-function readSignature(localPath: string, size: number,): { head: Buffer; tail: Buffer; } {
-	const fd = fs.openSync(localPath, "r",);
+function readSignature(localPath: string, size: number): { head: Buffer; tail: Buffer } {
+	const fd = fs.openSync(localPath, "r");
 	try {
-		const head = Buffer.alloc(Math.min(4, size,),);
-		fs.readSync(fd, head, 0, head.length, 0,);
-		const tail = Buffer.alloc(Math.min(4, size,),);
-		fs.readSync(fd, tail, 0, tail.length, size - tail.length,);
-		return { head, tail, };
+		const head = Buffer.alloc(Math.min(4, size));
+		fs.readSync(fd, head, 0, head.length, 0);
+		const tail = Buffer.alloc(Math.min(4, size));
+		fs.readSync(fd, tail, 0, tail.length, size - tail.length);
+		return { head, tail };
 	} finally {
-		fs.closeSync(fd,);
+		fs.closeSync(fd);
 	}
 }
 
@@ -201,26 +203,27 @@ export function inspectNativeImportInput(
 	datasetName: string,
 	opts: NativeImportOptions,
 ): NativeImportInput {
-	const overrides = resolveOverrides(opts, datasetName,);
+	const overrides = resolveOverrides(opts, datasetName);
 	let stat: fs.Stats;
-	let signature: { head: Buffer; tail: Buffer; };
+	let signature: { head: Buffer; tail: Buffer };
 	try {
-		stat = fs.statSync(localPath,);
-		if (!stat.isFile()) throw nativeInvalid(`${localPath} is not a regular file.`, datasetName,);
+		stat = fs.statSync(localPath);
+		if (!stat.isFile()) throw nativeInvalid(`${localPath} is not a regular file.`, datasetName);
 		if (stat.size === 0) {
-			throw nativeInvalid(`${localPath} is empty; DSS has nothing to detect.`, datasetName,);
+			throw nativeInvalid(`${localPath} is empty; DSS has nothing to detect.`, datasetName);
 		}
-		signature = readSignature(localPath, stat.size,);
+		signature = readSignature(localPath, stat.size);
 	} catch (error) {
 		if (error instanceof ClientValidationError) throw error;
-		const code = error instanceof Error && "code" in error && typeof error.code === "string"
-			? error.code
-			: "read failed";
-		throw nativeInvalid(`Cannot read file ${localPath}: ${code}.`, datasetName,);
+		const code =
+			error instanceof Error && "code" in error && typeof error.code === "string"
+				? error.code
+				: "read failed";
+		throw nativeInvalid(`Cannot read file ${localPath}: ${code}.`, datasetName);
 	}
-	const isParquet = path.extname(localPath,).toLowerCase() === ".parquet"
-		|| (signature.head.toString("latin1",) === "PAR1"
-			&& signature.tail.toString("latin1",) === "PAR1");
+	const isParquet =
+		path.extname(localPath).toLowerCase() === ".parquet" ||
+		(signature.head.toString("latin1") === "PAR1" && signature.tail.toString("latin1") === "PAR1");
 	if (isParquet) {
 		throw nativeInvalid(
 			"Parquet is not supported on non-HDFS datasets, and an UploadedFiles dataset is not HDFS.",
@@ -230,8 +233,8 @@ export function inspectNativeImportInput(
 	}
 	// ORC starts with "ORC" and its postscript ends with "ORC" before the final length byte.
 	if (
-		signature.head.subarray(0, 3,).toString("latin1",) === "ORC"
-		&& signature.tail.subarray(0, 3,).toString("latin1",) === "ORC"
+		signature.head.subarray(0, 3).toString("latin1") === "ORC" &&
+		signature.tail.subarray(0, 3).toString("latin1") === "ORC"
 	) {
 		throw nativeInvalid(
 			"ORC files are not readable from an UploadedFiles dataset.",
@@ -240,7 +243,7 @@ export function inspectNativeImportInput(
 		);
 	}
 	return {
-		fileName: path.basename(localPath,),
+		fileName: path.basename(localPath),
 		bytes: stat.size,
 		formatType: overrides.formatType,
 		formatParams: overrides.formatParams,

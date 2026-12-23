@@ -1,5 +1,5 @@
-import { ClientValidationError, } from "../errors.js";
-import { BaseResource, requireNonEmpty, } from "./base.js";
+import { ClientValidationError } from "../errors.js";
+import { BaseResource, requireNonEmpty } from "./base.js";
 
 /**
  * Usage purpose of an LLM as documented in the DSS 15 REST reference
@@ -7,10 +7,7 @@ import { BaseResource, requireNonEmpty, } from "./base.js";
  * versions may add purposes, so unknown server-provided values stay usable.
  */
 export type LlmPurpose =
-	| "GENERIC_COMPLETION"
-	| "TEXT_EMBEDDING_EXTRACTION"
-	| "IMAGE_GENERATION"
-	| (string & {});
+	"GENERIC_COMPLETION" | "TEXT_EMBEDDING_EXTRACTION" | "IMAGE_GENERATION" | (string & {});
 
 /** One entry of the LLM list endpoint. The rest of the object is server-defined. */
 export interface LlmDescriptor extends Record<string, unknown> {
@@ -84,15 +81,15 @@ export class LlmsResource extends BaseResource {
 	 * Generation ones. Requires READ_CONF.
 	 */
 	async list(
-		options: { purpose?: LlmPurpose; projectKey?: string; } = {},
+		options: { purpose?: LlmPurpose; projectKey?: string } = {},
 	): Promise<LlmDescriptor[]> {
 		const params = new URLSearchParams();
 		if (options.purpose !== undefined) {
-			params.set("purpose", requireNonEmpty(options.purpose, "purpose",),);
+			params.set("purpose", requireNonEmpty(options.purpose, "purpose"));
 		}
 		const query = params.size > 0 ? `?${params.toString()}` : "";
 		return this.client.get<LlmDescriptor[]>(
-			`/public/api/projects/${this.enc(options.projectKey,)}/llms/${query}`,
+			`/public/api/projects/${this.enc(options.projectKey)}/llms/${query}`,
 		);
 	}
 
@@ -101,12 +98,12 @@ export class LlmsResource extends BaseResource {
 	 * external LLM provider and may incur charges.
 	 */
 	async completions(
-		body: { llmId: string; queries: LlmCompletionQuery[]; settings?: LlmCompletionSettings; },
+		body: { llmId: string; queries: LlmCompletionQuery[]; settings?: LlmCompletionSettings },
 		projectKey?: string,
 	): Promise<LlmCompletionsResult> {
-		const payload = validateLlmInferenceBody(body, "completions",);
+		const payload = validateLlmInferenceBody(body, "completions");
 		return this.client.post<LlmCompletionsResult>(
-			`/public/api/projects/${this.enc(projectKey,)}/llms/completions`,
+			`/public/api/projects/${this.enc(projectKey)}/llms/completions`,
 			payload,
 		);
 	}
@@ -116,12 +113,12 @@ export class LlmsResource extends BaseResource {
 	 * external LLM provider and may incur charges.
 	 */
 	async embeddings(
-		body: { llmId: string; queries: LlmEmbeddingQuery[]; },
+		body: { llmId: string; queries: LlmEmbeddingQuery[] },
 		projectKey?: string,
 	): Promise<LlmEmbeddingsResult> {
-		const payload = validateLlmInferenceBody(body, "embeddings",);
+		const payload = validateLlmInferenceBody(body, "embeddings");
 		return this.client.post<LlmEmbeddingsResult>(
-			`/public/api/projects/${this.enc(projectKey,)}/llms/embeddings`,
+			`/public/api/projects/${this.enc(projectKey)}/llms/embeddings`,
 			payload,
 		);
 	}
@@ -133,27 +130,25 @@ export class LlmsResource extends BaseResource {
  * objects. Unknown documented fields pass through untouched.
  */
 function validateLlmInferenceBody(
-	body: { llmId: string; queries: ReadonlyArray<unknown>; settings?: unknown; },
+	body: { llmId: string; queries: ReadonlyArray<unknown>; settings?: unknown },
 	action: "completions" | "embeddings",
 ): Record<string, unknown> {
-	if (body === null || typeof body !== "object" || Array.isArray(body,)) {
+	if (body === null || typeof body !== "object" || Array.isArray(body)) {
 		throw new ClientValidationError(
 			`llms.${action} body must be an object with llmId and queries.`,
 		);
 	}
-	const llmId = requireNonEmpty(body.llmId, "llmId",);
-	if (!Array.isArray(body.queries,) || body.queries.length === 0) {
+	const llmId = requireNonEmpty(body.llmId, "llmId");
+	if (!Array.isArray(body.queries) || body.queries.length === 0) {
 		throw new ClientValidationError(
 			`llms.${action} queries must be a non-empty array of query objects.`,
 			"validation_failed",
 			'Pass at least one query, e.g. queries: [{ messages: [...] }] for completions or [{ text: "..." }] for embeddings.',
 		);
 	}
-	for (const [index, query,] of body.queries.entries()) {
-		if (query === null || typeof query !== "object" || Array.isArray(query,)) {
-			throw new ClientValidationError(
-				`llms.${action} queries[${index}] must be an object.`,
-			);
+	for (const [index, query] of body.queries.entries()) {
+		if (query === null || typeof query !== "object" || Array.isArray(query)) {
+			throw new ClientValidationError(`llms.${action} queries[${index}] must be an object.`);
 		}
 	}
 	const payload: Record<string, unknown> = {
@@ -162,9 +157,11 @@ function validateLlmInferenceBody(
 	};
 	if (body.settings !== undefined) {
 		if (
-			body.settings === null || typeof body.settings !== "object" || Array.isArray(body.settings,)
+			body.settings === null ||
+			typeof body.settings !== "object" ||
+			Array.isArray(body.settings)
 		) {
-			throw new ClientValidationError("llms.completions settings must be an object.",);
+			throw new ClientValidationError("llms.completions settings must be an object.");
 		}
 		payload["settings"] = body.settings;
 	}

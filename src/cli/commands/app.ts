@@ -1,13 +1,13 @@
-import type { DataikuClient, } from "../../client.js";
-import { ClientValidationError, DataikuError, } from "../../errors.js";
+import type { DataikuClient } from "../../client.js";
+import { ClientValidationError, DataikuError } from "../../errors.js";
 import {
 	type AppTileOperation,
 	parseAppTileEdit,
 	parseAppTileExpectHash,
 } from "../../resources/app-tiles.js";
-import type { FutureWaitResult, } from "../../schemas.js";
-import { projectIncarnationHash, } from "../../utils/project-incarnation.js";
-import { asRecord, } from "../../utils/records.js";
+import type { FutureWaitResult } from "../../schemas.js";
+import { projectIncarnationHash } from "../../utils/project-incarnation.js";
+import { asRecord } from "../../utils/records.js";
 import {
 	jsonInput,
 	num,
@@ -16,7 +16,7 @@ import {
 	requiredStringFlag,
 	stringField,
 } from "../coerce.js";
-import { executionMode, } from "../flags.js";
+import { executionMode } from "../flags.js";
 import {
 	appPermissionsHash,
 	appPermissionsVerificationError,
@@ -37,24 +37,24 @@ import {
 	verifyAppInstance,
 	VISUAL_UI_GATE,
 } from "../helpers/app-successor.js";
-import { CommandResultFailure, } from "../output.js";
-import { isCommandSafeId, } from "../result-shapes.js";
-import { commandUsage, withUsage, } from "../syntax.js";
-import type { CommandDefinition, CommandMeta, } from "../types.js";
-import { requireArgs, requireNoArgs, UsageError, } from "../usage.js";
+import { CommandResultFailure } from "../output.js";
+import { isCommandSafeId } from "../result-shapes.js";
+import { commandUsage, withUsage } from "../syntax.js";
+import type { CommandDefinition, CommandMeta } from "../types.js";
+import { requireArgs, requireNoArgs, UsageError } from "../usage.js";
 
-const CREATE_INSTANCE_USAGE = commandUsage("app", "create-instance",);
-const MANIFEST_VERSION_USAGE = commandUsage("app", "manifest-version",);
-const MANIFEST_SNAPSHOT_USAGE = commandUsage("app", "manifest-snapshot",);
-const SET_MANIFEST_VERSION_USAGE = commandUsage("app", "set-manifest-version",);
-const CREATE_SUCCESSOR_USAGE = commandUsage("app", "create-successor-instance",);
-const SUCCESSOR_PREFLIGHT_USAGE = commandUsage("app", "successor-preflight",);
-const VERIFY_INSTANCE_USAGE = commandUsage("app", "verify-instance",);
-const DELETE_INSTANCE_USAGE = commandUsage("app", "delete-instance",);
-const CREATE_INSTANCE_INDETERMINATE_REMEDIATION =
-	`DSS may have accepted the creation, but no future ID or project incarnation authorizes cleanup. Inspect \`${
-		commandUsage("app", "instances",)
-	}\` and DSS task history; delete only after creation is known terminal and the target identity is verified.`;
+const CREATE_INSTANCE_USAGE = commandUsage("app", "create-instance");
+const MANIFEST_VERSION_USAGE = commandUsage("app", "manifest-version");
+const MANIFEST_SNAPSHOT_USAGE = commandUsage("app", "manifest-snapshot");
+const SET_MANIFEST_VERSION_USAGE = commandUsage("app", "set-manifest-version");
+const CREATE_SUCCESSOR_USAGE = commandUsage("app", "create-successor-instance");
+const SUCCESSOR_PREFLIGHT_USAGE = commandUsage("app", "successor-preflight");
+const VERIFY_INSTANCE_USAGE = commandUsage("app", "verify-instance");
+const DELETE_INSTANCE_USAGE = commandUsage("app", "delete-instance");
+const CREATE_INSTANCE_INDETERMINATE_REMEDIATION = `DSS may have accepted the creation, but no future ID or project incarnation authorizes cleanup. Inspect \`${commandUsage(
+	"app",
+	"instances",
+)}\` and DSS task history; delete only after creation is known terminal and the target identity is verified.`;
 const CREATE_INSTANCE_REJECTED_REMEDIATION =
 	"DSS refused the creation request, so no instance project was created: fix the reported problem and retry. If the target key itself is the problem, rerun create-instance with targetProjectKey omitted to generate a fresh random key (the generated key is a new key, never the rejected one).";
 const DELETE_INSTANCE_FUTURE_REMEDIATION =
@@ -72,18 +72,18 @@ const DELETE_INSTANCE_TARGET_VALIDATION_REMEDIATION =
  * client-side validation errors carry retry.method "GET" (or none), which
  * means the deletion itself was never attempted.
  */
-function deleteAttemptedBy(error: unknown,): boolean {
+function deleteAttemptedBy(error: unknown): boolean {
 	return error instanceof DataikuError && error.retry?.method === "DELETE";
 }
 
-function deleteFailureClassification(error: unknown,): {
+function deleteFailureClassification(error: unknown): {
 	deletePerformed: boolean | null;
 	remediation: string;
 } {
-	if (deleteAttemptedBy(error,)) {
-		return error instanceof ClientValidationError || isDefinitiveRejection(error,)
-			? { deletePerformed: false, remediation: DELETE_INSTANCE_DELETE_REMEDIATION, }
-			: { deletePerformed: null, remediation: DELETE_INSTANCE_DELETE_REMEDIATION, };
+	if (deleteAttemptedBy(error)) {
+		return error instanceof ClientValidationError || isDefinitiveRejection(error)
+			? { deletePerformed: false, remediation: DELETE_INSTANCE_DELETE_REMEDIATION }
+			: { deletePerformed: null, remediation: DELETE_INSTANCE_DELETE_REMEDIATION };
 	}
 	return {
 		deletePerformed: false,
@@ -95,14 +95,14 @@ async function requireProjectIncarnationHash(
 	client: DataikuClient,
 	projectKey: string,
 ): Promise<string> {
-	const details = await client.projects.get(projectKey,);
-	const hash = projectIncarnationHash(projectKey, details,);
+	const details = await client.projects.get(projectKey);
+	const hash = projectIncarnationHash(projectKey, details);
 	if (hash) return hash;
 	throw new ClientValidationError(
 		`DSS did not return creationTag identity for project ${projectKey}.`,
 		"validation_failed",
 		"Refusing an incarnation-sensitive operation because project-key reuse cannot be excluded.",
-		{ projectKey, },
+		{ projectKey },
 	);
 }
 
@@ -111,13 +111,17 @@ async function assertProjectIncarnationHash(
 	projectKey: string,
 	expected: string,
 ): Promise<void> {
-	const current = await requireProjectIncarnationHash(client, projectKey,);
+	const current = await requireProjectIncarnationHash(client, projectKey);
 	if (current === expected) return;
 	throw new ClientValidationError(
 		`Project ${projectKey} is not the same project incarnation recorded for this operation.`,
 		"validation_failed",
 		"Refusing to continue after project-key reuse. Re-read the current project and retry only with an artifact captured from that incarnation.",
-		{ projectKey, expectedProjectIncarnationHash: expected, currentProjectIncarnationHash: current, },
+		{
+			projectKey,
+			expectedProjectIncarnationHash: expected,
+			currentProjectIncarnationHash: current,
+		},
 	);
 }
 
@@ -147,8 +151,8 @@ export function appTileInputFromFlags(
 	operation: AppTileOperation,
 	flags: Record<string, string | boolean>,
 ) {
-	const usage = commandUsage("app", `tile-${operation}`,);
-	const expectHash = parseAppTileExpectHash(requiredStringFlag(flags, "expect-hash", usage,),);
+	const usage = commandUsage("app", `tile-${operation}`);
+	const expectHash = parseAppTileExpectHash(requiredStringFlag(flags, "expect-hash", usage));
 	const edit = parseAppTileEdit(
 		operation,
 		requiredJsonInput(
@@ -156,31 +160,31 @@ export function appTileInputFromFlags(
 			`--data, --data-file, or --stdin is required (tile edit JSON). Usage: ${usage}`,
 		),
 	);
-	return { expectHash, edit, };
+	return { expectHash, edit };
 }
 
-const TILE_INDEX = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER, };
-const TILE_TYPE = { type: "string", pattern: "^\\S(?:[\\s\\S]*\\S)?$", };
-const NONBLANK = { type: "string", pattern: "\\S", };
+const TILE_INDEX = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const TILE_TYPE = { type: "string", pattern: "^\\S(?:[\\s\\S]*\\S)?$" };
+const NONBLANK = { type: "string", pattern: "\\S" };
 const WORKFLOW_TILE_FIELDS = {
-	SCENARIO_RUN: { scenarioId: NONBLANK, },
-	DOWNLOAD_MANAGED_FOLDER_FILE: { folderId: NONBLANK, itemPath: NONBLANK, },
+	SCENARIO_RUN: { scenarioId: NONBLANK },
+	DOWNLOAD_MANAGED_FOLDER_FILE: { folderId: NONBLANK, itemPath: NONBLANK },
 	PROJECT_VARIABLES_EDIT: {
 		params: {
 			type: "array",
 			minItems: 1,
-			items: { type: "object", required: ["name",], properties: { name: NONBLANK, }, },
+			items: { type: "object", required: ["name"], properties: { name: NONBLANK } },
 		},
 	},
 };
 
-function workflowTileConditions(partial: boolean,) {
-	return Object.entries(WORKFLOW_TILE_FIELDS,).map(([type, properties,],) => ({
+function workflowTileConditions(partial: boolean) {
+	return Object.entries(WORKFLOW_TILE_FIELDS).map(([type, properties]) => ({
 		anyOf: [
-			{ not: { required: ["type",], properties: { type: { const: type, }, }, }, },
-			{ properties, ...(partial ? {} : { required: Object.keys(properties,), }), },
+			{ not: { required: ["type"], properties: { type: { const: type } } } },
+			{ properties, ...(partial ? {} : { required: Object.keys(properties) }) },
 		],
-	}),);
+	}));
 }
 
 function tileCommand(
@@ -191,30 +195,29 @@ function tileCommand(
 ): CommandDefinition {
 	const hash = "480039fce035bfcd98740cb4fd9e67763b8ba68cac43d16a6e25bd9abb7548e8";
 	return {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, commandUsage("app", `tile-${operation}`,),);
-			const { expectHash, edit, } = appTileInputFromFlags(operation, f,);
-			const options = { expectHash, dryRun: executionMode(f,).dryRun, };
+		handler: async (c, a, f) => {
+			requireNoArgs(a, commandUsage("app", `tile-${operation}`));
+			const { expectHash, edit } = appTileInputFromFlags(operation, f);
+			const options = { expectHash, dryRun: executionMode(f).dryRun };
 			const projectKey = f["project-key"] as string | undefined;
 			const apps = c.applications;
 			const result = await (edit.operation === "add"
-				? apps.addAppTile(edit.input, options, projectKey,)
+				? apps.addAppTile(edit.input, options, projectKey)
 				: edit.operation === "update"
-				? apps.updateAppTile(edit.input, options, projectKey,)
-				: edit.operation === "move"
-				? apps.moveAppTile(edit.input, options, projectKey,)
-				: apps.removeAppTile(edit.input, options, projectKey,));
+					? apps.updateAppTile(edit.input, options, projectKey)
+					: edit.operation === "move"
+						? apps.moveAppTile(edit.input, options, projectKey)
+						: apps.removeAppTile(edit.input, options, projectKey));
 			if (result.outcome === "indeterminate") {
-				throw new CommandResultFailure(result, 2, "ambiguous_outcome",);
+				throw new CommandResultFailure(result, 2, "ambiguous_outcome");
 			}
 			return result;
 		},
-		description:
-			`${description} Zero-based indices. Take both the indices and manifestHash from app manifest-snapshot (non-atomic guard). --dry-run shows the live diff without writing.`,
+		description: `${description} Zero-based indices. Take both the indices and manifestHash from app manifest-snapshot (non-atomic guard). --dry-run shows the live diff without writing.`,
 		examples: [
-			`dss app tile-${operation} --data '${
-				JSON.stringify(exampleInput,)
-			}' --expect-hash ${hash} --project-key MYAPP_TEMPLATE`,
+			`dss app tile-${operation} --data '${JSON.stringify(
+				exampleInput,
+			)}' --expect-hash ${hash} --project-key MYAPP_TEMPLATE`,
 		],
 		payloadSchema: {
 			stdin: true,
@@ -224,10 +227,11 @@ function tileCommand(
 			jsonSchema: {
 				type: "object",
 				additionalProperties: false,
-				required: operation === "add"
-					? ["section", "tile",]
-					: ["section", "index", ...Object.keys(properties,),],
-				properties: { section: TILE_INDEX, index: TILE_INDEX, ...properties, },
+				required:
+					operation === "add"
+						? ["section", "tile"]
+						: ["section", "index", ...Object.keys(properties)],
+				properties: { section: TILE_INDEX, index: TILE_INDEX, ...properties },
 			},
 		},
 	};
@@ -235,48 +239,48 @@ function tileCommand(
 
 export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 	list: {
-		handler: (c,) => c.applications.listApps(),
+		handler: (c) => c.applications.listApps(),
 		description: "List all Dataiku App templates.",
-		examples: ["dss app list",],
+		examples: ["dss app list"],
 	},
 	manifest: {
-		handler: (c, a,) => {
-			requireArgs(a, 1, commandUsage("app", "manifest",),);
-			return c.applications.getAppManifest(a[0],);
+		handler: (c, a) => {
+			requireArgs(a, 1, commandUsage("app", "manifest"));
+			return c.applications.getAppManifest(a[0]);
 		},
 		description: "Get the manifest of a Dataiku App template.",
-		examples: ["dss app manifest my-app",],
+		examples: ["dss app manifest my-app"],
 	},
 	instances: {
-		handler: (c, a,) => {
-			requireArgs(a, 1, commandUsage("app", "instances",),);
-			return c.applications.listInstances(a[0],);
+		handler: (c, a) => {
+			requireArgs(a, 1, commandUsage("app", "instances"));
+			return c.applications.listInstances(a[0]);
 		},
 		description: "List instances created from a Dataiku App template.",
-		examples: ["dss app instances my-app",],
+		examples: ["dss app instances my-app"],
 	},
 	"manifest-version": {
-		handler: (c, a, f,) => {
-			requireNoArgs(a, MANIFEST_VERSION_USAGE,);
-			return c.applications.getManifestVersion(f["project-key"] as string | undefined,);
+		handler: (c, a, f) => {
+			requireNoArgs(a, MANIFEST_VERSION_USAGE);
+			return c.applications.getManifestVersion(f["project-key"] as string | undefined);
 		},
 		description:
 			"Read the app-manifest version of a Dataiku App template or app-instance project: the raw persisted string only, never a synthesized default.",
-		examples: ["dss app manifest-version --project-key MYAPP_TEMPLATE",],
+		examples: ["dss app manifest-version --project-key MYAPP_TEMPLATE"],
 	},
 	"manifest-snapshot": {
-		handler: (c, a, f,) => {
-			requireNoArgs(a, MANIFEST_SNAPSHOT_USAGE,);
-			return c.applications.getManifestSnapshot(f["project-key"] as string | undefined,);
+		handler: (c, a, f) => {
+			requireNoArgs(a, MANIFEST_SNAPSHOT_USAGE);
+			return c.applications.getManifestSnapshot(f["project-key"] as string | undefined);
 		},
 		description:
 			"Read a Dataiku App template or app-instance manifest and its matching hash, app ID and version state together. Use --output to keep the document off stdout.",
-		examples: ["dss app manifest-snapshot --project-key MYAPP_TEMPLATE --output snapshot.json",],
+		examples: ["dss app manifest-snapshot --project-key MYAPP_TEMPLATE --output snapshot.json"],
 	},
 	"verify-instance": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, VERIFY_INSTANCE_USAGE,);
-			const projectKey = requiredStringFlag(f, "project-key", VERIFY_INSTANCE_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, VERIFY_INSTANCE_USAGE);
+			const projectKey = requiredStringFlag(f, "project-key", VERIFY_INSTANCE_USAGE);
 			const result = await verifyAppInstance(
 				c,
 				a[0],
@@ -288,7 +292,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					"App instance failed required API checks.",
 					"validation_failed",
 					"Fix the failing checks, or create a new successor instance from the current template version.",
-					{ result: { ...result, requiredExternalGates: [VISUAL_UI_GATE,], }, },
+					{ result: { ...result, requiredExternalGates: [VISUAL_UI_GATE] } },
 				);
 			}
 			return {
@@ -296,7 +300,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 				status: "API_VERIFIED_UI_PENDING",
 				apiReady: true,
 				uiPublicationVerified: false,
-				requiredExternalGates: [VISUAL_UI_GATE,],
+				requiredExternalGates: [VISUAL_UI_GATE],
 			};
 		},
 		description:
@@ -307,8 +311,8 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		],
 	},
 	"create-instance": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, CREATE_INSTANCE_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, CREATE_INSTANCE_USAGE);
 			const body = requiredJsonInput(
 				f,
 				"--data, --data-file, or --stdin is required (instance creation payload).",
@@ -332,7 +336,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 				// Explicit keys keep the strict caller-chosen-key contract: the
 				// payload value must be a non-empty string, and the target must
 				// be proven absent before the POST.
-				const explicitKey = stringField(body, ["targetProjectKey",],)?.trim();
+				const explicitKey = stringField(body, ["targetProjectKey"])?.trim();
 				if (!explicitKey) {
 					throw new UsageError(
 						"Instance creation payload must include a non-empty targetProjectKey.",
@@ -343,18 +347,18 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 				requestedProjectKey = explicitKey;
 				await requireAbsentProjectTarget(c, requestedProjectKey, "targetProjectKey", {
 					appId: a[0],
-				},);
+				});
 			}
 			body.targetProjectKey = requestedProjectKey;
 			let created: unknown;
 			try {
-				created = await c.applications.createInstance(a[0], body,);
+				created = await c.applications.createInstance(a[0], body);
 			} catch (error) {
 				// A definitive rejection proves nothing was created; anything else
 				// (5xx, retryable 4xx, transport failure) leaves the outcome
 				// unknown. Without a returned future ID or verified incarnation,
 				// cleanup cannot be authorized.
-				const rejected = isDefinitiveRejection(error,);
+				const rejected = isDefinitiveRejection(error);
 				return {
 					success: false,
 					state: rejected ? "CREATE_FAILED" : "INDETERMINATE",
@@ -364,14 +368,14 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					outcome: rejected ? "rejected" : "indeterminate",
 					creationPostAttempted: true,
 					cleanupEligible: false,
-					recoveryCommands: rejected ? [] : [`dss app instances ${a[0]}`,],
+					recoveryCommands: rejected ? [] : [`dss app instances ${a[0]}`],
 					remediation: rejected
 						? CREATE_INSTANCE_REJECTED_REMEDIATION
 						: CREATE_INSTANCE_INDETERMINATE_REMEDIATION,
-					...safeErrorSummary(error,),
+					...safeErrorSummary(error),
 				};
 			}
-			const instance = asRecord(created,);
+			const instance = asRecord(created);
 			if (!instance) {
 				return {
 					success: false,
@@ -382,24 +386,25 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					outcome: "indeterminate",
 					creationPostAttempted: true,
 					cleanupEligible: false,
-					responseKind: created === undefined
-						? "empty"
-						: created === null
-						? "null"
-						: Array.isArray(created,)
-						? "array"
-						: "scalar",
+					responseKind:
+						created === undefined
+							? "empty"
+							: created === null
+								? "null"
+								: Array.isArray(created)
+									? "array"
+									: "scalar",
 					error: "DSS accepted instance creation without returning a structured creation state.",
 					remediation: CREATE_INSTANCE_INDETERMINATE_REMEDIATION,
-					recoveryCommands: [`dss app instances ${a[0]}`,],
+					recoveryCommands: [`dss app instances ${a[0]}`],
 				};
 			}
 			// The create endpoint's `jobId` is a DSS future ID (the official client wraps it in
 			// DSSFuture), not a project Flow job ID.
-			const jobId = stringField(instance, ["jobId",],);
+			const jobId = stringField(instance, ["jobId"]);
 			// The requested key stays authoritative: a response that names a
 			// different project fails instead of redirecting output or cleanup.
-			const echoedTarget = stringField(instance, ["targetProjectKey", "projectKey",],)?.trim();
+			const echoedTarget = stringField(instance, ["targetProjectKey", "projectKey"])?.trim();
 			if (echoedTarget !== undefined && echoedTarget !== requestedProjectKey) {
 				return {
 					success: false,
@@ -408,16 +413,16 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					pollCount: 0,
 					projectKey: requestedProjectKey,
 					instance,
-					...(jobId !== undefined ? { futureId: jobId, jobId, } : {}),
+					...(jobId !== undefined ? { futureId: jobId, jobId } : {}),
 					cleanupEligible: jobId !== undefined,
 					error: "DSS named a different target project in the creation response.",
-					expected: { projectKey: requestedProjectKey, },
-					actual: { projectKey: echoedTarget, },
+					expected: { projectKey: requestedProjectKey },
+					actual: { projectKey: echoedTarget },
 					remediation: CREATE_INSTANCE_INDETERMINATE_REMEDIATION,
 				};
 			}
 			if (instance["hasResult"] === true) {
-				const futureTarget = futureTargetIdentity(instance.result,);
+				const futureTarget = futureTargetIdentity(instance.result);
 				if (futureTarget !== null && futureTarget.projectKey !== requestedProjectKey) {
 					return {
 						success: false,
@@ -426,10 +431,10 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 						pollCount: 0,
 						projectKey: requestedProjectKey,
 						instance,
-						...(jobId !== undefined ? { futureId: jobId, jobId, } : {}),
+						...(jobId !== undefined ? { futureId: jobId, jobId } : {}),
 						cleanupEligible: true,
 						error: "The instance-creation future named a different target project.",
-						expected: { projectKey: requestedProjectKey, },
+						expected: { projectKey: requestedProjectKey },
 						actual: {
 							projectKey: futureTarget.projectKey,
 							field: futureTarget.field,
@@ -439,7 +444,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 				}
 				let projectIncarnation: string;
 				try {
-					projectIncarnation = await requireProjectIncarnationHash(c, requestedProjectKey,);
+					projectIncarnation = await requireProjectIncarnationHash(c, requestedProjectKey);
 				} catch (error) {
 					return {
 						success: false,
@@ -449,13 +454,13 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 						pollCount: 0,
 						projectKey: requestedProjectKey,
 						instance,
-						...(jobId !== undefined ? { futureId: jobId, jobId, } : {}),
+						...(jobId !== undefined ? { futureId: jobId, jobId } : {}),
 						...(futureTarget?.projectKey === requestedProjectKey
-							? { futureTargetVerified: true, }
+							? { futureTargetVerified: true }
 							: {}),
 						cleanupEligible: true,
 						remediation: CREATE_INSTANCE_INDETERMINATE_REMEDIATION,
-						...safeErrorSummary(error,),
+						...safeErrorSummary(error),
 					};
 				}
 				// Inline completion: the future answered with the POST itself, so
@@ -469,9 +474,9 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					projectKey: requestedProjectKey,
 					instance,
 					projectIncarnationHash: projectIncarnation,
-					...(jobId !== undefined ? { futureId: jobId, jobId, } : {}),
+					...(jobId !== undefined ? { futureId: jobId, jobId } : {}),
 					...(futureTarget?.projectKey === requestedProjectKey
-						? { futureTargetVerified: true, }
+						? { futureTargetVerified: true }
 						: {}),
 				};
 			}
@@ -479,7 +484,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 				return {
 					projectKey: requestedProjectKey,
 					instance,
-					...(jobId !== undefined ? { futureId: jobId, jobId, } : {}),
+					...(jobId !== undefined ? { futureId: jobId, jobId } : {}),
 				};
 			}
 			if (!jobId) {
@@ -496,15 +501,15 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					error:
 						"DSS returned no instance-creation future ID. The instance may still have been created; inspect app instances before any recovery action.",
 					remediation: CREATE_INSTANCE_INDETERMINATE_REMEDIATION,
-					recoveryCommands: [`dss app instances ${a[0]}`,],
+					recoveryCommands: [`dss app instances ${a[0]}`],
 				};
 			}
 			let waited: FutureWaitResult;
 			try {
 				waited = await c.futures.wait(jobId, {
-					pollIntervalMs: num(f["poll-interval"], "--poll-interval",),
-					timeoutMs: num(f["timeout"], "--timeout",),
-				},);
+					pollIntervalMs: num(f["poll-interval"], "--poll-interval"),
+					timeoutMs: num(f["timeout"], "--timeout"),
+				});
 			} catch (error) {
 				return {
 					success: false,
@@ -516,14 +521,14 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					jobId,
 					cleanupEligible: true,
 					recoveryCommands: [
-						...(isCommandSafeId(jobId,) ? [`dss future wait ${jobId}`,] : []),
+						...(isCommandSafeId(jobId) ? [`dss future wait ${jobId}`] : []),
 						`dss app instances ${a[0]}`,
 					],
 					remediation: CREATE_INSTANCE_INDETERMINATE_REMEDIATION,
-					...safeErrorSummary(error,),
+					...safeErrorSummary(error),
 				};
 			}
-			const waitedTarget = futureTargetIdentity(waited.result,);
+			const waitedTarget = futureTargetIdentity(waited.result);
 			if (waitedTarget !== null && waitedTarget.projectKey !== requestedProjectKey) {
 				return {
 					...waited,
@@ -534,7 +539,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					jobId,
 					cleanupEligible: true,
 					error: "The instance-creation future named a different target project.",
-					expected: { projectKey: requestedProjectKey, },
+					expected: { projectKey: requestedProjectKey },
 					actual: {
 						projectKey: waitedTarget.projectKey,
 						field: waitedTarget.field,
@@ -545,7 +550,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			let projectIncarnation: string | undefined;
 			if (waited.success) {
 				try {
-					projectIncarnation = await requireProjectIncarnationHash(c, requestedProjectKey,);
+					projectIncarnation = await requireProjectIncarnationHash(c, requestedProjectKey);
 				} catch (error) {
 					return {
 						...waited,
@@ -555,11 +560,11 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 						instance,
 						jobId,
 						...(waitedTarget?.projectKey === requestedProjectKey
-							? { futureTargetVerified: true, }
+							? { futureTargetVerified: true }
 							: {}),
 						cleanupEligible: true,
 						remediation: CREATE_INSTANCE_INDETERMINATE_REMEDIATION,
-						...safeErrorSummary(error,),
+						...safeErrorSummary(error),
 					};
 				}
 			}
@@ -568,12 +573,8 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 				instance,
 				jobId,
 				projectKey: requestedProjectKey,
-				...(projectIncarnation !== undefined
-					? { projectIncarnationHash: projectIncarnation, }
-					: {}),
-				...(waitedTarget?.projectKey === requestedProjectKey
-					? { futureTargetVerified: true, }
-					: {}),
+				...(projectIncarnation !== undefined ? { projectIncarnationHash: projectIncarnation } : {}),
+				...(waitedTarget?.projectKey === requestedProjectKey ? { futureTargetVerified: true } : {}),
 			};
 		},
 		description:
@@ -585,17 +586,21 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		],
 	},
 	"successor-preflight": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, SUCCESSOR_PREFLIGHT_USAGE,);
-			const to = optionalSuccessorTarget(f, SUCCESSOR_PREFLIGHT_USAGE,);
-			return preflightSuccessorInstance(c, {
-				appId: a[0],
-				from: requiredStringFlag(f, "from", SUCCESSOR_PREFLIGHT_USAGE,),
-				...(to !== undefined ? { to, } : {}),
-				...(f["name"] !== undefined ? { name: f["name"] as string, } : {}),
-				copyPermissions: parseBooleanOption(f["copy-permissions"], "--copy-permissions",) ?? false,
-				dryRun: true,
-			}, SUCCESSOR_PREFLIGHT_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, SUCCESSOR_PREFLIGHT_USAGE);
+			const to = optionalSuccessorTarget(f, SUCCESSOR_PREFLIGHT_USAGE);
+			return preflightSuccessorInstance(
+				c,
+				{
+					appId: a[0],
+					from: requiredStringFlag(f, "from", SUCCESSOR_PREFLIGHT_USAGE),
+					...(to !== undefined ? { to } : {}),
+					...(f["name"] !== undefined ? { name: f["name"] as string } : {}),
+					copyPermissions: parseBooleanOption(f["copy-permissions"], "--copy-permissions") ?? false,
+					dryRun: true,
+				},
+				SUCCESSOR_PREFLIGHT_USAGE,
+			);
 		},
 		description:
 			"Run every read-only successor gate before changing the template version: validate the template, verify the predecessor, prove an explicit --to target absent, and optionally snapshot the predecessor ACL. Omit --to to preflight generated-key mode, where no target exists yet and nothing is probed or allocated.",
@@ -606,19 +611,23 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		],
 	},
 	"create-successor-instance": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, CREATE_SUCCESSOR_USAGE,);
-			const to = optionalSuccessorTarget(f, CREATE_SUCCESSOR_USAGE,);
-			return createSuccessorInstance(c, {
-				appId: a[0],
-				from: requiredStringFlag(f, "from", CREATE_SUCCESSOR_USAGE,),
-				...(to !== undefined ? { to, } : {}),
-				...(f["name"] !== undefined ? { name: f["name"] as string, } : {}),
-				copyPermissions: parseBooleanOption(f["copy-permissions"], "--copy-permissions",) ?? false,
-				dryRun: executionMode(f,).dryRun,
-				timeoutMs: num(f["timeout"], "--timeout",),
-				pollIntervalMs: num(f["poll-interval"], "--poll-interval",),
-			}, CREATE_SUCCESSOR_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, CREATE_SUCCESSOR_USAGE);
+			const to = optionalSuccessorTarget(f, CREATE_SUCCESSOR_USAGE);
+			return createSuccessorInstance(
+				c,
+				{
+					appId: a[0],
+					from: requiredStringFlag(f, "from", CREATE_SUCCESSOR_USAGE),
+					...(to !== undefined ? { to } : {}),
+					...(f["name"] !== undefined ? { name: f["name"] as string } : {}),
+					copyPermissions: parseBooleanOption(f["copy-permissions"], "--copy-permissions") ?? false,
+					dryRun: executionMode(f).dryRun,
+					timeoutMs: num(f["timeout"], "--timeout"),
+					pollIntervalMs: num(f["poll-interval"], "--poll-interval"),
+				},
+				CREATE_SUCCESSOR_USAGE,
+			);
 		},
 		description:
 			"Create a new app instance from the current template version alongside an existing instance. An explicit --to keeps the strict caller-chosen-key contract (proven absent before the single POST); omit --to to generate the successor key once during apply and let the terminal future name it. The predecessor is never modified and is retired separately and deliberately; the creation future is always awaited.",
@@ -629,42 +638,43 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		],
 	},
 	"instance-manifest": {
-		handler: (c, a, f,) => {
-			requireNoArgs(a, commandUsage("app", "instance-manifest",),);
-			return c.applications.getInstanceManifest(f["project-key"] as string | undefined,);
+		handler: (c, a, f) => {
+			requireNoArgs(a, commandUsage("app", "instance-manifest"));
+			return c.applications.getInstanceManifest(f["project-key"] as string | undefined);
 		},
 		description: "Get the app manifest of a Dataiku App template or app-instance project.",
-		examples: ["dss app instance-manifest --project-key MYINSTANCE",],
+		examples: ["dss app instance-manifest --project-key MYINSTANCE"],
 	},
 	"save-instance-manifest": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(
-				a,
-				commandUsage("app", "save-instance-manifest",),
-			);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, commandUsage("app", "save-instance-manifest"));
 			const manifest = requiredJsonInput(
 				f,
 				"--data, --data-file, or --stdin is required (manifest JSON).",
 			);
 			const expectHash = f["expect-hash"] as string | undefined;
 			if (
-				expectHash !== undefined
-				&& (typeof expectHash !== "string" || !/^[0-9a-fA-F]{64}$/.test(expectHash,))
+				expectHash !== undefined &&
+				(typeof expectHash !== "string" || !/^[0-9a-fA-F]{64}$/.test(expectHash))
 			) {
 				throw new ClientValidationError(
 					"Expected manifest hash must be a 64-character SHA-256 hex digest.",
 					"validation_failed",
 					"Use the manifestHash value returned by `dss app manifest-snapshot` or `dss app manifest-version`.",
-					{ projectKey: f["project-key"] ?? null, },
+					{ projectKey: f["project-key"] ?? null },
 				);
 			}
-			const result = await c.applications.saveTemplateManifest(manifest, {
-				...(expectHash !== undefined ? { expectHash, } : {}),
-				dryRun: executionMode(f,).dryRun,
-			}, f["project-key"] as string | undefined,);
+			const result = await c.applications.saveTemplateManifest(
+				manifest,
+				{
+					...(expectHash !== undefined ? { expectHash } : {}),
+					dryRun: executionMode(f).dryRun,
+				},
+				f["project-key"] as string | undefined,
+			);
 			if (result.outcome === "indeterminate") {
 				// The single PUT may or may not have landed and is never replayed.
-				throw new CommandResultFailure(result, 2, "ambiguous_outcome",);
+				throw new CommandResultFailure(result, 2, "ambiguous_outcome");
 			}
 			return result;
 		},
@@ -680,45 +690,45 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		"Insert a native app homepage tile. Omit index to append; section equal to the section count creates a final section. See the input schema for workflow tile references.",
 		{
 			section: 0,
-			tile: { type: "SCENARIO_RUN", scenarioId: "BUILD_REPORT", buttonText: "Build report", },
+			tile: { type: "SCENARIO_RUN", scenarioId: "BUILD_REPORT", buttonText: "Build report" },
 		},
 		{
 			tile: {
 				type: "object",
-				required: ["type",],
-				properties: { type: TILE_TYPE, },
-				allOf: workflowTileConditions(false,),
+				required: ["type"],
+				properties: { type: TILE_TYPE },
+				allOf: workflowTileConditions(false),
 			},
 		},
 	),
 	"tile-update": tileCommand(
 		"update",
 		"Patch one app homepage tile. Supplied fields replace whole values; the tile type, omitted fields, and other tiles stay intact.",
-		{ section: 0, index: 0, patch: { buttonText: "Build report", }, },
+		{ section: 0, index: 0, patch: { buttonText: "Build report" } },
 		{
 			patch: {
 				type: "object",
 				minProperties: 1,
-				properties: { type: TILE_TYPE, },
-				propertyNames: { not: { const: "__proto__", }, },
-				allOf: workflowTileConditions(true,),
+				properties: { type: TILE_TYPE },
+				propertyNames: { not: { const: "__proto__" } },
+				allOf: workflowTileConditions(true),
 			},
 		},
 	),
 	"tile-move": tileCommand(
 		"move",
 		"Move an app homepage tile within or across existing sections. toSection and toIndex specify its final position.",
-		{ section: 0, index: 0, toSection: 1, toIndex: 0, },
-		{ toSection: TILE_INDEX, toIndex: TILE_INDEX, },
+		{ section: 0, index: 0, toSection: 1, toIndex: 0 },
+		{ toSection: TILE_INDEX, toIndex: TILE_INDEX },
 	),
 	"tile-remove": tileCommand(
 		"remove",
 		"Remove one app homepage tile without removing its section or changing other tiles.",
-		{ section: 0, index: 0, },
+		{ section: 0, index: 0 },
 	),
 	"set-manifest-version": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, SET_MANIFEST_VERSION_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, SET_MANIFEST_VERSION_USAGE);
 			const version = f["manifest-version"] as string | undefined;
 			const versionNotes = f["version-notes"] as string | undefined;
 			if (version === undefined && versionNotes === undefined) {
@@ -731,15 +741,12 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			// Shape validation runs before any client access: a batch dry-run
 			// executes handlers against a throwing proxy client, so invalid
 			// versions and hashes must fail here to keep the dry-run truthful.
-			if (
-				version !== undefined
-				&& (typeof version !== "string" || version.trim() === "")
-			) {
+			if (version !== undefined && (typeof version !== "string" || version.trim() === "")) {
 				throw new ClientValidationError(
 					"App manifest version must be a non-empty string.",
 					"validation_failed",
 					"Pass the version string DSS should display in the Application header, for example 1.2.0.",
-					{ projectKey: f["project-key"] ?? null, },
+					{ projectKey: f["project-key"] ?? null },
 				);
 			}
 			if (versionNotes !== undefined && typeof versionNotes !== "string") {
@@ -747,27 +754,30 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					"App manifest version notes must be a string.",
 					"validation_failed",
 					"Pass release notes as text, or an empty string to clear them.",
-					{ projectKey: f["project-key"] ?? null, },
+					{ projectKey: f["project-key"] ?? null },
 				);
 			}
 			const expectHash = f["expect-hash"] as string | undefined;
 			if (
-				expectHash !== undefined
-				&& (typeof expectHash !== "string" || !/^[0-9a-fA-F]{64}$/.test(expectHash,))
+				expectHash !== undefined &&
+				(typeof expectHash !== "string" || !/^[0-9a-fA-F]{64}$/.test(expectHash))
 			) {
 				throw new ClientValidationError(
 					"Expected manifest hash must be a 64-character SHA-256 hex digest.",
 					"validation_failed",
 					"Use the manifestHash value returned by the manifest-version read.",
-					{ projectKey: f["project-key"] ?? null, },
+					{ projectKey: f["project-key"] ?? null },
 				);
 			}
-			const result = await c.applications.setManifestVersion({
-				...(version !== undefined ? { version, } : {}),
-				...(versionNotes !== undefined ? { versionNotes, } : {}),
-				...(f["expect-hash"] !== undefined ? { expectHash: f["expect-hash"] as string, } : {}),
-				dryRun: executionMode(f,).dryRun,
-			}, f["project-key"] as string | undefined,);
+			const result = await c.applications.setManifestVersion(
+				{
+					...(version !== undefined ? { version } : {}),
+					...(versionNotes !== undefined ? { versionNotes } : {}),
+					...(f["expect-hash"] !== undefined ? { expectHash: f["expect-hash"] as string } : {}),
+					dryRun: executionMode(f).dryRun,
+				},
+				f["project-key"] as string | undefined,
+			);
 			if (result.outcome === "indeterminate") {
 				// The PUT may or may not have landed. Fail nonzero without
 				// claiming publication: the structured result travels in the
@@ -796,26 +806,20 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		],
 	},
 	"validate-manifest": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(
-				a,
-				commandUsage("app", "validate-manifest",),
-			);
-			const payload = jsonInput(f,);
-			const manifest = payload ?? await c.applications.getInstanceManifest(
-				f["project-key"] as string | undefined,
-			);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, commandUsage("app", "validate-manifest"));
+			const payload = jsonInput(f);
+			const manifest =
+				payload ??
+				(await c.applications.getInstanceManifest(f["project-key"] as string | undefined));
 			const result = await c.applications.validateAppManifest(
 				manifest,
 				f["project-key"] as string | undefined,
 			);
 			if (!result.valid) {
-				throw new UsageError(
-					"App manifest validation failed.",
-					"validation_failed",
-					undefined,
-					{ result, },
-				);
+				throw new UsageError("App manifest validation failed.", "validation_failed", undefined, {
+					result,
+				});
 			}
 			return result;
 		},
@@ -827,42 +831,42 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		],
 	},
 	"compare-manifest": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("app", "compare-manifest",),);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("app", "compare-manifest"));
 			const projectKey = requiredStringFlag(
 				f,
 				"project-key",
-				commandUsage("app", "compare-manifest",),
+				commandUsage("app", "compare-manifest"),
 			);
-			return c.applications.compareAppManifest(a[0], projectKey,);
+			return c.applications.compareAppManifest(a[0], projectKey);
 		},
 		description:
 			"Compare a Dataiku App template with the target app instance (normalized hashes and deterministic path-level differences; only project identity fields are omitted).",
-		examples: ["dss app compare-manifest my-app --project-key MYINSTANCE",],
+		examples: ["dss app compare-manifest my-app --project-key MYINSTANCE"],
 	},
 	"delete-instance": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, DELETE_INSTANCE_USAGE,);
-			const projectKey = requiredStringFlag(f, "project-key", DELETE_INSTANCE_USAGE,);
-			const futureId = f["future-id"] === undefined
-				? undefined
-				: requiredStringFlag(f, "future-id", DELETE_INSTANCE_USAGE,);
-			const expectedProjectIncarnation = f["expect-project-incarnation"] === undefined
-				? undefined
-				: requiredStringFlag(f, "expect-project-incarnation", DELETE_INSTANCE_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, DELETE_INSTANCE_USAGE);
+			const projectKey = requiredStringFlag(f, "project-key", DELETE_INSTANCE_USAGE);
+			const futureId =
+				f["future-id"] === undefined
+					? undefined
+					: requiredStringFlag(f, "future-id", DELETE_INSTANCE_USAGE);
+			const expectedProjectIncarnation =
+				f["expect-project-incarnation"] === undefined
+					? undefined
+					: requiredStringFlag(f, "expect-project-incarnation", DELETE_INSTANCE_USAGE);
 			if (
-				expectedProjectIncarnation !== undefined
-				&& !/^[0-9a-f]{64}$/.test(expectedProjectIncarnation,)
+				expectedProjectIncarnation !== undefined &&
+				!/^[0-9a-f]{64}$/.test(expectedProjectIncarnation)
 			) {
 				throw new UsageError(
 					"--expect-project-incarnation must be a 64-character lowercase SHA-256 hash.",
 					"validation_failed",
 				);
 			}
-			const unconfirmedCreation = parseBooleanOption(
-				f["unconfirmed-creation"],
-				"--unconfirmed-creation",
-			) ?? false;
+			const unconfirmedCreation =
+				parseBooleanOption(f["unconfirmed-creation"], "--unconfirmed-creation") ?? false;
 			if (unconfirmedCreation) {
 				return {
 					success: false,
@@ -870,7 +874,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					elapsedMs: 0,
 					pollCount: 0,
 					projectKey,
-					...(futureId !== undefined ? { futureId, } : {}),
+					...(futureId !== undefined ? { futureId } : {}),
 					deletePerformed: false,
 					cleanupResolved: false,
 					error:
@@ -884,14 +888,14 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 						projectKey,
 						expectedProjectIncarnation === undefined
 							? undefined
-							: { expectedProjectIncarnationHash: expectedProjectIncarnation, },
+							: { expectedProjectIncarnationHash: expectedProjectIncarnation },
 					);
-					return { deleted: true, projectKey, };
+					return { deleted: true, projectKey };
 				} catch (error) {
 					if (error instanceof DataikuError && error.status === 404) {
-						return { deleted: false, alreadyAbsent: true, projectKey, };
+						return { deleted: false, alreadyAbsent: true, projectKey };
 					}
-					const classification = deleteFailureClassification(error,);
+					const classification = deleteFailureClassification(error);
 					return {
 						success: false,
 						state: "DELETE_FAILED",
@@ -900,7 +904,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 						projectKey,
 						deletePerformed: classification.deletePerformed,
 						remediation: classification.remediation,
-						...safeErrorSummary(error,),
+						...safeErrorSummary(error),
 					};
 				}
 			}
@@ -909,19 +913,21 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			// future is touched. A missing target is allowed: its real creation
 			// future may not have materialized the project yet.
 			try {
-				const manifest = await c.applications.getInstanceManifest(projectKey,);
-				const details = typeof manifest.projectAppType === "string"
-					? undefined
-					: await c.projects.get(projectKey,);
-				const projectAppType = typeof manifest.projectAppType === "string"
-					? manifest.projectAppType
-					: (details as Record<string, unknown> | undefined)?.projectAppType;
+				const manifest = await c.applications.getInstanceManifest(projectKey);
+				const details =
+					typeof manifest.projectAppType === "string"
+						? undefined
+						: await c.projects.get(projectKey);
+				const projectAppType =
+					typeof manifest.projectAppType === "string"
+						? manifest.projectAppType
+						: (details as Record<string, unknown> | undefined)?.projectAppType;
 				if (projectAppType !== "APP_INSTANCE") {
 					throw new ClientValidationError(
 						"Only classic Dataiku App instance projects can be deleted through app delete-instance.",
 						"validation_failed",
 						"Use `dss app delete-instance` only for APP_INSTANCE projects; use `dss project delete` for templates or ordinary projects.",
-						{ projectAppType: projectAppType ?? null, projectKey, },
+						{ projectAppType: projectAppType ?? null, projectKey },
 					);
 				}
 			} catch (error) {
@@ -933,7 +939,7 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 						"Only classic Dataiku App instance projects can be deleted through app delete-instance.",
 						"validation_failed",
 						"Use `dss app delete-instance` only for APP_INSTANCE projects; use `dss project delete` for templates or ordinary projects.",
-						{ projectAppType: null, projectKey, },
+						{ projectAppType: null, projectKey },
 					);
 				} else {
 					throw error;
@@ -945,9 +951,9 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			let waited: FutureWaitResult;
 			try {
 				waited = await c.futures.wait(futureId, {
-					pollIntervalMs: num(f["poll-interval"], "--poll-interval",),
-					timeoutMs: num(f["timeout"], "--timeout",),
-				},);
+					pollIntervalMs: num(f["poll-interval"], "--poll-interval"),
+					timeoutMs: num(f["timeout"], "--timeout"),
+				});
 			} catch (error) {
 				const absent = error instanceof DataikuError && error.status === 404;
 				return {
@@ -961,10 +967,10 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					remediation: DELETE_INSTANCE_FUTURE_REMEDIATION,
 					...(absent
 						? {
-							error:
-								"The supplied creation future no longer exists, so its target identity cannot be verified.",
-						}
-						: safeErrorSummary(error,)),
+								error:
+									"The supplied creation future no longer exists, so its target identity cannot be verified.",
+							}
+						: safeErrorSummary(error)),
 				};
 			}
 			if (waited.timedOut === true) {
@@ -980,23 +986,23 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					remediation: DELETE_INSTANCE_FUTURE_REMEDIATION,
 				};
 			}
-			const futureTarget = futureTargetIdentity(waited.result,);
+			const futureTarget = futureTargetIdentity(waited.result);
 			if (futureTarget === null || futureTarget.projectKey !== projectKey) {
 				return {
 					...waited,
 					success: false,
-					state: futureTarget === null
-						? "FUTURE_TARGET_UNVERIFIED"
-						: "VERIFICATION_FAILED",
+					state: futureTarget === null ? "FUTURE_TARGET_UNVERIFIED" : "VERIFICATION_FAILED",
 					projectKey,
 					deletePerformed: false,
-					error: futureTarget === null
-						? "The terminal future did not report a target project, so it cannot authorize deletion."
-						: "The terminal future names a different target project.",
-					expected: { projectKey, },
-					actual: futureTarget === null
-						? { projectKey: null, }
-						: { projectKey: futureTarget.projectKey, field: futureTarget.field, },
+					error:
+						futureTarget === null
+							? "The terminal future did not report a target project, so it cannot authorize deletion."
+							: "The terminal future names a different target project.",
+					expected: { projectKey },
+					actual:
+						futureTarget === null
+							? { projectKey: null }
+							: { projectKey: futureTarget.projectKey, field: futureTarget.field },
 					remediation: DELETE_INSTANCE_FUTURE_REMEDIATION,
 				};
 			}
@@ -1010,13 +1016,13 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			try {
 				await c.applications.deleteInstance(projectKey, {
 					expectedProjectIncarnationHash: expectedProjectIncarnation,
-				},);
+				});
 				deleted = true;
 			} catch (error) {
 				if (error instanceof DataikuError && error.status === 404) {
 					deleted = false;
 				} else {
-					const classification = deleteFailureClassification(error,);
+					const classification = deleteFailureClassification(error);
 					return {
 						success: false,
 						state: "DELETE_FAILED",
@@ -1026,13 +1032,13 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 						projectKey,
 						deletePerformed: classification.deletePerformed,
 						remediation: classification.remediation,
-						...safeErrorSummary(error,),
+						...safeErrorSummary(error),
 					};
 				}
 			}
 			return {
 				deleted,
-				...(deleted ? {} : { alreadyAbsent: true, }),
+				...(deleted ? {} : { alreadyAbsent: true }),
 				success: true,
 				projectKey,
 				futureId,
@@ -1049,33 +1055,29 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		],
 	},
 	"business-app-instance-permissions": {
-		handler: (c, a,) => {
-			requireArgs(
-				a,
-				3,
-				commandUsage("app", "business-app-instance-permissions",),
-			);
-			return c.applications.getBusinessAppInstanceUserPermissions(a[0], a[1], a[2],);
+		handler: (c, a) => {
+			requireArgs(a, 3, commandUsage("app", "business-app-instance-permissions"));
+			return c.applications.getBusinessAppInstanceUserPermissions(a[0], a[1], a[2]);
 		},
 		description: "Get a user's effective permissions on a Business App instance.",
-		examples: ["dss app business-app-instance-permissions my-bapp INSTANCEPROJ alice",],
+		examples: ["dss app business-app-instance-permissions my-bapp INSTANCEPROJ alice"],
 	},
 	"permissions-snapshot": {
-		handler: async (c, _a, f,) => {
-			const usage = commandUsage("app", "permissions-snapshot",);
-			requireNoArgs(_a, usage,);
-			const output = requiredStringFlag(f, "output", usage,);
-			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined,);
-			const projectIncarnation = await requireProjectIncarnationHash(c, projectKey,);
-			const permissions = await c.projects.getPermissions(projectKey,);
-			await assertProjectIncarnationHash(c, projectKey, projectIncarnation,);
+		handler: async (c, _a, f) => {
+			const usage = commandUsage("app", "permissions-snapshot");
+			requireNoArgs(_a, usage);
+			const output = requiredStringFlag(f, "output", usage);
+			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined);
+			const projectIncarnation = await requireProjectIncarnationHash(c, projectKey);
+			const permissions = await c.projects.getPermissions(projectKey);
+			await assertProjectIncarnationHash(c, projectKey, projectIncarnation);
 			const snapshot = buildAppPermissionsSnapshot(
 				projectKey,
 				c.getBaseUrl(),
 				projectIncarnation,
 				permissions,
 			);
-			writeAppPermissionsSnapshot(output, snapshot,);
+			writeAppPermissionsSnapshot(output, snapshot);
 			return {
 				output,
 				projectKey,
@@ -1093,24 +1095,24 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		],
 	},
 	"permissions-diff": {
-		handler: async (c, _a, f,) => {
-			const usage = commandUsage("app", "permissions-diff",);
-			requireNoArgs(_a, usage,);
-			const file = requiredStringFlag(f, "file", usage,);
-			const snapshot = await readAppPermissionsSnapshot(file,);
-			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined,);
-			assertAppPermissionsSnapshotBinding(snapshot, projectKey, c.getBaseUrl(),);
-			const currentProjectIncarnationHash = await requireProjectIncarnationHash(c, projectKey,);
+		handler: async (c, _a, f) => {
+			const usage = commandUsage("app", "permissions-diff");
+			requireNoArgs(_a, usage);
+			const file = requiredStringFlag(f, "file", usage);
+			const snapshot = await readAppPermissionsSnapshot(file);
+			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined);
+			assertAppPermissionsSnapshotBinding(snapshot, projectKey, c.getBaseUrl());
+			const currentProjectIncarnationHash = await requireProjectIncarnationHash(c, projectKey);
 			assertAppPermissionsSnapshotBinding(
 				snapshot,
 				projectKey,
 				c.getBaseUrl(),
 				currentProjectIncarnationHash,
 			);
-			const current = await c.projects.getPermissions(projectKey,);
-			await assertProjectIncarnationHash(c, projectKey, snapshot.projectIncarnationHash,);
-			const currentHash = appPermissionsHash(current,);
-			const diff = diffAppPermissions(snapshot.permissions, current,);
+			const current = await c.projects.getPermissions(projectKey);
+			await assertProjectIncarnationHash(c, projectKey, snapshot.projectIncarnationHash);
+			const currentHash = appPermissionsHash(current);
+			const diff = diffAppPermissions(snapshot.permissions, current);
 			return {
 				projectKey,
 				backupHash: snapshot.permissionsHash,
@@ -1121,27 +1123,27 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 		},
 		description:
 			"Compare a permission snapshot file against the live project permissions, returning deterministic path-level differences.",
-		examples: ["dss app permissions-diff --file app-permissions.json --project-key MYINSTANCE",],
+		examples: ["dss app permissions-diff --file app-permissions.json --project-key MYINSTANCE"],
 	},
 	"permissions-restore": {
-		handler: async (c, _a, f,) => {
-			const usage = commandUsage("app", "permissions-restore",);
-			requireNoArgs(_a, usage,);
-			const file = requiredStringFlag(f, "file", usage,);
-			const snapshot = await readAppPermissionsSnapshot(file,);
-			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined,);
-			assertAppPermissionsSnapshotBinding(snapshot, projectKey, c.getBaseUrl(),);
-			const currentProjectIncarnationHash = await requireProjectIncarnationHash(c, projectKey,);
+		handler: async (c, _a, f) => {
+			const usage = commandUsage("app", "permissions-restore");
+			requireNoArgs(_a, usage);
+			const file = requiredStringFlag(f, "file", usage);
+			const snapshot = await readAppPermissionsSnapshot(file);
+			const projectKey = c.resolveProjectKey(f["project-key"] as string | undefined);
+			assertAppPermissionsSnapshotBinding(snapshot, projectKey, c.getBaseUrl());
+			const currentProjectIncarnationHash = await requireProjectIncarnationHash(c, projectKey);
 			assertAppPermissionsSnapshotBinding(
 				snapshot,
 				projectKey,
 				c.getBaseUrl(),
 				currentProjectIncarnationHash,
 			);
-			const dryRun = executionMode(f,).dryRun;
-			const before = await c.projects.getPermissions(projectKey,);
-			await assertProjectIncarnationHash(c, projectKey, snapshot.projectIncarnationHash,);
-			const beforeHash = appPermissionsHash(before,);
+			const dryRun = executionMode(f).dryRun;
+			const before = await c.projects.getPermissions(projectKey);
+			await assertProjectIncarnationHash(c, projectKey, snapshot.projectIncarnationHash);
+			const beforeHash = appPermissionsHash(before);
 			const desiredHash = snapshot.permissionsHash;
 			if (beforeHash === desiredHash) {
 				return {
@@ -1161,15 +1163,19 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 					desiredHash,
 					verifiedHash: null,
 					applied: false,
-					differences: diffAppPermissions(snapshot.permissions, before,).differences,
+					differences: diffAppPermissions(snapshot.permissions, before).differences,
 				};
 			}
-			await c.projects.setPermissions(projectKey, snapshot.permissions,);
-			const after = await c.projects.getPermissions(projectKey,);
-			await assertProjectIncarnationHash(c, projectKey, snapshot.projectIncarnationHash,);
-			const verifiedHash = appPermissionsHash(after,);
+			await c.projects.setPermissions(projectKey, snapshot.permissions);
+			const after = await c.projects.getPermissions(projectKey);
+			await assertProjectIncarnationHash(c, projectKey, snapshot.projectIncarnationHash);
+			const verifiedHash = appPermissionsHash(after);
 			if (verifiedHash !== desiredHash) {
-				throw appPermissionsVerificationError(projectKey, { beforeHash, desiredHash, verifiedHash, },);
+				throw appPermissionsVerificationError(projectKey, {
+					beforeHash,
+					desiredHash,
+					verifiedHash,
+				});
 			}
 			return {
 				projectKey,
@@ -1185,4 +1191,4 @@ export const appCommands: Record<string, CommandMeta> = withUsage("app", {
 			"dss app permissions-restore --file app-permissions.json --project-key MYINSTANCE --dry-run",
 		],
 	},
-},);
+});

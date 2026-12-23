@@ -1,6 +1,6 @@
-import { join, } from "node:path";
-import type { DataikuClient, } from "../../client.js";
-import { ClientValidationError, DataikuError, } from "../../errors.js";
+import { join } from "node:path";
+import type { DataikuClient } from "../../client.js";
+import { ClientValidationError, DataikuError } from "../../errors.js";
 import {
 	FUZZY_DISTANCE_OPTIONS,
 	recipeCreateWarnings,
@@ -21,9 +21,9 @@ import {
 	type RecipePayloadIssue,
 	recipePayloadIssues,
 } from "../../resources/recipe-payload-checks.js";
-import { buildRecipeUpdate, } from "../../resources/recipes.js";
-import type { BuildMode, } from "../../schemas.js";
-import { asRecord, } from "../../utils/records.js";
+import { buildRecipeUpdate } from "../../resources/recipes.js";
+import type { BuildMode } from "../../schemas.js";
+import { asRecord } from "../../utils/records.js";
 import {
 	jobLogFilterFromFlag,
 	jsonInput,
@@ -39,9 +39,9 @@ import {
 	splitCsvFlag,
 	stableHash,
 } from "../coerce.js";
-import { executionMode, } from "../flags.js";
-import { moveCreatedItemsToZone, resolveFlowZoneIdFromFlags, } from "../helpers/flow-zone.js";
-import { warnIfBuiltDatasetHasNoColumns, withWaitResume, } from "../helpers/job.js";
+import { executionMode } from "../flags.js";
+import { moveCreatedItemsToZone, resolveFlowZoneIdFromFlags } from "../helpers/flow-zone.js";
+import { warnIfBuiltDatasetHasNoColumns, withWaitResume } from "../helpers/job.js";
 import {
 	ensureRecipeBackupDir,
 	readRecipeBackup,
@@ -55,18 +55,18 @@ import {
 	recipeRunShouldWait,
 	writeRecipeBackup,
 } from "../helpers/recipe.js";
-import { encodedProjectEndpoint, enqueueCliWarning, readIfExists, skipResult, } from "../output.js";
-import { isCommandSafeId, } from "../result-shapes.js";
-import { commandUsage, withUsage, } from "../syntax.js";
-import type { CommandMeta, } from "../types.js";
-import { requireArgs, UsageError, } from "../usage.js";
+import { encodedProjectEndpoint, enqueueCliWarning, readIfExists, skipResult } from "../output.js";
+import { isCommandSafeId } from "../result-shapes.js";
+import { commandUsage, withUsage } from "../syntax.js";
+import type { CommandMeta } from "../types.js";
+import { requireArgs, UsageError } from "../usage.js";
 
 /** Read a local recipe file before any DSS request, mapping read failures to usage validation. */
-async function readRecipeFile(filePath: string, flagName: string,): Promise<string> {
+async function readRecipeFile(filePath: string, flagName: string): Promise<string> {
 	try {
-		return await readTextFile(filePath,);
+		return await readTextFile(filePath);
 	} catch (error) {
-		const reason = error instanceof Error ? error.message : String(error,);
+		const reason = error instanceof Error ? error.message : String(error);
 		throw new UsageError(
 			`Could not read ${flagName} ${filePath}: ${reason}.`,
 			"not_found",
@@ -76,11 +76,11 @@ async function readRecipeFile(filePath: string, flagName: string,): Promise<stri
 }
 
 /** Read a set-payload backup file before any DSS request, mapping read failures to usage validation. */
-function readRecipeBackupFile(backupPath: string,): Record<string, unknown> {
+function readRecipeBackupFile(backupPath: string): Record<string, unknown> {
 	try {
-		return readRecipeBackup(backupPath,);
+		return readRecipeBackup(backupPath);
 	} catch (error) {
-		const reason = error instanceof Error ? error.message : String(error,);
+		const reason = error instanceof Error ? error.message : String(error);
 		throw new UsageError(
 			`Could not read --backup ${backupPath}: ${reason}.`,
 			"not_found",
@@ -117,36 +117,38 @@ export function recipePayloadEditFromFlags(
 	}
 	if (typeof oldText !== "string" || typeof newText !== "string") {
 		throw new UsageError(
-			`--file is required, or --old with --new to edit the current payload. Usage: ${
-				commandUsage("recipe", "set-payload",)
-			}`,
+			`--file is required, or --old with --new to edit the current payload. Usage: ${commandUsage(
+				"recipe",
+				"set-payload",
+			)}`,
 			"missing_required_flag",
 		);
 	}
-	if (oldText.length === 0) throw new UsageError("--old must not be empty.", "invalid_flag_value",);
+	if (oldText.length === 0) throw new UsageError("--old must not be empty.", "invalid_flag_value");
 	if (oldText === newText) {
-		throw new UsageError("--old and --new are identical: nothing to change.", "invalid_flag_value",);
+		throw new UsageError("--old and --new are identical: nothing to change.", "invalid_flag_value");
 	}
-	return { old: oldText, new: newText, all: f["all"] === true, };
+	return { old: oldText, new: newText, all: f["all"] === true };
 }
 
 /** Resolve the `set-payload` input: the edit, or the content of `--file`. */
 async function recipePayloadSource(
 	f: Record<string, string | boolean>,
-): Promise<RecipePayloadEdit | { file: string; content: string; }> {
-	const edit = recipePayloadEditFromFlags(f,);
+): Promise<RecipePayloadEdit | { file: string; content: string }> {
+	const edit = recipePayloadEditFromFlags(f);
 	if (edit) return edit;
 	const file = f["file"] as string;
-	return { file, content: await readRecipeFile(file, "--file",), };
+	return { file, content: await readRecipeFile(file, "--file") };
 }
 
-function countOccurrences(text: string, needle: string,): number {
+function countOccurrences(text: string, needle: string): number {
 	let count = 0;
 	for (
-		let index = text.indexOf(needle,);
+		let index = text.indexOf(needle);
 		index !== -1;
-		index = text.indexOf(needle, index + needle.length,)
-	) count++;
+		index = text.indexOf(needle, index + needle.length)
+	)
+		count++;
 	return count;
 }
 
@@ -158,15 +160,15 @@ function countOccurrences(text: string, needle: string,): number {
 function replacePayloadText(
 	recipeName: string,
 	payload: string,
-	edit: { old: string; new: string; all: boolean; },
-): { content: string; origin: { replacements: number; }; } {
+	edit: { old: string; new: string; all: boolean },
+): { content: string; origin: { replacements: number } } {
 	let oldText = edit.old;
 	let newText = edit.new;
-	let replacements = countOccurrences(payload, oldText,);
-	if (replacements === 0 && payload.includes("\r\n",) && oldText.includes("\n",)) {
-		oldText = normalizeLineEndings(oldText,).replaceAll("\n", "\r\n",);
-		newText = normalizeLineEndings(newText,).replaceAll("\n", "\r\n",);
-		replacements = countOccurrences(payload, oldText,);
+	let replacements = countOccurrences(payload, oldText);
+	if (replacements === 0 && payload.includes("\r\n") && oldText.includes("\n")) {
+		oldText = normalizeLineEndings(oldText).replaceAll("\n", "\r\n");
+		newText = normalizeLineEndings(newText).replaceAll("\n", "\r\n");
+		replacements = countOccurrences(payload, oldText);
 	}
 	if (replacements === 0) {
 		throw new UsageError(
@@ -183,7 +185,7 @@ function replacePayloadText(
 		);
 	}
 	// A replacer function keeps `$&`-style sequences in the new text literal.
-	return { content: payload.replaceAll(oldText, () => newText,), origin: { replacements, }, };
+	return { content: payload.replaceAll(oldText, () => newText), origin: { replacements } };
 }
 
 /**
@@ -200,8 +202,8 @@ async function writeKeepingDerivedOutputSchemas(
 	recipeType: unknown,
 	projectKey: string | undefined,
 	write: () => Promise<void>,
-): Promise<{ outputSchemaUpdated?: string[]; outputSchemaComputedAtBuild?: boolean; }> {
-	if (typeof recipeType !== "string" || !recipeOutputSchemaIsComputable(recipeType,)) {
+): Promise<{ outputSchemaUpdated?: string[]; outputSchemaComputedAtBuild?: boolean }> {
+	if (typeof recipeType !== "string" || !recipeOutputSchemaIsComputable(recipeType)) {
 		await write();
 		return {};
 	}
@@ -209,40 +211,39 @@ async function writeKeepingDerivedOutputSchemas(
 		// Pivot output columns come from the pivoted values read at build time:
 		// DSS refuses to compute them from the settings alone.
 		await write();
-		return { outputSchemaComputedAtBuild: true, };
+		return { outputSchemaComputedAtBuild: true };
 	}
-	const derivedOutputs = await c.recipes.computeSchemaUpdates(recipeName, projectKey,).then(
-		(before,) =>
-			before.computables.filter((computable,) => !schemaUpdateIsPending(computable,),).map(
-				schemaUpdateComputableId,
-			),
+	const derivedOutputs = await c.recipes.computeSchemaUpdates(recipeName, projectKey).then(
+		(before) =>
+			before.computables
+				.filter((computable) => !schemaUpdateIsPending(computable))
+				.map(schemaUpdateComputableId),
 		// Unknown before-state: only empty schemas are safe to fill.
-		(error: unknown,) => {
+		(error: unknown) => {
 			if (error instanceof DataikuError) return [];
 			throw error;
 		},
 	);
 	await write();
 	try {
-		const result = await c.recipes.updateSchema(recipeName, { projectKey, derivedOutputs, },);
+		const result = await c.recipes.updateSchema(recipeName, { projectKey, derivedOutputs });
 		if (result.pending.length > 0) {
 			enqueueCliWarning({
 				code: "recipe_output_schema_outdated",
 				recipe: recipeName,
 				outputs: result.pending,
-				hint:
-					`These outputs have an edited schema that differs from the DSS-computed one. Run dss recipe update-schema ${recipeName} to replace it, or build with --auto-update-schema.`,
-			},);
+				hint: `These outputs have an edited schema that differs from the DSS-computed one. Run dss recipe update-schema ${recipeName} to replace it, or build with --auto-update-schema.`,
+			});
 		}
-		return result.updated.length > 0 ? { outputSchemaUpdated: result.updated, } : {};
+		return result.updated.length > 0 ? { outputSchemaUpdated: result.updated } : {};
 	} catch (error) {
 		if (!(error instanceof DataikuError)) throw error;
 		enqueueCliWarning({
 			code: "recipe_output_schema_not_computed",
 			recipe: recipeName,
-			error: error.message.split("\n",)[0],
+			error: error.message.split("\n")[0],
 			hint: `Fix the recipe settings, then run dss recipe update-schema ${recipeName}.`,
-		},);
+		});
 		return {};
 	}
 }
@@ -255,25 +256,26 @@ async function writeKeepingDerivedOutputSchemas(
  */
 function checkedRecipeIssues(
 	recipeName: string,
-	next: { recipe: Record<string, unknown>; payload?: string; },
-	current: { recipe: Record<string, unknown>; payload?: string; },
+	next: { recipe: Record<string, unknown>; payload?: string },
+	current: { recipe: Record<string, unknown>; payload?: string },
 	force: boolean,
 ): RecipePayloadIssue[] {
-	const issues = newRecipeIssues(recipeIssues(next,), recipeIssues(current,),);
-	if (issues.length > 0 && !force) throw recipeIssuesError(recipeName, issues,);
+	const issues = newRecipeIssues(recipeIssues(next), recipeIssues(current));
+	if (issues.length > 0 && !force) throw recipeIssuesError(recipeName, issues);
 	return issues;
 }
 
-function recipeIssues(
-	recipe: { recipe: Record<string, unknown>; payload?: string; },
-): RecipePayloadIssue[] {
+function recipeIssues(recipe: {
+	recipe: Record<string, unknown>;
+	payload?: string;
+}): RecipePayloadIssue[] {
 	return [
 		...recipePayloadIssues(
 			typeof recipe.recipe.type === "string" ? recipe.recipe.type : "",
 			recipe.payload,
 			recipe.recipe,
 		),
-		...recipeDefinitionIssues(recipe.recipe,),
+		...recipeDefinitionIssues(recipe.recipe),
 	];
 }
 
@@ -281,7 +283,7 @@ function recipeIssues(
 const READBACK_IGNORED_PATHS: ReadonlySet<string> = new Set([
 	"recipe.versionTag",
 	"recipe.creationTag",
-],);
+]);
 
 /**
  * Read the recipe back after a write and report the sent definition fields,
@@ -293,31 +295,30 @@ async function recipeFieldsDropped(
 	recipeName: string,
 	projectKey: string | undefined,
 	sent: Record<string, unknown>,
-): Promise<Array<Pick<DroppedRecipeField, "path" | "change"> & { sent?: unknown; }>> {
-	const stored = await c.recipes.get(recipeName, { projectKey, includePayload: true, },);
-	const sentPayload = jsonObjectPayload(sent.payload,);
-	const storedPayload = jsonObjectPayload(stored.payload,);
+): Promise<Array<Pick<DroppedRecipeField, "path" | "change"> & { sent?: unknown }>> {
+	const stored = await c.recipes.get(recipeName, { projectKey, includePayload: true });
+	const sentPayload = jsonObjectPayload(sent.payload);
+	const storedPayload = jsonObjectPayload(stored.payload);
 	const sentTopLevel = Object.fromEntries(
-		Object.entries(sent,).filter(([key,],) => key !== "recipe" && key !== "payload",),
+		Object.entries(sent).filter(([key]) => key !== "recipe" && key !== "payload"),
 	);
 	const dropped = [
-		...droppedRecipeFields(sentTopLevel, stored,),
-		...droppedRecipeFields(sent.recipe, stored.recipe, READBACK_IGNORED_PATHS, "recipe",),
+		...droppedRecipeFields(sentTopLevel, stored),
+		...droppedRecipeFields(sent.recipe, stored.recipe, READBACK_IGNORED_PATHS, "recipe"),
 		...(sentPayload
-			? droppedRecipeFields(sentPayload, storedPayload ?? {}, new Set(), "payload",)
+			? droppedRecipeFields(sentPayload, storedPayload ?? {}, new Set(), "payload")
 			: []),
-	].map(({ path, change, sent: value, },) => {
-		const text = JSON.stringify(value,);
-		return { path, change, ...(text !== undefined && text.length <= 200 ? { sent: value, } : {}), };
-	},);
+	].map(({ path, change, sent: value }) => {
+		const text = JSON.stringify(value);
+		return { path, change, ...(text !== undefined && text.length <= 200 ? { sent: value } : {}) };
+	});
 	if (dropped.length > 0) {
 		enqueueCliWarning({
 			code: "recipe_fields_dropped",
 			recipe: recipeName,
-			fields: dropped.slice(0, 20,).map(({ path, change, },) => ({ path, change, }),),
-			hint:
-				"DSS did not keep these fields as sent: check their names and shapes (`dss recipe list-types` lists the per-type fields), then write them again.",
-		},);
+			fields: dropped.slice(0, 20).map(({ path, change }) => ({ path, change })),
+			hint: "DSS did not keep these fields as sent: check their names and shapes (`dss recipe list-types` lists the per-type fields), then write them again.",
+		});
 	}
 	return dropped;
 }
@@ -330,16 +331,16 @@ function formatLineDiff(
 ): string {
 	// Line-ending differences are not content differences: compare and split on
 	// CRLF-normalized text, mirroring assert-unchanged's normalized payload hash.
-	const normalizedLocal = normalizeLineEndings(localContent,);
-	const normalizedRemote = normalizeLineEndings(remoteContent,);
+	const normalizedLocal = normalizeLineEndings(localContent);
+	const normalizedRemote = normalizeLineEndings(remoteContent);
 	if (normalizedLocal === normalizedRemote) {
 		return "No differences.";
 	}
 
-	const localLines = normalizedLocal.split("\n",);
-	const remoteLines = normalizedRemote.split("\n",);
-	const lines: string[] = [`--- remote:${remoteName}`, `+++ local:${localPath}`, "",];
-	const maxLen = Math.max(localLines.length, remoteLines.length,);
+	const localLines = normalizedLocal.split("\n");
+	const remoteLines = normalizedRemote.split("\n");
+	const lines: string[] = [`--- remote:${remoteName}`, `+++ local:${localPath}`, ""];
+	const maxLen = Math.max(localLines.length, remoteLines.length);
 
 	for (let i = 0; i < maxLen; i++) {
 		const remoteLine = remoteLines[i];
@@ -347,28 +348,28 @@ function formatLineDiff(
 		if (remoteLine === localLine) continue;
 
 		if (remoteLine !== undefined && localLine !== undefined) {
-			lines.push(`@@ line ${String(i + 1,)} @@`,);
-			lines.push(`- ${remoteLine}`,);
-			lines.push(`+ ${localLine}`,);
+			lines.push(`@@ line ${String(i + 1)} @@`);
+			lines.push(`- ${remoteLine}`);
+			lines.push(`+ ${localLine}`);
 			continue;
 		}
 
 		if (remoteLine !== undefined) {
-			lines.push(`- ${remoteLine}`,);
+			lines.push(`- ${remoteLine}`);
 			continue;
 		}
 
-		lines.push(`+ ${localLine}`,);
+		lines.push(`+ ${localLine}`);
 	}
 
-	return lines.join("\n",);
+	return lines.join("\n");
 }
 
 const PREPARE_STEP_FLAGS: Record<string, string> = {
-	"rename": "rename",
+	rename: "rename",
 	"fill-empty": "fillEmpty",
-	"formula": "formula",
-	"filter": "filter",
+	formula: "formula",
+	filter: "filter",
 	"drop-columns": "dropColumns",
 	"keep-columns": "keepColumns",
 };
@@ -377,7 +378,7 @@ const PREPARE_STEP_FLAGS: Record<string, string> = {
 export function enqueueRecipeCreateWarnings(
 	options: Parameters<typeof recipeCreateWarnings>[0],
 ): void {
-	for (const warning of recipeCreateWarnings(options,)) enqueueCliWarning(warning,);
+	for (const warning of recipeCreateWarnings(options)) enqueueCliWarning(warning);
 }
 
 /**
@@ -391,12 +392,12 @@ function shellEmptyOutputHint(
 	recipe: Record<string, unknown> | undefined,
 ): string | undefined {
 	if (recipe?.type !== "shell") return undefined;
-	const params = asRecord(recipe.params,) ?? {};
-	const commandSafe = isCommandSafeId(recipeName,) && isCommandSafeId(output,);
+	const params = asRecord(recipe.params) ?? {};
+	const commandSafe = isCommandSafeId(recipeName) && isCommandSafeId(output);
 	if (params.pipeOut !== output) {
 		const piped = typeof params.pipeOut === "string" && params.pipeOut !== "";
 		return `The run succeeded but ${output} has no columns: shell recipe ${recipeName} does not pipe its stdout to it (recipe.params.pipeOut is ${
-			piped ? `"${String(params.pipeOut,)}"` : "unset"
+			piped ? `"${String(params.pipeOut)}"` : "unset"
 		}).${
 			commandSafe && !piped
 				? ` Set it: dss recipe update ${recipeName} --data '{"recipe":{"params":{"pipeOut":"${output}"}}}', then run again.`
@@ -426,45 +427,42 @@ async function buildCreatedOutputs(
 	try {
 		const result = withWaitResume(
 			await c.jobs.buildAndWaitOutputs(
-				outputs.map((id,) => ({ id, type: "DATASET" as const, }),),
-				{ buildMode: "RECURSIVE_BUILD", summary: true, timeoutMs, projectKey, },
+				outputs.map((id) => ({ id, type: "DATASET" as const })),
+				{ buildMode: "RECURSIVE_BUILD", summary: true, timeoutMs, projectKey },
 			),
 			projectKey,
 		);
 		for (const output of outputs) {
-			await warnIfBuiltDatasetHasNoColumns(c, output, "DATASET", result.success, projectKey,);
+			await warnIfBuiltDatasetHasNoColumns(c, output, "DATASET", result.success, projectKey);
 		}
-		return outputs.length > 1 ? { ...result, outputs, } : result;
+		return outputs.length > 1 ? { ...result, outputs } : result;
 	} catch (error) {
 		if (!(error instanceof DataikuError || error instanceof ClientValidationError)) throw error;
-		return { success: false, error: error.message.split("\n",)[0], };
+		return { success: false, error: error.message.split("\n")[0] };
 	}
 }
 
 /** Maps `recipe create` flags to SDK options; shared by the handler and `--plan`. */
-export function recipeCreateOptionsFromFlags(f: Record<string, string | boolean>,) {
+export function recipeCreateOptionsFromFlags(f: Record<string, string | boolean>) {
 	const type = f["type"] as string;
 	if (!type) {
-		throw new UsageError(
-			`--type is required. Usage: ${commandUsage("recipe", "create",)}`,
-		);
+		throw new UsageError(`--type is required. Usage: ${commandUsage("recipe", "create")}`);
 	}
 	// Unknown types fail before any request (and before --dry-run/--if-not-exists reads).
-	canonicalRecipeType(type,);
-	const [outputDataset, ...extraOutputDatasets] = typeof f["output"] === "string"
-		? splitCsvFlag(f["output"],)
-		: [];
+	canonicalRecipeType(type);
+	const [outputDataset, ...extraOutputDatasets] =
+		typeof f["output"] === "string" ? splitCsvFlag(f["output"]) : [];
 	const outputFolder = f["output-folder"] as string | undefined;
 	if (outputDataset && outputFolder) {
-		throw new UsageError("--output and --output-folder are mutually exclusive.",);
+		throw new UsageError("--output and --output-folder are mutually exclusive.");
 	}
 	if (!outputDataset && !outputFolder) {
 		throw new UsageError(
-			`--output or --output-folder is required. Usage: ${commandUsage("recipe", "create",)}`,
+			`--output or --output-folder is required. Usage: ${commandUsage("recipe", "create")}`,
 		);
 	}
 	if (outputFolder && !f["output-connection"]) {
-		throw new UsageError("--output-connection is required when using --output-folder.",);
+		throw new UsageError("--output-connection is required when using --output-folder.");
 	}
 	if (f["build"] === true && !outputDataset) {
 		throw new UsageError(
@@ -472,75 +470,75 @@ export function recipeCreateOptionsFromFlags(f: Record<string, string | boolean>
 		);
 	}
 	if (f["build"] !== true && f["timeout"] !== undefined) {
-		throw new UsageError("--timeout is the wait limit of --build; pass --build.",);
+		throw new UsageError("--timeout is the wait limit of --build; pass --build.");
 	}
 	const name = f["name"] as string | undefined;
 	const pk = f["project-key"] as string | undefined;
-	const inputDatasets = recipeInputDatasetsFromFlags(f,);
-	const joinColumns = splitCsvFlag(f["join-on"],);
-	const fuzzyColumns = splitCsvFlag(f["fuzzy-on"],);
+	const inputDatasets = recipeInputDatasetsFromFlags(f);
+	const joinColumns = splitCsvFlag(f["join-on"]);
+	const fuzzyColumns = splitCsvFlag(f["fuzzy-on"]);
 	const rawFuzzyDistance = f["fuzzy-distance"];
 	let fuzzyDistance: string | undefined;
 	if (typeof rawFuzzyDistance === "string") {
 		const normalized = rawFuzzyDistance.trim().toUpperCase();
-		if (!(FUZZY_DISTANCE_OPTIONS as readonly string[]).includes(normalized,)) {
+		if (!(FUZZY_DISTANCE_OPTIONS as readonly string[]).includes(normalized)) {
 			throw new UsageError(
-				`--fuzzy-distance must be one of ${FUZZY_DISTANCE_OPTIONS.join(", ",)}.`,
+				`--fuzzy-distance must be one of ${FUZZY_DISTANCE_OPTIONS.join(", ")}.`,
 				"invalid_enum",
 				"DSS stores DAMERAU_LEVENSHTEIN as LEVENSHTEIN (its only edit distance, labeled Damerau-Levenshtein in the UI).",
 			);
 		}
 		fuzzyDistance = normalized;
 	}
-	const fuzzyThreshold = num(f["fuzzy-threshold"], "--fuzzy-threshold",);
+	const fuzzyThreshold = num(f["fuzzy-threshold"], "--fuzzy-threshold");
 	// Prepare option groups run in the order their flags were typed (object keys keep first-use order).
-	const stepOrder = Object.keys(f,).flatMap((flag,) => {
-		const kind = Object.hasOwn(PREPARE_STEP_FLAGS, flag,) ? PREPARE_STEP_FLAGS[flag] : undefined;
-		return kind ? [kind,] : [];
-	},);
+	const stepOrder = Object.keys(f).flatMap((flag) => {
+		const kind = Object.hasOwn(PREPARE_STEP_FLAGS, flag) ? PREPARE_STEP_FLAGS[flag] : undefined;
+		return kind ? [kind] : [];
+	});
 	const payload = {
 		type,
 		name,
 		inputDatasets,
 		outputDataset,
-		...(extraOutputDatasets.length > 0 ? { extraOutputDatasets, } : {}),
+		...(extraOutputDatasets.length > 0 ? { extraOutputDatasets } : {}),
 		outputFolder,
 		outputConnection: f["output-connection"] as string | undefined,
-		...(joinColumns.length > 0 ? { joinOn: joinColumns, } : {}),
-		...(typeof f["join-type"] === "string" ? { joinType: f["join-type"], } : {}),
-		...(fuzzyColumns.length > 0 ? { fuzzyOn: fuzzyColumns, } : {}),
-		...(fuzzyDistance ? { fuzzyDistance, } : {}),
-		...(fuzzyThreshold !== undefined ? { fuzzyThreshold, } : {}),
+		...(joinColumns.length > 0 ? { joinOn: joinColumns } : {}),
+		...(typeof f["join-type"] === "string" ? { joinType: f["join-type"] } : {}),
+		...(fuzzyColumns.length > 0 ? { fuzzyOn: fuzzyColumns } : {}),
+		...(fuzzyDistance ? { fuzzyDistance } : {}),
+		...(fuzzyThreshold !== undefined ? { fuzzyThreshold } : {}),
 		fuzzyNormalize: f["normalize"] === true,
-		...csvOption("groupBy", f["group-by"],),
-		...csvOption("pivotOn", f["pivot-on"],),
-		...(typeof f["pivot-values"] === "string" ? { pivotValues: f["pivot-values"], } : {}),
-		...csvOption("aggregate", f["aggregate"],),
-		...(typeof f["order-by"] === "string" ? { orderBy: f["order-by"], } : {}),
-		...csvOption("rename", f["rename"],),
-		...csvOption("fillEmpty", f["fill-empty"],),
-		...(typeof f["formula"] === "string" ? { formula: f["formula"], } : {}),
-		...(typeof f["filter"] === "string" ? { filter: f["filter"], } : {}),
-		...csvOption("dropColumns", f["drop-columns"],),
-		...csvOption("keepColumns", f["keep-columns"],),
-		...(stepOrder.length > 0 ? { stepOrder, } : {}),
+		...csvOption("groupBy", f["group-by"]),
+		...csvOption("pivotOn", f["pivot-on"]),
+		...(typeof f["pivot-values"] === "string" ? { pivotValues: f["pivot-values"] } : {}),
+		...csvOption("aggregate", f["aggregate"]),
+		...(typeof f["order-by"] === "string" ? { orderBy: f["order-by"] } : {}),
+		...csvOption("rename", f["rename"]),
+		...csvOption("fillEmpty", f["fill-empty"]),
+		...(typeof f["formula"] === "string" ? { formula: f["formula"] } : {}),
+		...(typeof f["filter"] === "string" ? { filter: f["filter"] } : {}),
+		...csvOption("dropColumns", f["drop-columns"]),
+		...csvOption("keepColumns", f["keep-columns"]),
+		...(stepOrder.length > 0 ? { stepOrder } : {}),
 		projectKey: pk,
 	};
 	return payload;
 }
 
-function csvOption<K extends string,>(
+function csvOption<K extends string>(
 	key: K,
 	value: string | boolean | undefined,
 ): Partial<Record<K, string[]>> {
-	const items = splitCsvFlag(value,);
-	return items.length > 0 ? { [key]: items, } as Partial<Record<K, string[]>> : {};
+	const items = splitCsvFlag(value);
+	return items.length > 0 ? ({ [key]: items } as Partial<Record<K, string[]>>) : {};
 }
 
 /** Recipe types and payload field shapes: static, so `list-types` never needs DSS or credentials. */
 function listRecipeTypes() {
 	return {
-		types: ["prepare", ...DSS_RECIPE_TYPES,],
+		types: ["prepare", ...DSS_RECIPE_TYPES],
 		pluginTypes: "CustomCode_<pluginRecipeId>",
 		payloadShapes: RECIPE_PAYLOAD_SHAPES,
 	};
@@ -548,37 +546,37 @@ function listRecipeTypes() {
 
 export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 	list: {
-		handler: (c, _a, f,) => c.recipes.list(f["project-key"] as string | undefined,),
+		handler: (c, _a, f) => c.recipes.list(f["project-key"] as string | undefined),
 		description: "List all recipes in a project.",
-		examples: ["dss recipe list",],
+		examples: ["dss recipe list"],
 	},
 	"list-types": {
 		handler: async () => listRecipeTypes(),
 		localHandler: async () => listRecipeTypes(),
 		description:
 			"List the recipe types recipe create accepts (no DSS request) and the payload fields DSS reads for window, topn, grouping, pivot, split, join/fuzzyjoin and shell.",
-		examples: ["dss recipe list-types",],
+		examples: ["dss recipe list-types"],
 	},
 	metadata: {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "metadata",),);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "metadata"));
 			return c.recipes.metadata(a[0], {
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 		},
 		description: "Get recipe metadata (label, description, tags, custom fields).",
-		examples: ["dss recipe metadata compute_orders",],
+		examples: ["dss recipe metadata compute_orders"],
 	},
 	"metadata-set": {
-		handler: async (c, a, f,) => {
-			const usage = commandUsage("recipe", "metadata-set",);
-			requireArgs(a, 1, usage,);
+		handler: async (c, a, f) => {
+			const usage = commandUsage("recipe", "metadata-set");
+			requireArgs(a, 1, usage);
 			const metadata = requiredJsonInput(
 				f,
 				"--data, --data-file, or --stdin is required (full metadata object).",
 			);
 			const pk = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "metadata-set",
@@ -587,22 +585,20 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					next: metadata,
 				};
 			}
-			await c.recipes.setMetadata(a[0], metadata, { projectKey: pk, },);
-			return { updated: a[0], resource: "recipe", };
+			await c.recipes.setMetadata(a[0], metadata, { projectKey: pk });
+			return { updated: a[0], resource: "recipe" };
 		},
 		description:
 			"Replace recipe metadata with a full object obtained from a previous metadata GET. Fields absent from the payload are removed.",
-		examples: [
-			'dss recipe metadata-set compute_orders --data \'{"label":"Orders"}\' --dry-run',
-		],
+		examples: ['dss recipe metadata-set compute_orders --data \'{"label":"Orders"}\' --dry-run'],
 	},
 	get: {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "get",),);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "get"));
 			return c.recipes.get(a[0], {
 				includePayload: f["include-payload"] === true && f["no-payload"] !== true,
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 		},
 		description: "Get compact recipe settings unless --include-payload is set.",
 		examples: [
@@ -612,37 +608,37 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	"validate-graph": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "validate-graph",),);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "validate-graph"));
 			return c.recipes.validateGraph(a[0], {
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 		},
 		description: "Validate declared recipe input/output graph references before building.",
-		examples: ["dss recipe validate-graph compute_orders",],
+		examples: ["dss recipe validate-graph compute_orders"],
 	},
 	run: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "run",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "run"));
 			const pk = f["project-key"] as string | undefined;
-			const wait = recipeRunShouldWait(f,);
+			const wait = recipeRunShouldWait(f);
 			const options = {
 				buildMode: f["build-mode"] as BuildMode | undefined,
 				includeLogs: f["include-logs"] === true,
-				logFilter: jobLogFilterFromFlag(f["log-filter"],),
-				maxLogLines: maxLogLinesFromFlags(f,),
+				logFilter: jobLogFilterFromFlag(f["log-filter"]),
+				maxLogLines: maxLogLinesFromFlags(f),
 				partition: f["partition"] as string | undefined,
-				pollIntervalMs: num(f["poll-interval"], "--poll-interval",),
+				pollIntervalMs: num(f["poll-interval"], "--poll-interval"),
 				projectKey: pk,
-				timeoutMs: num(f["timeout"], "--timeout",),
+				timeoutMs: num(f["timeout"], "--timeout"),
 				summary: f["summary"] === true,
 				wait,
 			};
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				const outputs = await c.recipes.resolveRunOutputs(a[0], {
 					partition: options.partition,
 					projectKey: pk,
-				},);
+				});
 				return {
 					dryRun: true,
 					action: "run",
@@ -650,11 +646,11 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					recipe: a[0],
 					outputs,
 					...options,
-					endpoint: encodedProjectEndpoint(c, pk, "/jobs/",),
+					endpoint: encodedProjectEndpoint(c, pk, "/jobs/"),
 					method: "POST",
 				};
 			}
-			const result = await c.recipes.run(a[0], options,);
+			const result = await c.recipes.run(a[0], options);
 			if ("success" in result) {
 				// Read the recipe only when an output came out empty, once.
 				let definition: Promise<Record<string, unknown> | undefined> | undefined;
@@ -666,14 +662,14 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 						result.success,
 						output.projectKey ?? pk,
 						async () => {
-							definition ??= c.recipes.get(a[0], { projectKey: pk, },).then(
-								(stored,) => stored.recipe,
-								(error: unknown,) => {
+							definition ??= c.recipes.get(a[0], { projectKey: pk }).then(
+								(stored) => stored.recipe,
+								(error: unknown) => {
 									if (error instanceof DataikuError) return undefined;
 									throw error;
 								},
 							);
-							return shellEmptyOutputHint(a[0], output.id, await definition,);
+							return shellEmptyOutputHint(a[0], output.id, await definition);
 						},
 					);
 				}
@@ -689,31 +685,31 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	delete: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "delete",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "delete"));
 			const pk = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun || f["if-exists"] === true) {
+			if (executionMode(f).dryRun || f["if-exists"] === true) {
 				const current = await readIfExists(() =>
-					c.recipes.get(a[0], { projectKey: pk, includePayload: true, },),
+					c.recipes.get(a[0], { projectKey: pk, includePayload: true }),
 				);
-				if (!current) return skipResult("recipe", a[0], "missing",);
-				if (executionMode(f,).dryRun) {
-					return { dryRun: true, action: "delete", resource: "recipe", name: a[0], current, };
+				if (!current) return skipResult("recipe", a[0], "missing");
+				if (executionMode(f).dryRun) {
+					return { dryRun: true, action: "delete", resource: "recipe", name: a[0], current };
 				}
 			}
-			await c.recipes.delete(a[0], pk,);
-			return { deleted: a[0], resource: "recipe", };
+			await c.recipes.delete(a[0], pk);
+			return { deleted: a[0], resource: "recipe" };
 		},
 		description: "Delete a recipe.",
-		examples: ["dss recipe delete compute_orders", "dss recipe delete compute_orders --if-exists",],
+		examples: ["dss recipe delete compute_orders", "dss recipe delete compute_orders --if-exists"],
 	},
 	download: {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "download",),);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "download"));
 			return c.recipes.download(a[0], {
 				outputPath: f["output"] as string | undefined,
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 		},
 		description: "Download recipe definition as JSON.",
 		examples: [
@@ -722,12 +718,12 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	"download-code": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "download-code",),);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "download-code"));
 			return c.recipes.downloadCode(a[0], {
 				outputPath: f["output"] as string | undefined,
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 		},
 		description: "Download the code payload of a recipe.",
 		examples: [
@@ -736,145 +732,152 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	create: {
-		handler: async (c, _a, f,) => {
-			const payload = recipeCreateOptionsFromFlags(f,);
-			enqueueRecipeCreateWarnings(payload,);
+		handler: async (c, _a, f) => {
+			const payload = recipeCreateOptionsFromFlags(f);
+			enqueueRecipeCreateWarnings(payload);
 			const name = payload.name;
 			const pk = payload.projectKey;
-			const buildTimeoutMs = num(f["timeout"], "--timeout",);
+			const buildTimeoutMs = num(f["timeout"], "--timeout");
 			const outputDatasets = payload.outputDataset
-				? [payload.outputDataset, ...(payload.extraOutputDatasets ?? []),]
+				? [payload.outputDataset, ...(payload.extraOutputDatasets ?? [])]
 				: [];
-			const buildPreview = f["build"] === true
-				? {
-					build: {
-						...(outputDatasets.length > 1
-							? { targets: outputDatasets, }
-							: { target: payload.outputDataset, }),
-						buildMode: "RECURSIVE_BUILD",
-						wait: true,
-					},
+			const buildPreview =
+				f["build"] === true
+					? {
+							build: {
+								...(outputDatasets.length > 1
+									? { targets: outputDatasets }
+									: { target: payload.outputDataset }),
+								buildMode: "RECURSIVE_BUILD",
+								wait: true,
+							},
+						}
+					: {};
+			const zoneId = await resolveFlowZoneIdFromFlags(c, f, pk);
+			const zoneMove =
+				zoneId && name ? [{ objectId: name, objectType: "RECIPE" as const }] : undefined;
+			if ((f["if-not-exists"] === true || executionMode(f).dryRun) && name) {
+				const list = await c.recipes.list(pk);
+				const existing = list.find((r) => r.name === name);
+				if (existing && f["if-not-exists"] === true && !executionMode(f).dryRun) {
+					return skipResult("recipe", name, "exists", { current: existing });
 				}
-				: {};
-			const zoneId = await resolveFlowZoneIdFromFlags(c, f, pk,);
-			const zoneMove = zoneId && name
-				? [{ objectId: name, objectType: "RECIPE" as const, },]
-				: undefined;
-			if ((f["if-not-exists"] === true || executionMode(f,).dryRun) && name) {
-				const list = await c.recipes.list(pk,);
-				const existing = list.find((r,) => r.name === name,);
-				if (existing && f["if-not-exists"] === true && !executionMode(f,).dryRun) {
-					return skipResult("recipe", name, "exists", { current: existing, },);
-				}
-				if (executionMode(f,).dryRun) {
+				if (executionMode(f).dryRun) {
 					return {
 						dryRun: true,
 						action: "create",
 						resource: "recipe",
 						name,
 						payload,
-						...(zoneId ? { zoneId, zoneMove, } : {}),
+						...(zoneId ? { zoneId, zoneMove } : {}),
 						...buildPreview,
-						...(existing ? { current: existing, } : {}),
+						...(existing ? { current: existing } : {}),
 					};
 				}
 			}
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "create",
 					resource: "recipe",
 					payload,
-					...(zoneId ? { zoneId, zoneMove, } : {}),
+					...(zoneId ? { zoneId, zoneMove } : {}),
 					...buildPreview,
 				};
 			}
-			const created = await c.recipes.create(payload,);
+			const created = await c.recipes.create(payload);
 			const createdName = created.recipeName;
-			const moved = await moveCreatedItemsToZone(c, f, [{
-				objectId: createdName,
-				objectType: "RECIPE",
-			},], pk,);
+			const moved = await moveCreatedItemsToZone(
+				c,
+				f,
+				[
+					{
+						objectId: createdName,
+						objectType: "RECIPE",
+					},
+				],
+				pk,
+			);
 			if (created.requestedName) {
 				// DSS appends _N when the requested name is taken; any other difference is DSS naming
 				// the recipe itself. The public API has no recipe rename.
-				const suffix = createdName.startsWith(`${created.requestedName}_`,)
-					? createdName.slice(created.requestedName.length + 1,)
+				const suffix = createdName.startsWith(`${created.requestedName}_`)
+					? createdName.slice(created.requestedName.length + 1)
 					: "";
-				const nameTaken = /^\d+$/.test(suffix,);
+				const nameTaken = /^\d+$/.test(suffix);
 				enqueueCliWarning({
 					code: "recipe_renamed",
 					requestedName: created.requestedName,
 					recipe: createdName,
 					reason: nameTaken ? "name_taken" : "dss_chose_name",
-					...(isCommandSafeId(createdName,)
+					...(isCommandSafeId(createdName)
 						? {
-							hint: nameTaken
-								? `A recipe named ${created.requestedName} already exists; use ${createdName} in follow-up commands.`
-								: `DSS ignored the requested name; use ${createdName} in follow-up commands.`,
-						}
+								hint: nameTaken
+									? `A recipe named ${created.requestedName} already exists; use ${createdName} in follow-up commands.`
+									: `DSS ignored the requested name; use ${createdName} in follow-up commands.`,
+							}
 						: {}),
-				},);
+				});
 			}
 			if (created.outputSchemaUpdateError) {
 				enqueueCliWarning({
 					code: "recipe_output_schema_not_computed",
 					recipe: createdName,
 					error: created.outputSchemaUpdateError,
-					...(isCommandSafeId(createdName,)
-						? { hint: `Fix the recipe settings, then run dss recipe update-schema ${createdName}.`, }
+					...(isCommandSafeId(createdName)
+						? { hint: `Fix the recipe settings, then run dss recipe update-schema ${createdName}.` }
 						: {}),
-				},);
+				});
 			}
 			if (created.buildable === false) {
 				enqueueCliWarning({
 					code: "recipe_not_buildable",
 					recipe: createdName,
 					issues: created.payloadIssues,
-					...(isCommandSafeId(createdName,)
+					...(isCommandSafeId(createdName)
 						? {
-							hint:
-								`The recipe was created, but a build would fail: set the listed payload fields with dss recipe set-payload ${createdName} (dss commands run --fields recipe.set-payload shows the shapes).`,
-						}
+								hint: `The recipe was created, but a build would fail: set the listed payload fields with dss recipe set-payload ${createdName} (dss commands run --fields recipe.set-payload shows the shapes).`,
+							}
 						: {}),
-				},);
+				});
 			}
 			// A visual recipe whose payload came from flags is ready to run: build it now with
 			// --build, else point at the build (recursive, so outputs of recipes created just
 			// before are built too). A multi-output recipe (split) builds all its outputs in
 			// one job: `recipe run` does that.
-			const result = { created: createdName, resource: "recipe", ...created, ...moved, };
+			const result = { created: createdName, resource: "recipe", ...created, ...moved };
 			if (outputDatasets.length === 0) return result;
-			const projectArgv = pk ? ["--project-key", pk,] : [];
-			const buildArgv = outputDatasets.length > 1
-				? [
-					"dss",
-					"recipe",
-					"run",
-					createdName,
-					"--build-mode",
-					"RECURSIVE_BUILD",
-					"--wait",
-					"--summary",
-					...projectArgv,
-				]
-				: [
-					"dss",
-					"job",
-					"build-and-wait",
-					outputDatasets[0],
-					"--build-mode",
-					"RECURSIVE_BUILD",
-					"--summary",
-					...projectArgv,
-				];
+			const projectArgv = pk ? ["--project-key", pk] : [];
+			const buildArgv =
+				outputDatasets.length > 1
+					? [
+							"dss",
+							"recipe",
+							"run",
+							createdName,
+							"--build-mode",
+							"RECURSIVE_BUILD",
+							"--wait",
+							"--summary",
+							...projectArgv,
+						]
+					: [
+							"dss",
+							"job",
+							"build-and-wait",
+							outputDatasets[0],
+							"--build-mode",
+							"RECURSIVE_BUILD",
+							"--summary",
+							...projectArgv,
+						];
 			if (f["build"] === true) {
-				const build = await buildCreatedOutputs(c, outputDatasets, buildTimeoutMs, pk,);
-				return { ...result, build, ...("error" in build ? { next: [buildArgv,], } : {}), };
+				const build = await buildCreatedOutputs(c, outputDatasets, buildTimeoutMs, pk);
+				return { ...result, build, ...("error" in build ? { next: [buildArgv] } : {}) };
 			}
-			return created.buildable !== false
-					&& (created.payloadConfigured || created.joinConfigured || created.buildable === true)
-				? { ...result, next: [buildArgv,], }
+			return created.buildable !== false &&
+				(created.payloadConfigured || created.joinConfigured || created.buildable === true)
+				? { ...result, next: [buildArgv] }
 				: result;
 		},
 		description:
@@ -887,12 +890,12 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	clone: {
-		handler: async (c, a, f,) => {
-			const usage = commandUsage("recipe", "clone",);
+		handler: async (c, a, f) => {
+			const usage = commandUsage("recipe", "clone");
 			const fromFlag = typeof f["from"] === "string" ? f["from"].trim() : "";
 			const sourceName = a[0] ?? fromFlag;
 			if (!sourceName) {
-				throw new UsageError(`Source recipe is required. Usage: ${usage}`, "missing_required_flag",);
+				throw new UsageError(`Source recipe is required. Usage: ${usage}`, "missing_required_flag");
 			}
 			if (a[0] && fromFlag && a[0] !== fromFlag) {
 				throw new UsageError(
@@ -905,11 +908,14 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 			const nameFlag = typeof f["name"] === "string" ? f["name"].trim() : "";
 			const name = toFlag || nameFlag;
 			if (!name) {
-				throw new UsageError(`--name or --to is required. Usage: ${usage}`, "missing_required_flag",);
+				throw new UsageError(
+					`--name or --to is required. Usage: ${usage}`,
+					"missing_required_flag",
+				);
 			}
-			const inputRewrites = rewritePairsFromFlags(f, "replace-input",);
-			const outputRewrites = rewritePairsFromFlags(f, "replace-output",);
-			const payloadTextRewrites = rewritePairsFromFlags(f, "replace-payload-text",);
+			const inputRewrites = rewritePairsFromFlags(f, "replace-input");
+			const outputRewrites = rewritePairsFromFlags(f, "replace-output");
+			const payloadTextRewrites = rewritePairsFromFlags(f, "replace-payload-text");
 			const opts = {
 				projectKey: pk,
 				name,
@@ -921,29 +927,31 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 				outputPath: f["path"] as string | undefined,
 				metastoreTableName: f["metastore-table"] as string | undefined,
 			};
-			const source = await c.recipes.get(sourceName, { includePayload: true, projectKey: pk, },);
+			const source = await c.recipes.get(sourceName, { includePayload: true, projectKey: pk });
 			const outputItems = Object.values(
 				(source.recipe.outputs ?? {}) as Record<
 					string,
-					{ items?: Array<{ ref?: string; type?: string; }>; }
+					{ items?: Array<{ ref?: string; type?: string }> }
 				>,
-			).flatMap((role,) => role.items ?? [],).filter((item,) => typeof item.ref === "string",);
-			const plannedOutputRewrites = { ...outputRewrites, };
+			)
+				.flatMap((role) => role.items ?? [])
+				.filter((item) => typeof item.ref === "string");
+			const plannedOutputRewrites = { ...outputRewrites };
 			if (opts.outputDataset !== undefined && outputItems.length === 1) {
 				plannedOutputRewrites[outputItems[0].ref!] = opts.outputDataset;
 			}
 			if (
-				opts.copyOutputSettings === true
-				&& Object.keys(plannedOutputRewrites,).length > 1
-				&& (opts.outputPath !== undefined || opts.metastoreTableName !== undefined)
+				opts.copyOutputSettings === true &&
+				Object.keys(plannedOutputRewrites).length > 1 &&
+				(opts.outputPath !== undefined || opts.metastoreTableName !== undefined)
 			) {
 				throw new UsageError(
 					"Cannot reuse --path or --metastore-table for multiple cloned output datasets.",
 					"invalid_enum",
 				);
 			}
-			const zoneId = await resolveFlowZoneIdFromFlags(c, f, pk,);
-			if (executionMode(f,).dryRun) {
+			const zoneId = await resolveFlowZoneIdFromFlags(c, f, pk);
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "clone",
@@ -955,14 +963,14 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					copyOutputSettings: opts.copyOutputSettings,
 					payloadTextRewrites,
 					current: source,
-					...(zoneId ? { zoneId, zoneMove: [{ objectId: name, objectType: "RECIPE", },], } : {}),
+					...(zoneId ? { zoneId, zoneMove: [{ objectId: name, objectType: "RECIPE" }] } : {}),
 				};
 			}
-			const cloned = await c.recipes.clone(sourceName, opts,).catch((error: unknown,) => {
+			const cloned = await c.recipes.clone(sourceName, opts).catch((error: unknown) => {
 				if (
-					!opts.copyOutputSettings
-					&& error instanceof Error
-					&& /need to create output dataset/i.test(error.message,)
+					!opts.copyOutputSettings &&
+					error instanceof Error &&
+					/need to create output dataset/i.test(error.message)
 				) {
 					throw new UsageError(
 						`Clone output dataset does not exist. Pass --copy-output-settings to clone the source output settings, or create the output dataset first. Usage: ${usage}`,
@@ -970,14 +978,14 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					);
 				}
 				throw error;
-			},);
+			});
 			const moved = await moveCreatedItemsToZone(
 				c,
 				f,
-				[{ objectId: name, objectType: "RECIPE", },],
+				[{ objectId: name, objectType: "RECIPE" }],
 				pk,
 			);
-			return { ...cloned, resource: "recipe", ...moved, };
+			return { ...cloned, resource: "recipe", ...moved };
 		},
 		description: "Clone a recipe graph/settings/payload into a separate experiment recipe.",
 		examples: [
@@ -986,53 +994,53 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	diff: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "diff",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "diff"));
 			const filePath = f["file"] as string | undefined;
 			if (!filePath) {
-				throw new UsageError(`--file is required. Usage: ${commandUsage("recipe", "diff",)}`,);
+				throw new UsageError(`--file is required. Usage: ${commandUsage("recipe", "diff")}`);
 			}
 			// Read and validate the local file before any DSS request.
-			const localContent = await readRecipeFile(filePath, "--file",);
+			const localContent = await readRecipeFile(filePath, "--file");
 			const result = await c.recipes.get(a[0], {
 				includePayload: true,
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 			if (!result.payload) {
 				throw new ClientValidationError(
 					`Recipe "${a[0]}" has no code payload to diff.`,
 					"validation_failed",
 				);
 			}
-			return formatLineDiff(a[0], filePath, result.payload, localContent,);
+			return formatLineDiff(a[0], filePath, result.payload, localContent);
 		},
 		description: "Show differences between local file and remote recipe code.",
-		examples: ["dss recipe diff compute_orders --file code.py",],
+		examples: ["dss recipe diff compute_orders --file code.py"],
 	},
 
 	update: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "update",),);
-			const data = jsonInput(f,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "update"));
+			const data = jsonInput(f);
 			if (!data) {
 				throw new UsageError(
-					`--data, --data-file, or --stdin is required. Usage: ${commandUsage("recipe", "update",)}`,
+					`--data, --data-file, or --stdin is required. Usage: ${commandUsage("recipe", "update")}`,
 				);
 			}
 			const pk = f["project-key"] as string | undefined;
-			const current = await c.recipes.get(a[0], { projectKey: pk, includePayload: true, },);
-			const next = buildRecipeUpdate(current, data,);
+			const current = await c.recipes.get(a[0], { projectKey: pk, includePayload: true });
+			const next = buildRecipeUpdate(current, data);
 			const payloadIssues = checkedRecipeIssues(
 				a[0],
 				{
-					recipe: asRecord(next.recipe,) ?? {},
+					recipe: asRecord(next.recipe) ?? {},
 					payload: typeof next.payload === "string" ? next.payload : undefined,
 				},
 				current,
 				f["force"] === true,
 			);
-			const issuesField = payloadIssues.length > 0 ? { payloadIssues, } : {};
-			if (executionMode(f,).dryRun) {
+			const issuesField = payloadIssues.length > 0 ? { payloadIssues } : {};
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "update",
@@ -1043,13 +1051,13 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					...issuesField,
 				};
 			}
-			const sent = await c.recipes.update(a[0], data, pk,);
-			const droppedFields = await recipeFieldsDropped(c, a[0], pk, sent,);
+			const sent = await c.recipes.update(a[0], data, pk);
+			const droppedFields = await recipeFieldsDropped(c, a[0], pk, sent);
 			return {
 				updated: a[0],
 				resource: "recipe",
 				...issuesField,
-				...(droppedFields.length > 0 ? { droppedFields, } : {}),
+				...(droppedFields.length > 0 ? { droppedFields } : {}),
 			};
 		},
 		description:
@@ -1062,31 +1070,25 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	"add-input": {
-		handler: async (c, a, f,) => {
-			requireArgs(
-				a,
-				2,
-				commandUsage("recipe", "add-input",),
-			);
+		handler: async (c, a, f) => {
+			requireArgs(a, 2, commandUsage("recipe", "add-input"));
 			const role = (f["role"] as string | undefined) ?? "main";
 			const pk = f["project-key"] as string | undefined;
-			const { recipe, } = await c.recipes.get(a[0], { projectKey: pk, },);
-			const items = recipeRoleInputItems(recipe, role,);
-			const present = items.some((item,) => recipeInputItemRef(item,) === a[1],);
+			const { recipe } = await c.recipes.get(a[0], { projectKey: pk });
+			const items = recipeRoleInputItems(recipe, role);
+			const present = items.some((item) => recipeInputItemRef(item) === a[1]);
 			if (present) {
 				if (f["if-not-exists"] === true) {
-					return skipResult("recipe", a[0], "exists", { dataset: a[1], role, },);
+					return skipResult("recipe", a[0], "exists", { dataset: a[1], role });
 				}
 				throw new UsageError(
 					`Dataset "${a[1]}" is already a "${role}" input of recipe "${a[0]}".`,
 					"validation_failed",
 				);
 			}
-			const nextItems = [...items, { ref: a[1], deps: [], },];
-			const inputs = nextItems.map(recipeInputItemRef,).filter((ref,): ref is string =>
-				Boolean(ref,),
-			);
-			if (executionMode(f,).dryRun) {
+			const nextItems = [...items, { ref: a[1], deps: [] }];
+			const inputs = nextItems.map(recipeInputItemRef).filter((ref): ref is string => Boolean(ref));
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "add-input",
@@ -1097,12 +1099,15 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					inputs,
 				};
 			}
-			await c.recipes.update(
-				a[0],
-				{ recipe: { inputs: { [role]: { items: nextItems, }, }, }, },
-				pk,
-			);
-			return { updated: a[0], resource: "recipe", action: "add-input", role, dataset: a[1], inputs, };
+			await c.recipes.update(a[0], { recipe: { inputs: { [role]: { items: nextItems } } } }, pk);
+			return {
+				updated: a[0],
+				resource: "recipe",
+				action: "add-input",
+				role,
+				dataset: a[1],
+				inputs,
+			};
 		},
 		description:
 			"Add a dataset as a recipe input by appending one item to the current inputs (no need to resend the whole list).",
@@ -1112,31 +1117,25 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	"remove-input": {
-		handler: async (c, a, f,) => {
-			requireArgs(
-				a,
-				2,
-				commandUsage("recipe", "remove-input",),
-			);
+		handler: async (c, a, f) => {
+			requireArgs(a, 2, commandUsage("recipe", "remove-input"));
 			const role = (f["role"] as string | undefined) ?? "main";
 			const pk = f["project-key"] as string | undefined;
-			const { recipe, } = await c.recipes.get(a[0], { projectKey: pk, },);
-			const items = recipeRoleInputItems(recipe, role,);
-			const present = items.some((item,) => recipeInputItemRef(item,) === a[1],);
+			const { recipe } = await c.recipes.get(a[0], { projectKey: pk });
+			const items = recipeRoleInputItems(recipe, role);
+			const present = items.some((item) => recipeInputItemRef(item) === a[1]);
 			if (!present) {
 				if (f["if-exists"] === true) {
-					return skipResult("recipe", a[0], "missing", { dataset: a[1], role, },);
+					return skipResult("recipe", a[0], "missing", { dataset: a[1], role });
 				}
 				throw new UsageError(
 					`Dataset "${a[1]}" is not a "${role}" input of recipe "${a[0]}".`,
 					"validation_failed",
 				);
 			}
-			const nextItems = items.filter((item,) => recipeInputItemRef(item,) !== a[1],);
-			const inputs = nextItems.map(recipeInputItemRef,).filter((ref,): ref is string =>
-				Boolean(ref,),
-			);
-			if (executionMode(f,).dryRun) {
+			const nextItems = items.filter((item) => recipeInputItemRef(item) !== a[1]);
+			const inputs = nextItems.map(recipeInputItemRef).filter((ref): ref is string => Boolean(ref));
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "remove-input",
@@ -1147,11 +1146,7 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					inputs,
 				};
 			}
-			await c.recipes.update(
-				a[0],
-				{ recipe: { inputs: { [role]: { items: nextItems, }, }, }, },
-				pk,
-			);
+			await c.recipes.update(a[0], { recipe: { inputs: { [role]: { items: nextItems } } } }, pk);
 			return {
 				updated: a[0],
 				resource: "recipe",
@@ -1169,16 +1164,16 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	"get-payload": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "get-payload",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "get-payload"));
 			const payload = await c.recipes.getPayload(a[0], {
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 			if (typeof f["output"] === "string") {
-				await Bun.write(f["output"], payload,);
+				await Bun.write(f["output"], payload);
 				return f["output"];
 			}
-			return recipePayloadValue(payload,);
+			return recipePayloadValue(payload);
 		},
 		description:
 			"Print the recipe payload: JSON of visual recipes as JSON, code as a string. --output writes the exact bytes for editing and set-payload.",
@@ -1188,41 +1183,43 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	cat: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "cat",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "cat"));
 			return recipePayloadValue(
-				await c.recipes.getPayload(a[0], { projectKey: f["project-key"] as string | undefined, },),
+				await c.recipes.getPayload(a[0], { projectKey: f["project-key"] as string | undefined }),
 			);
 		},
 		description: "Print the recipe payload: JSON of visual recipes as JSON, code as a string.",
-		examples: ["dss recipe cat compute_orders",],
+		examples: ["dss recipe cat compute_orders"],
 	},
 	"set-payload": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "set-payload",),);
-			const source = await recipePayloadSource(f,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "set-payload"));
+			const source = await recipePayloadSource(f);
 			const pk = f["project-key"] as string | undefined;
 			const shouldBackup = f["no-backup"] !== true;
 			const backupDir = shouldBackup
-				? (f["backup-dir"] as string | undefined) ?? join(process.cwd(), ".dss-backups", "recipes",)
+				? ((f["backup-dir"] as string | undefined) ??
+					join(process.cwd(), ".dss-backups", "recipes"))
 				: undefined;
-			const backupPath = backupDir ? recipeBackupPath(a[0], backupDir,) : undefined;
+			const backupPath = backupDir ? recipeBackupPath(a[0], backupDir) : undefined;
 			const current = await c.recipes.get(a[0], {
 				projectKey: pk,
 				includePayload: true,
-			},);
+			});
 			// The new payload and what produced it: the uploaded file, or the number of replacements made.
-			const { content, origin, } = "file" in source
-				? { content: source.content, origin: { file: source.file, }, }
-				: replacePayloadText(a[0], current.payload ?? "", source,);
+			const { content, origin } =
+				"file" in source
+					? { content: source.content, origin: { file: source.file } }
+					: replacePayloadText(a[0], current.payload ?? "", source);
 			const payloadIssues = checkedRecipeIssues(
 				a[0],
-				{ recipe: current.recipe, payload: content, },
+				{ recipe: current.recipe, payload: content },
 				current,
 				f["force"] === true,
 			);
-			const issuesField = payloadIssues.length > 0 ? { payloadIssues, } : {};
-			if (executionMode(f,).dryRun) {
+			const issuesField = payloadIssues.length > 0 ? { payloadIssues } : {};
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "set-payload",
@@ -1230,39 +1227,35 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					name: a[0],
 					...origin,
 					current,
-					next: { ...current, payload: content, },
-					...(backupPath ? { backupPath, } : {}),
+					next: { ...current, payload: content },
+					...(backupPath ? { backupPath } : {}),
 					...issuesField,
 				};
 			}
 			if (backupDir && backupPath) {
-				ensureRecipeBackupDir(backupDir,);
+				ensureRecipeBackupDir(backupDir);
 				writeRecipeBackup(
 					backupPath,
-					`${JSON.stringify(recipeBackupDocument(a[0], pk, current,), null, 2,)}\n`,
+					`${JSON.stringify(recipeBackupDocument(a[0], pk, current), null, 2)}\n`,
 				);
 			}
-			const next = { ...current, payload: content, };
-			const schema = await writeKeepingDerivedOutputSchemas(
-				c,
-				a[0],
-				current.recipe.type,
-				pk,
-				() => c.recipes.replace(a[0], next, pk,),
+			const next = { ...current, payload: content };
+			const schema = await writeKeepingDerivedOutputSchemas(c, a[0], current.recipe.type, pk, () =>
+				c.recipes.replace(a[0], next, pk),
 			);
 			// DSS keeps visual payloads verbatim today; the readback proves it for JSON payloads.
-			const droppedFields = jsonObjectPayload(content,)
-				? await recipeFieldsDropped(c, a[0], pk, next,)
+			const droppedFields = jsonObjectPayload(content)
+				? await recipeFieldsDropped(c, a[0], pk, next)
 				: [];
 			return {
 				updated: a[0],
 				resource: "recipe",
 				...origin,
 				backupCreated: backupPath !== undefined,
-				...(backupPath ? { backupPath, } : {}),
+				...(backupPath ? { backupPath } : {}),
 				...schema,
 				...issuesField,
-				...(droppedFields.length > 0 ? { droppedFields, } : {}),
+				...(droppedFields.length > 0 ? { droppedFields } : {}),
 			};
 		},
 		description:
@@ -1273,15 +1266,15 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	"update-schema": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("recipe", "update-schema",),);
-			const dryRun = executionMode(f,).dryRun;
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("recipe", "update-schema"));
+			const dryRun = executionMode(f).dryRun;
 			const result = await c.recipes.updateSchema(a[0], {
 				projectKey: f["project-key"] as string | undefined,
 				dryRun,
-			},);
+			});
 			return dryRun
-				? { dryRun: true, action: "update-schema", resource: "recipe", name: a[0], ...result, }
+				? { dryRun: true, action: "update-schema", resource: "recipe", name: a[0], ...result }
 				: result;
 		},
 		description:
@@ -1292,25 +1285,26 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	restore: {
-		handler: async (c, a, f,) => {
-			const usage = commandUsage("recipe", "restore",);
-			requireArgs(a, 1, usage,);
-			const backupPath = requiredStringFlag(f, "backup", usage,);
-			const backup = readRecipeBackupFile(backupPath,);
+		handler: async (c, a, f) => {
+			const usage = commandUsage("recipe", "restore");
+			requireArgs(a, 1, usage);
+			const backupPath = requiredStringFlag(f, "backup", usage);
+			const backup = readRecipeBackupFile(backupPath);
 			const payload = typeof backup.payload === "string" ? backup.payload : "";
 			const pk = f["project-key"] as string | undefined;
-			const current = await c.recipes.get(a[0], { includePayload: true, projectKey: pk, },);
+			const current = await c.recipes.get(a[0], { includePayload: true, projectKey: pk });
 			const backupRecipe =
-				backup.recipe && typeof backup.recipe === "object" && !Array.isArray(backup.recipe,)
-					? backup.recipe as Record<string, unknown>
+				backup.recipe && typeof backup.recipe === "object" && !Array.isArray(backup.recipe)
+					? (backup.recipe as Record<string, unknown>)
 					: undefined;
 			const restoredRecipe = backupRecipe
-				? { ...backupRecipe, name: a[0], ...(pk ? { projectKey: pk, } : {}), }
+				? { ...backupRecipe, name: a[0], ...(pk ? { projectKey: pk } : {}) }
 				: undefined;
-			const next = f["payload-only"] === true || !restoredRecipe
-				? { ...current, payload, }
-				: { ...current, recipe: restoredRecipe, payload, };
-			if (executionMode(f,).dryRun) {
+			const next =
+				f["payload-only"] === true || !restoredRecipe
+					? { ...current, payload }
+					: { ...current, recipe: restoredRecipe, payload };
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "restore",
@@ -1321,7 +1315,7 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 					next,
 				};
 			}
-			await c.recipes.replace(a[0], next, pk,);
+			await c.recipes.replace(a[0], next, pk);
 			return {
 				restored: a[0],
 				resource: "recipe",
@@ -1335,52 +1329,51 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 		],
 	},
 	"assert-unchanged": {
-		handler: async (c, a, f,) => {
-			const usage = commandUsage("recipe", "assert-unchanged",);
-			requireArgs(a, 1, usage,);
-			const backupPath = requiredStringFlag(f, "since", usage,);
-			const backup = readRecipeBackupFile(backupPath,);
+		handler: async (c, a, f) => {
+			const usage = commandUsage("recipe", "assert-unchanged");
+			requireArgs(a, 1, usage);
+			const backupPath = requiredStringFlag(f, "since", usage);
+			const backup = readRecipeBackupFile(backupPath);
 			const current = await c.recipes.get(a[0], {
 				includePayload: true,
 				projectKey: f["project-key"] as string | undefined,
-			},);
-			const payloadHash = sha256Hex(current.payload ?? "",);
-			const normalizedPayloadHash = sha256Hex(normalizeLineEndings(current.payload ?? "",),);
-			const expectedPayloadHash = typeof backup.payloadHash === "string"
-				? backup.payloadHash
-				: undefined;
-			const expectedNormalizedPayloadHash = typeof backup.normalizedPayloadHash === "string"
-				? backup.normalizedPayloadHash
-				: typeof backup.payload === "string"
-				? sha256Hex(normalizeLineEndings(backup.payload,),)
-				: undefined;
+			});
+			const payloadHash = sha256Hex(current.payload ?? "");
+			const normalizedPayloadHash = sha256Hex(normalizeLineEndings(current.payload ?? ""));
+			const expectedPayloadHash =
+				typeof backup.payloadHash === "string" ? backup.payloadHash : undefined;
+			const expectedNormalizedPayloadHash =
+				typeof backup.normalizedPayloadHash === "string"
+					? backup.normalizedPayloadHash
+					: typeof backup.payload === "string"
+						? sha256Hex(normalizeLineEndings(backup.payload))
+						: undefined;
 			const checks = [
 				{
 					name: "payload",
 					expected: expectedPayloadHash,
 					actual: payloadHash,
-					unchanged: expectedPayloadHash === payloadHash
-						|| (
-							expectedNormalizedPayloadHash !== undefined
-							&& expectedNormalizedPayloadHash === normalizedPayloadHash
-						),
+					unchanged:
+						expectedPayloadHash === payloadHash ||
+						(expectedNormalizedPayloadHash !== undefined &&
+							expectedNormalizedPayloadHash === normalizedPayloadHash),
 					normalizedExpected: expectedNormalizedPayloadHash,
 					normalizedActual: normalizedPayloadHash,
 				},
 				{
 					name: "graph",
 					expected: backup.graphHash,
-					actual: stableHash(recipeGraph(current.recipe,),),
-					unchanged: backup.graphHash === stableHash(recipeGraph(current.recipe,),),
+					actual: stableHash(recipeGraph(current.recipe)),
+					unchanged: backup.graphHash === stableHash(recipeGraph(current.recipe)),
 				},
 				{
 					name: "codeEnv",
 					expected: backup.codeEnvHash,
-					actual: stableHash(recipeCodeEnv(current.recipe,),),
-					unchanged: backup.codeEnvHash === stableHash(recipeCodeEnv(current.recipe,),),
+					actual: stableHash(recipeCodeEnv(current.recipe)),
+					unchanged: backup.codeEnvHash === stableHash(recipeCodeEnv(current.recipe)),
 				},
-			].filter((check,) => typeof check.expected === "string",);
-			const failures = checks.filter((check,) => !check.unchanged,);
+			].filter((check) => typeof check.expected === "string");
+			const failures = checks.filter((check) => !check.unchanged);
 			return {
 				unchanged: failures.length === 0,
 				resource: "recipe",
@@ -1395,4 +1388,4 @@ export const recipeCommands: Record<string, CommandMeta> = withUsage("recipe", {
 			"dss recipe assert-unchanged compute_orders --since .dss-backups/recipes/backup.recipe-backup.json",
 		],
 	},
-},);
+});

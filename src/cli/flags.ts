@@ -1,48 +1,49 @@
-import { parseBooleanOption, } from "./coerce.js";
-import { unknownFlagError, UsageError, } from "./usage.js";
+import { parseBooleanOption } from "./coerce.js";
+import { unknownFlagError, UsageError } from "./usage.js";
 
 /**
  * Positional arguments scanned with the same flag grammar as `parseArgs`, so
  * error reporting can recover the invoked resource/action without depending
  * on the command registry being loaded.
  */
-export function rawPositionals(argv: string[],): string[] {
+export function rawPositionals(argv: string[]): string[] {
 	const positionals: string[] = [];
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index];
 		if (arg === "--") {
-			positionals.push(...argv.slice(index + 1,),);
+			positionals.push(...argv.slice(index + 1));
 			break;
 		}
-		if (arg.startsWith("--",)) {
-			const name = arg.slice(2,).split("=",)[0] ?? "";
+		if (arg.startsWith("--")) {
+			const name = arg.slice(2).split("=")[0] ?? "";
 			const canonical = FLAG_ALIASES[name] ?? name;
-			if (!arg.includes("=",) && VALUE_FLAGS.has(canonical,)) index++;
+			if (!arg.includes("=") && VALUE_FLAGS.has(canonical)) index++;
 			continue;
 		}
 		if (arg.length === 2 && arg[0] === "-" && arg[1] !== "-") {
 			const long = SHORT_FLAGS[arg[1]];
-			if (long && VALUE_FLAGS.has(long,)) index++;
+			if (long && VALUE_FLAGS.has(long)) index++;
 			continue;
 		}
-		positionals.push(arg,);
+		positionals.push(arg);
 	}
 	return positionals;
 }
 
 /** Unknown flags name the invoked command, so the error carries its usage line. */
-function commandUnknownFlagError(flagLabel: string, argv: string[],): UsageError {
-	const [resource, action,] = rawPositionals(argv,);
-	return unknownFlagError(flagLabel, resource, action,);
+function commandUnknownFlagError(flagLabel: string, argv: string[]): UsageError {
+	const [resource, action] = rawPositionals(argv);
+	return unknownFlagError(flagLabel, resource, action);
 }
 
 /** Planning wins dispatch; dryRun remains set for combined plan metadata. */
-export function executionMode(
-	flags: Record<string, string | boolean>,
-): { readonly plan: boolean; readonly dryRun: boolean; } {
+export function executionMode(flags: Record<string, string | boolean>): {
+	readonly plan: boolean;
+	readonly dryRun: boolean;
+} {
 	return {
-		plan: parseBooleanOption(flags["plan"], "--plan",) ?? false,
-		dryRun: parseBooleanOption(flags["dry-run"], "--dry-run",) ?? false,
+		plan: parseBooleanOption(flags["plan"], "--plan") ?? false,
+		dryRun: parseBooleanOption(flags["dry-run"], "--dry-run") ?? false,
 	};
 }
 
@@ -114,7 +115,7 @@ export const BOOLEAN_FLAGS = new Set([
 	"build",
 	"native",
 	"merge",
-],);
+]);
 
 export const SHORT_FLAGS: Record<string, string> = {
 	v: "verbose",
@@ -135,9 +136,9 @@ export const FLAG_ALIASES: Record<string, string> = {
 };
 
 // Lists limit objects, not rows. Only preview shares --limit with --max-rows.
-const PREVIEW_ALIASES = { ...FLAG_ALIASES, limit: "max-rows", };
+const PREVIEW_ALIASES = { ...FLAG_ALIASES, limit: "max-rows" };
 
-export function flagAliasesFor(resource?: string, action?: string,): Record<string, string> {
+export function flagAliasesFor(resource?: string, action?: string): Record<string, string> {
 	return resource === "dataset" && action === "preview" ? PREVIEW_ALIASES : FLAG_ALIASES;
 }
 
@@ -395,7 +396,7 @@ export const VALUE_FLAGS = new Set([
 	"new",
 	"verbosity",
 	"unset",
-],);
+]);
 
 export const REPEATABLE_VALUE_FLAGS = new Set([
 	"dataset",
@@ -411,14 +412,14 @@ export const REPEATABLE_VALUE_FLAGS = new Set([
 	"replace-payload-text",
 	"attachment",
 	"compared",
-],);
+]);
 
 export const KNOWN_LONG_FLAGS = new Set([
 	...BOOLEAN_FLAGS,
 	...VALUE_FLAGS,
-	...Object.keys(FLAG_ALIASES,),
-	...Object.values(FLAG_ALIASES,),
-],);
+	...Object.keys(FLAG_ALIASES),
+	...Object.values(FLAG_ALIASES),
+]);
 
 export function normalizeLongFlag(
 	rawFlagName: string,
@@ -427,20 +428,19 @@ export function normalizeLongFlag(
 ): string {
 	let aliases = FLAG_ALIASES;
 	if (rawFlagName === "limit") {
-		const [resource, action,] = positional && positional.length >= 2
-			? positional
-			: rawPositionals(argv,);
-		aliases = flagAliasesFor(resource, action,);
+		const [resource, action] =
+			positional && positional.length >= 2 ? positional : rawPositionals(argv);
+		aliases = flagAliasesFor(resource, action);
 	}
 	const flagName = aliases[rawFlagName] ?? rawFlagName;
-	if (!KNOWN_LONG_FLAGS.has(rawFlagName,) && !KNOWN_LONG_FLAGS.has(flagName,)) {
-		throw commandUnknownFlagError(`--${rawFlagName}`, argv,);
+	if (!KNOWN_LONG_FLAGS.has(rawFlagName) && !KNOWN_LONG_FLAGS.has(flagName)) {
+		throw commandUnknownFlagError(`--${rawFlagName}`, argv);
 	}
 	return flagName;
 }
 
-export function isNegativeNumberToken(value: string,): boolean {
-	return value.startsWith("-",) && Number.isFinite(Number(value,),);
+export function isNegativeNumberToken(value: string): boolean {
+	return value.startsWith("-") && Number.isFinite(Number(value));
 }
 
 /** `--name` or `--name=value`: a token that parses as a long flag. */
@@ -452,30 +452,24 @@ const LONG_FLAG_SHAPE = /^--[A-Za-z][A-Za-z0-9-]*(?:=|$)/;
  * qualify, so a SQL value beginning with a `-- comment` is a value; `--` alone
  * and `--flag`/`--flag=x` are not.
  */
-export function isFlagValueToken(token: string,): boolean {
-	if (token === "-" || isNegativeNumberToken(token,)) return true;
-	if (!token.startsWith("-",)) return true;
-	return token.startsWith("--",) && token !== "--" && !LONG_FLAG_SHAPE.test(token,);
+export function isFlagValueToken(token: string): boolean {
+	if (token === "-" || isNegativeNumberToken(token)) return true;
+	if (!token.startsWith("-")) return true;
+	return token.startsWith("--") && token !== "--" && !LONG_FLAG_SHAPE.test(token);
 }
 
-export function requireFlagValue(
-	flagLabel: string,
-	next: string | undefined,
-): string {
-	if (next === undefined || !isFlagValueToken(next,)) {
-		const inlineForm = flagLabel.startsWith("--",) ? `${flagLabel}=VALUE` : undefined;
-		const hint = next === undefined || !next.startsWith("-",)
-			? undefined
-			: flagLabel === "--sql"
-			? 'A SQL value that starts with `--` (a comment) can be passed as --sql="-- ...", from a file with --sql-file PATH, or on stdin with --stdin.'
-			: inlineForm
-			? `If the value itself starts with \`-\`, pass it as ${inlineForm}.`
-			: undefined;
-		throw new UsageError(
-			`Flag ${flagLabel} requires a value.`,
-			"missing_required_flag",
-			hint,
-		);
+export function requireFlagValue(flagLabel: string, next: string | undefined): string {
+	if (next === undefined || !isFlagValueToken(next)) {
+		const inlineForm = flagLabel.startsWith("--") ? `${flagLabel}=VALUE` : undefined;
+		const hint =
+			next === undefined || !next.startsWith("-")
+				? undefined
+				: flagLabel === "--sql"
+					? 'A SQL value that starts with `--` (a comment) can be passed as --sql="-- ...", from a file with --sql-file PATH, or on stdin with --stdin.'
+					: inlineForm
+						? `If the value itself starts with \`-\`, pass it as ${inlineForm}.`
+						: undefined;
+		throw new UsageError(`Flag ${flagLabel} requires a value.`, "missing_required_flag", hint);
 	}
 	return next;
 }
@@ -486,7 +480,7 @@ export function setParsedFlagValue(
 	value: string,
 ): void {
 	const current = flags[flagName];
-	if (REPEATABLE_VALUE_FLAGS.has(flagName,) && typeof current === "string" && current.length > 0) {
+	if (REPEATABLE_VALUE_FLAGS.has(flagName) && typeof current === "string" && current.length > 0) {
 		flags[flagName] = `${current},${value}`;
 		return;
 	}
@@ -498,59 +492,59 @@ export interface ParsedArgs {
 	flags: Record<string, string | boolean>;
 }
 
-export function parseArgs(argv: string[],): ParsedArgs {
+export function parseArgs(argv: string[]): ParsedArgs {
 	const positional: string[] = [];
 	const flags: Record<string, string | boolean> = {};
 	let i = 0;
 	while (i < argv.length) {
 		const arg = argv[i];
 		if (arg === "--") {
-			positional.push(...argv.slice(i + 1,),);
+			positional.push(...argv.slice(i + 1));
 			break;
 		}
 		if (arg === "-h" || arg === "--help") {
 			flags["help"] = true;
-		} else if (arg.startsWith("-h=",)) {
-			throw commandUnknownFlagError("-h", argv,);
-		} else if (arg.startsWith("--",)) {
-			const eqIdx = arg.indexOf("=",);
+		} else if (arg.startsWith("-h=")) {
+			throw commandUnknownFlagError("-h", argv);
+		} else if (arg.startsWith("--")) {
+			const eqIdx = arg.indexOf("=");
 			if (eqIdx !== -1) {
-				const raw = arg.slice(2, eqIdx,);
-				const flagName = normalizeLongFlag(raw, argv, positional,);
-				const value = arg.slice(eqIdx + 1,);
-				if (BOOLEAN_FLAGS.has(flagName,)) {
-					flags[flagName] = parseBooleanOption(value, `--${flagName}`,)!;
+				const raw = arg.slice(2, eqIdx);
+				const flagName = normalizeLongFlag(raw, argv, positional);
+				const value = arg.slice(eqIdx + 1);
+				if (BOOLEAN_FLAGS.has(flagName)) {
+					flags[flagName] = parseBooleanOption(value, `--${flagName}`)!;
 				} else {
-					setParsedFlagValue(flags, flagName, value,);
+					setParsedFlagValue(flags, flagName, value);
 				}
 			} else {
-				const rawFlagName = arg.slice(2,);
-				const flagName = normalizeLongFlag(rawFlagName, argv, positional,);
-				if (BOOLEAN_FLAGS.has(flagName,)) {
+				const rawFlagName = arg.slice(2);
+				const flagName = normalizeLongFlag(rawFlagName, argv, positional);
+				if (BOOLEAN_FLAGS.has(flagName)) {
 					flags[flagName] = true;
 				} else {
-					const next = requireFlagValue(`--${rawFlagName}`, argv[i + 1],);
-					setParsedFlagValue(flags, flagName, next,);
+					const next = requireFlagValue(`--${rawFlagName}`, argv[i + 1]);
+					setParsedFlagValue(flags, flagName, next);
 					i++;
 				}
 			}
 		} else if (arg.length === 2 && arg[0] === "-" && arg[1] !== "-") {
 			const long = SHORT_FLAGS[arg[1]];
 			if (long) {
-				if (BOOLEAN_FLAGS.has(long,)) {
+				if (BOOLEAN_FLAGS.has(long)) {
 					flags[long] = true;
 				} else {
-					const next = requireFlagValue(`-${arg[1]}`, argv[i + 1],);
-					setParsedFlagValue(flags, long, next,);
+					const next = requireFlagValue(`-${arg[1]}`, argv[i + 1]);
+					setParsedFlagValue(flags, long, next);
 					i++;
 				}
 			} else {
-				throw commandUnknownFlagError(`-${arg[1]}`, argv,);
+				throw commandUnknownFlagError(`-${arg[1]}`, argv);
 			}
 		} else {
-			positional.push(arg,);
+			positional.push(arg);
 		}
 		i++;
 	}
-	return { positional, flags, };
+	return { positional, flags };
 }

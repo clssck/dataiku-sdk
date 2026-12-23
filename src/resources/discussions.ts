@@ -1,4 +1,4 @@
-import { BaseResource, } from "./base.js";
+import { BaseResource } from "./base.js";
 
 export interface DiscussionReply {
 	text: string;
@@ -17,9 +17,9 @@ export interface Discussion {
 
 export class DiscussionsResource extends BaseResource {
 	/** List discussions attached to a project object. */
-	async list(objectType: string, objectId: string, projectKey?: string,): Promise<Discussion[]> {
+	async list(objectType: string, objectId: string, projectKey?: string): Promise<Discussion[]> {
 		return this.client.get<Discussion[]>(
-			this.objectDiscussionsPath(objectType, objectId, projectKey,),
+			this.objectDiscussionsPath(objectType, objectId, projectKey),
 		);
 	}
 
@@ -31,7 +31,7 @@ export class DiscussionsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<Discussion> {
 		return this.client.get<Discussion>(
-			this.discussionPath(objectType, objectId, discussionId, projectKey,),
+			this.discussionPath(objectType, objectId, discussionId, projectKey),
 		);
 	}
 
@@ -44,8 +44,8 @@ export class DiscussionsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<Discussion> {
 		return this.client.post<Discussion>(
-			this.objectDiscussionsPath(objectType, objectId, projectKey,),
-			{ topic, reply, },
+			this.objectDiscussionsPath(objectType, objectId, projectKey),
+			{ topic, reply },
 		);
 	}
 
@@ -58,8 +58,8 @@ export class DiscussionsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<Discussion> {
 		return this.client.post<Discussion>(
-			`${this.discussionPath(objectType, objectId, discussionId, projectKey,)}/replies/`,
-			{ reply: text, },
+			`${this.discussionPath(objectType, objectId, discussionId, projectKey)}/replies/`,
+			{ reply: text },
 		);
 	}
 
@@ -75,15 +75,15 @@ export class DiscussionsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<Discussion> {
 		return this.client.put<Discussion>(
-			this.discussionPath(objectType, objectId, discussionId, projectKey,),
+			this.discussionPath(objectType, objectId, discussionId, projectKey),
 			discussion,
 		);
 	}
 
-	private objectDiscussionsPath(objectType: string, objectId: string, projectKey?: string,): string {
-		const pk = this.enc(projectKey,);
-		const encodedType = encodeURIComponent(objectType,);
-		const encodedId = encodeURIComponent(objectId,);
+	private objectDiscussionsPath(objectType: string, objectId: string, projectKey?: string): string {
+		const pk = this.enc(projectKey);
+		const encodedType = encodeURIComponent(objectType);
+		const encodedId = encodeURIComponent(objectId);
 		return `/public/api/projects/${pk}/discussions/${encodedType}/${encodedId}/`;
 	}
 
@@ -93,7 +93,7 @@ export class DiscussionsResource extends BaseResource {
 		discussionId: string,
 		projectKey?: string,
 	): string {
-		const collectionPath = this.objectDiscussionsPath(objectType, objectId, projectKey,);
-		return `${collectionPath}${encodeURIComponent(discussionId,)}`;
+		const collectionPath = this.objectDiscussionsPath(objectType, objectId, projectKey);
+		return `${collectionPath}${encodeURIComponent(discussionId)}`;
 	}
 }

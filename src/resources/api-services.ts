@@ -1,6 +1,6 @@
-import { ClientValidationError, } from "../errors.js";
-import { SHA256_HEX_PATTERN, stableHash, } from "../utils/stable-hash.js";
-import { BaseResource, } from "./base.js";
+import { ClientValidationError } from "../errors.js";
+import { SHA256_HEX_PATTERN, stableHash } from "../utils/stable-hash.js";
+import { BaseResource } from "./base.js";
 
 export interface ApiServiceListItem extends Record<string, unknown> {
 	id?: string;
@@ -44,18 +44,18 @@ function assertExpectedSettingsHash(
 	current: Record<string, unknown>,
 	projectKey: string | undefined,
 ): void {
-	if (!SHA256_HEX_PATTERN.test(expectHash,)) {
+	if (!SHA256_HEX_PATTERN.test(expectHash)) {
 		throw new ClientValidationError(
 			"Expected API service settings hash must be a 64-character SHA-256 hex digest.",
 			"validation_failed",
 			"Use the hash value returned by a previous read.",
-			{ projectKey, serviceId, },
+			{ projectKey, serviceId },
 		);
 	}
-	const actual = stableHash(current,);
+	const actual = stableHash(current);
 	if (actual !== expectHash.toLowerCase()) {
 		throw new ClientValidationError(
-			`The API service ${JSON.stringify(serviceId,)} changed since it was read.`,
+			`The API service ${JSON.stringify(serviceId)} changed since it was read.`,
 			"validation_failed",
 			"Re-read the service settings and retry with the current hash value.",
 			{
@@ -78,24 +78,21 @@ export type ApiServiceActionResult = Record<string, unknown> | undefined;
 
 export class ApiServicesResource extends BaseResource {
 	/** List API services in a project. */
-	async list(projectKey?: string,): Promise<ApiServiceListItem[]> {
+	async list(projectKey?: string): Promise<ApiServiceListItem[]> {
 		return this.client.get<ApiServiceListItem[]>(
-			`/public/api/projects/${this.enc(projectKey,)}/apiservices/`,
+			`/public/api/projects/${this.enc(projectKey)}/apiservices/`,
 		);
 	}
 
 	/** Create an empty API service shell. */
-	async create(serviceId: string, projectKey?: string,): Promise<ApiServiceActionResult> {
-		return this.client.post<ApiServiceActionResult>(
-			this.servicePath(serviceId, projectKey,),
-			{},
-		);
+	async create(serviceId: string, projectKey?: string): Promise<ApiServiceActionResult> {
+		return this.client.post<ApiServiceActionResult>(this.servicePath(serviceId, projectKey), {});
 	}
 
 	/** Get API service settings, including endpoint definitions. */
-	async getSettings(serviceId: string, projectKey?: string,): Promise<Record<string, unknown>> {
+	async getSettings(serviceId: string, projectKey?: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`${this.servicePath(serviceId, projectKey,)}/settings`,
+			`${this.servicePath(serviceId, projectKey)}/settings`,
 		);
 	}
 
@@ -112,11 +109,11 @@ export class ApiServicesResource extends BaseResource {
 		options: ApiServiceSaveOptions = {},
 	): Promise<ApiServiceActionResult> {
 		if (options.expectHash !== undefined) {
-			const current = await this.getSettings(serviceId, projectKey,);
-			assertExpectedSettingsHash(serviceId, options.expectHash, current, projectKey,);
+			const current = await this.getSettings(serviceId, projectKey);
+			assertExpectedSettingsHash(serviceId, options.expectHash, current, projectKey);
 		}
 		return this.client.put<ApiServiceActionResult>(
-			`${this.servicePath(serviceId, projectKey,)}/settings`,
+			`${this.servicePath(serviceId, projectKey)}/settings`,
 			body,
 		);
 	}
@@ -128,20 +125,20 @@ export class ApiServicesResource extends BaseResource {
 		savedModelId: string,
 		projectKey?: string,
 	): Promise<ApiServiceActionResult> {
-		const settings = await this.getSettings(serviceId, projectKey,);
-		const endpoints = Array.isArray(settings.endpoints,) ? settings.endpoints : [];
+		const settings = await this.getSettings(serviceId, projectKey);
+		const endpoints = Array.isArray(settings.endpoints) ? settings.endpoints : [];
 		settings.endpoints = [
 			...endpoints,
-			{ id: endpointId, type: "STD_PREDICTION", modelRef: savedModelId, },
+			{ id: endpointId, type: "STD_PREDICTION", modelRef: savedModelId },
 		];
-		return this.saveSettings(serviceId, settings, projectKey,);
+		return this.saveSettings(serviceId, settings, projectKey);
 	}
 
 	/** List deployable packages for an API service. */
-	async listPackages(serviceId: string, projectKey?: string,): Promise<ApiServicePackageListItem[]> {
-		await this.getSettings(serviceId, projectKey,);
+	async listPackages(serviceId: string, projectKey?: string): Promise<ApiServicePackageListItem[]> {
+		await this.getSettings(serviceId, projectKey);
 		return this.client.get<ApiServicePackageListItem[]>(
-			`${this.servicePath(serviceId, projectKey,)}/packages`,
+			`${this.servicePath(serviceId, projectKey)}/packages`,
 		);
 	}
 
@@ -152,7 +149,7 @@ export class ApiServicesResource extends BaseResource {
 		projectKey?: string,
 	): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`${this.packagePath(serviceId, packageId, projectKey,)}/summary`,
+			`${this.packagePath(serviceId, packageId, projectKey)}/summary`,
 		);
 	}
 
@@ -166,20 +163,20 @@ export class ApiServicesResource extends BaseResource {
 		packageId: string,
 		projectKey?: string,
 		options: ApiServiceCreatePackageOptions = {},
-	): Promise<{ message: string; }> {
+	): Promise<{ message: string }> {
 		const params = new URLSearchParams();
-		if (options.releaseNotes !== undefined) params.set("releaseNotes", options.releaseNotes,);
+		if (options.releaseNotes !== undefined) params.set("releaseNotes", options.releaseNotes);
 		const query = params.size > 0 ? `?${params.toString()}` : "";
 		const message = await this.client.postText(
-			`${this.packagePath(serviceId, packageId, projectKey,)}${query}`,
+			`${this.packagePath(serviceId, packageId, projectKey)}${query}`,
 			{},
 		);
-		return { message, };
+		return { message };
 	}
 
 	/** Delete an API service package. */
-	async deletePackage(serviceId: string, packageId: string, projectKey?: string,): Promise<void> {
-		await this.client.del(this.packagePath(serviceId, packageId, projectKey,),);
+	async deletePackage(serviceId: string, packageId: string, projectKey?: string): Promise<void> {
+		await this.client.del(this.packagePath(serviceId, packageId, projectKey));
 	}
 
 	/** Download an API service package archive. */
@@ -188,7 +185,7 @@ export class ApiServicesResource extends BaseResource {
 		packageId: string,
 		projectKey?: string,
 	): Promise<Response> {
-		return this.client.stream(`${this.packagePath(serviceId, packageId, projectKey,)}/archive`,);
+		return this.client.stream(`${this.packagePath(serviceId, packageId, projectKey)}/archive`);
 	}
 
 	/**
@@ -207,22 +204,22 @@ export class ApiServicesResource extends BaseResource {
 	): Promise<ApiServiceActionResult> {
 		const params = new URLSearchParams();
 		if (options.publishedServiceId !== undefined) {
-			params.set("publishedServiceId", options.publishedServiceId,);
+			params.set("publishedServiceId", options.publishedServiceId);
 		}
 		const query = params.size > 0 ? `?${params.toString()}` : "";
 		return this.client.post<ApiServiceActionResult>(
-			`${this.packagePath(serviceId, packageId, projectKey,)}/publish${query}`,
+			`${this.packagePath(serviceId, packageId, projectKey)}/publish${query}`,
 			{},
 		);
 	}
 
-	private servicePath(serviceId: string, projectKey?: string,): string {
-		return `/public/api/projects/${this.enc(projectKey,)}/apiservices/${
-			encodeURIComponent(serviceId,)
-		}`;
+	private servicePath(serviceId: string, projectKey?: string): string {
+		return `/public/api/projects/${this.enc(projectKey)}/apiservices/${encodeURIComponent(
+			serviceId,
+		)}`;
 	}
 
-	private packagePath(serviceId: string, packageId: string, projectKey?: string,): string {
-		return `${this.servicePath(serviceId, projectKey,)}/packages/${encodeURIComponent(packageId,)}`;
+	private packagePath(serviceId: string, packageId: string, projectKey?: string): string {
+		return `${this.servicePath(serviceId, projectKey)}/packages/${encodeURIComponent(packageId)}`;
 	}
 }

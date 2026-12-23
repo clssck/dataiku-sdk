@@ -1,4 +1,4 @@
-import { BaseResource, } from "./base.js";
+import { BaseResource } from "./base.js";
 
 export interface StreamingEndpointSchemaColumn {
 	name: string;
@@ -37,22 +37,22 @@ export interface StreamingEndpointCreateParams {
 
 export class StreamingEndpointsResource extends BaseResource {
 	/** List all streaming endpoints in a project. */
-	async list(projectKey?: string,): Promise<StreamingEndpointListItem[]> {
+	async list(projectKey?: string): Promise<StreamingEndpointListItem[]> {
 		return this.client.get<StreamingEndpointListItem[]>(
-			`/public/api/projects/${this.enc(projectKey,)}/streamingendpoints/`,
+			`/public/api/projects/${this.enc(projectKey)}/streamingendpoints/`,
 		);
 	}
 
 	/** Get one streaming endpoint's settings. */
-	async get(id: string, projectKey?: string,): Promise<StreamingEndpointSettings> {
-		return this.getSettings(id, projectKey,);
+	async get(id: string, projectKey?: string): Promise<StreamingEndpointSettings> {
+		return this.getSettings(id, projectKey);
 	}
 
 	/** Get one streaming endpoint's settings. */
-	async getSettings(id: string, projectKey?: string,): Promise<StreamingEndpointSettings> {
-		const endpointId = encodeURIComponent(id,);
+	async getSettings(id: string, projectKey?: string): Promise<StreamingEndpointSettings> {
+		const endpointId = encodeURIComponent(id);
 		return this.client.get<StreamingEndpointSettings>(
-			`/public/api/projects/${this.enc(projectKey,)}/streamingendpoints/${endpointId}`,
+			`/public/api/projects/${this.enc(projectKey)}/streamingendpoints/${endpointId}`,
 		);
 	}
 
@@ -63,9 +63,9 @@ export class StreamingEndpointsResource extends BaseResource {
 		body: StreamingEndpointCreateParams,
 		projectKey?: string,
 	): Promise<StreamingEndpointSettings> {
-		const pk = this.resolveProjectKey(projectKey,);
+		const pk = this.resolveProjectKey(projectKey);
 		return this.client.post<StreamingEndpointSettings>(
-			`/public/api/projects/${this.enc(pk,)}/streamingendpoints/`,
+			`/public/api/projects/${this.enc(pk)}/streamingendpoints/`,
 			{
 				id,
 				projectKey: pk,
@@ -81,30 +81,30 @@ export class StreamingEndpointsResource extends BaseResource {
 	 */
 	async createManaged(
 		id: string,
-		creationSettings: { connectionId: string; formatOptionId?: string; },
+		creationSettings: { connectionId: string; formatOptionId?: string },
 		projectKey?: string,
 	): Promise<void> {
 		await this.client.post(
-			`/public/api/projects/${this.enc(projectKey,)}/streamingendpoints/managed`,
-			{ id, creationSettings, },
+			`/public/api/projects/${this.enc(projectKey)}/streamingendpoints/managed`,
+			{ id, creationSettings },
 		);
 	}
 
 	/** Get a streaming endpoint's schema (`{columns: [{name, type}]}`). */
-	async getSchema(id: string, projectKey?: string,): Promise<Record<string, unknown>> {
+	async getSchema(id: string, projectKey?: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/streamingendpoints/${
-				encodeURIComponent(id,)
-			}/schema`,
+			`/public/api/projects/${this.enc(projectKey)}/streamingendpoints/${encodeURIComponent(
+				id,
+			)}/schema`,
 		);
 	}
 
 	/** Replace a streaming endpoint's schema with an object obtained from `getSchema`, edited. */
-	async setSchema(id: string, schema: Record<string, unknown>, projectKey?: string,): Promise<void> {
+	async setSchema(id: string, schema: Record<string, unknown>, projectKey?: string): Promise<void> {
 		await this.client.putVoid(
-			`/public/api/projects/${this.enc(projectKey,)}/streamingendpoints/${
-				encodeURIComponent(id,)
-			}/schema`,
+			`/public/api/projects/${this.enc(projectKey)}/streamingendpoints/${encodeURIComponent(
+				id,
+			)}/schema`,
 			schema,
 		);
 	}
@@ -115,18 +115,18 @@ export class StreamingEndpointsResource extends BaseResource {
 		body: Record<string, unknown>,
 		projectKey?: string,
 	): Promise<void> {
-		const endpointId = encodeURIComponent(id,);
+		const endpointId = encodeURIComponent(id);
 		await this.client.putVoid(
-			`/public/api/projects/${this.enc(projectKey,)}/streamingendpoints/${endpointId}`,
+			`/public/api/projects/${this.enc(projectKey)}/streamingendpoints/${endpointId}`,
 			body,
 		);
 	}
 
 	/** Delete a streaming endpoint from the flow without deleting underlying streaming data. */
-	async delete(id: string, projectKey?: string,): Promise<void> {
-		const endpointId = encodeURIComponent(id,);
+	async delete(id: string, projectKey?: string): Promise<void> {
+		const endpointId = encodeURIComponent(id);
 		await this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/streamingendpoints/${endpointId}`,
+			`/public/api/projects/${this.enc(projectKey)}/streamingendpoints/${endpointId}`,
 		);
 	}
 }

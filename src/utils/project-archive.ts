@@ -1,7 +1,7 @@
 import StreamZip from "node-stream-zip";
-import { stat, } from "node:fs/promises";
-import { ClientValidationError, unexpectedResponseError, } from "../errors.js";
-import { asRecord, } from "./records.js";
+import { stat } from "node:fs/promises";
+import { ClientValidationError, unexpectedResponseError } from "../errors.js";
+import { asRecord } from "./records.js";
 
 const MANIFEST_MEMBER = "export-manifest.json";
 const DATASETS_ROOT = "project_config/datasets";
@@ -67,21 +67,21 @@ export interface ProjectArchiveInspectionLimits {
 	maxTotalExpandedBytes: number;
 }
 
-export const PROJECT_ARCHIVE_DEFAULT_LIMITS: Readonly<ProjectArchiveInspectionLimits> = Object
-	.freeze({
+export const PROJECT_ARCHIVE_DEFAULT_LIMITS: Readonly<ProjectArchiveInspectionLimits> =
+	Object.freeze({
 		maxMembers: 100_000,
 		maxCompressedBytesPerMember: 4 * 1024 * 1024 * 1024,
 		maxExpandedBytesPerMember: 4 * 1024 * 1024 * 1024,
 		maxCompressionRatio: 1_000,
 		maxTotalExpandedBytes: 16 * 1024 * 1024 * 1024,
-	},);
+	});
 
 /** Merge per-call overrides onto the exported default inspection limits. */
 function effectiveLimits(
 	overrides: Partial<ProjectArchiveInspectionLimits>,
 ): ProjectArchiveInspectionLimits {
-	const merged: ProjectArchiveInspectionLimits = { ...PROJECT_ARCHIVE_DEFAULT_LIMITS, };
-	for (const key of Object.keys(overrides,) as (keyof ProjectArchiveInspectionLimits)[]) {
+	const merged: ProjectArchiveInspectionLimits = { ...PROJECT_ARCHIVE_DEFAULT_LIMITS };
+	for (const key of Object.keys(overrides) as (keyof ProjectArchiveInspectionLimits)[]) {
 		const value = overrides[key];
 		if (value !== undefined) merged[key] = value;
 	}
@@ -152,7 +152,7 @@ interface StreamedMember {
 	aborted: false | "member" | "aggregate";
 }
 
-function stringField(record: Record<string, unknown>, key: string,): string | undefined {
+function stringField(record: Record<string, unknown>, key: string): string | undefined {
 	const value = record[key];
 	return typeof value === "string" && value.trim().length > 0 ? value : undefined;
 }
@@ -163,19 +163,19 @@ function stringField(record: Record<string, unknown>, key: string,): string | un
  * collapses them). Name validation is skipped here and performed separately,
  * so unsafe names are reported as issues instead of aborting the inspection.
  */
-function openArchive(filePath: string,): Promise<OpenArchive> {
-	const { promise, resolve, reject, } = Promise.withResolvers<OpenArchive>();
+function openArchive(filePath: string): Promise<OpenArchive> {
+	const { promise, resolve, reject } = Promise.withResolvers<OpenArchive>();
 	let settled = false;
 	const zip = new StreamZip({
 		file: filePath,
 		storeEntries: true,
 		skipEntryNameValidation: true,
-	},);
+	});
 	const records: StreamZip.ZipEntry[] = [];
-	zip.on("entry", (entry,) => {
-		records.push(entry,);
-	},);
-	zip.on("error", (err,) => {
+	zip.on("entry", (entry) => {
+		records.push(entry);
+	});
+	zip.on("error", (err) => {
 		if (!settled) {
 			settled = true;
 			try {
@@ -183,32 +183,32 @@ function openArchive(filePath: string,): Promise<OpenArchive> {
 			} catch {
 				// Best effort: the fd is already held by this invalid handle.
 			}
-			reject(err,);
+			reject(err);
 		}
-	},);
+	});
 	zip.on("ready", () => {
 		if (!settled) {
 			settled = true;
-			resolve({ zip, records, },);
+			resolve({ zip, records });
 		}
-	},);
+	});
 	return promise;
 }
 
-function closeArchive(zip: StreamZip,): Promise<void> {
-	const { promise, resolve, } = Promise.withResolvers<void>();
+function closeArchive(zip: StreamZip): Promise<void> {
+	const { promise, resolve } = Promise.withResolvers<void>();
 	zip.close(() => {
 		resolve();
-	},);
+	});
 	return promise;
 }
 
 /** Independent member-path safety check (never trusts the library's own). */
-function isUnsafeMemberPath(name: string,): boolean {
-	if (name.length === 0 || name.includes("\0",)) return true;
-	if (name.startsWith("/",) || name.startsWith("\\",)) return true;
-	if (/^[A-Za-z]:/.test(name,)) return true;
-	for (const segment of name.replace(/\\/g, "/",).split("/",)) {
+function isUnsafeMemberPath(name: string): boolean {
+	if (name.length === 0 || name.includes("\0")) return true;
+	if (name.startsWith("/") || name.startsWith("\\")) return true;
+	if (/^[A-Za-z]:/.test(name)) return true;
+	for (const segment of name.replace(/\\/g, "/").split("/")) {
 		if (segment === "..") return true;
 	}
 	return false;
@@ -242,49 +242,49 @@ function streamMember(
 		/** Aggregate expanded-byte cap across all members. */
 		totalExpandedBytes: number;
 		/** Running total of expanded bytes across every streamed member. */
-		tally: { expandedBytes: number; };
+		tally: { expandedBytes: number };
 	},
 ): Promise<StreamedMember> {
-	const { promise, resolve, reject, } = Promise.withResolvers<StreamedMember>();
-	zip.stream(entry, (err, stm,) => {
+	const { promise, resolve, reject } = Promise.withResolvers<StreamedMember>();
+	zip.stream(entry, (err, stm) => {
 		if (err) {
-			return reject(err,);
+			return reject(err);
 		}
 		if (!stm) {
-			return reject(unexpectedResponseError("archive produced no member stream",),);
+			return reject(unexpectedResponseError("archive produced no member stream"));
 		}
 		// StreamZip returns a Node Readable, but declares only its ReadableStream methods.
-		const stream = stm as NodeJS.ReadableStream & { destroy(): void; };
+		const stream = stm as NodeJS.ReadableStream & { destroy(): void };
 		let bytes = 0;
 		let crc = 0;
 		let truncated = false;
 		let aborted: false | "member" | "aggregate" = false;
 		const content: Buffer[] | undefined = accumulate ? [] : undefined;
-		const abort = (reason: "member" | "aggregate",) => {
+		const abort = (reason: "member" | "aggregate") => {
 			aborted = reason;
 			stream.destroy();
-			resolve({ bytes, crc, content: undefined, truncated, aborted, },);
+			resolve({ bytes, crc, content: undefined, truncated, aborted });
 		};
-		stream.on("data", (chunk: Buffer | string,) => {
+		stream.on("data", (chunk: Buffer | string) => {
 			if (aborted) return;
-			const buffer = typeof chunk === "string" ? Buffer.from(chunk,) : chunk;
+			const buffer = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
 			bytes += buffer.length;
 			limits.tally.expandedBytes += buffer.length;
 			if (limits.tally.expandedBytes > limits.totalExpandedBytes) {
-				return abort("aggregate",);
+				return abort("aggregate");
 			}
 			if (bytes > limits.expandedBytes) {
-				return abort("member",);
+				return abort("member");
 			}
-			crc = Bun.hash.crc32(buffer, crc,) >>> 0;
+			crc = Bun.hash.crc32(buffer, crc) >>> 0;
 			if (!content || truncated) return;
 			if (bytes > bufferMaxBytes) {
 				truncated = true;
 				content.length = 0;
 				return;
 			}
-			content.push(buffer,);
-		},);
+			content.push(buffer);
+		});
 		stream.on("end", () => {
 			if (aborted) return;
 			resolve({
@@ -293,36 +293,36 @@ function streamMember(
 				content: truncated ? undefined : content,
 				truncated,
 				aborted: false,
-			},);
-		},);
-		stream.on("error", (streamErr,) => {
+			});
+		});
+		stream.on("error", (streamErr) => {
 			// A stream destroyed by a budget breach may surface a late error;
 			// the result was already resolved and the partial data is unusable.
 			if (aborted) return;
-			reject(streamErr,);
-		},);
-	},);
+			reject(streamErr);
+		});
+	});
 	return promise;
 }
 
-function definitionNames(records: StreamZip.ZipEntry[], root: string,): Set<string> {
+function definitionNames(records: StreamZip.ZipEntry[], root: string): Set<string> {
 	const names = new Set<string>();
 	const prefix = `${root}/`;
 	for (const entry of records) {
 		const name = entry.name;
-		if (!entry.isDirectory && name.startsWith(prefix,) && name.endsWith(".json",)) {
-			names.add(name.slice(prefix.length, -5,),);
+		if (!entry.isDirectory && name.startsWith(prefix) && name.endsWith(".json")) {
+			names.add(name.slice(prefix.length, -5));
 		}
 	}
 	return names;
 }
 
-function datasetDefinitionNames(records: StreamZip.ZipEntry[],): Set<string> {
-	return definitionNames(records, DATASETS_ROOT,);
+function datasetDefinitionNames(records: StreamZip.ZipEntry[]): Set<string> {
+	return definitionNames(records, DATASETS_ROOT);
 }
 
-function recipeDefinitionNames(records: StreamZip.ZipEntry[],): Set<string> {
-	return definitionNames(records, RECIPES_ROOT,);
+function recipeDefinitionNames(records: StreamZip.ZipEntry[]): Set<string> {
+	return definitionNames(records, RECIPES_ROOT);
 }
 
 /**
@@ -339,41 +339,41 @@ function checkRecipeReferences(
 	nonDatasetNames: Set<string>,
 	issues: ProjectArchiveIssue[],
 ): void {
-	for (const recipeName of [...recipes.keys(),].sort()) {
-		const recipe = asRecord(recipes.get(recipeName,),);
+	for (const recipeName of [...recipes.keys()].sort()) {
+		const recipe = asRecord(recipes.get(recipeName));
 		if (!recipe) continue;
-		for (const direction of ["inputs", "outputs",]) {
-			const channels = asRecord(recipe[direction],);
+		for (const direction of ["inputs", "outputs"]) {
+			const channels = asRecord(recipe[direction]);
 			if (!channels) continue;
-			for (const [channelName, channelValue,] of Object.entries(channels,)) {
-				const channel = asRecord(channelValue,);
+			for (const [channelName, channelValue] of Object.entries(channels)) {
+				const channel = asRecord(channelValue);
 				if (!channel) continue;
 				const items = channel["items"];
-				if (!Array.isArray(items,)) continue;
-				const channelType = stringField(channel, "type",);
+				if (!Array.isArray(items)) continue;
+				const channelType = stringField(channel, "type");
 				for (const itemValue of items) {
-					const item = asRecord(itemValue,) ?? {};
-					const ref = stringField(item, "ref",);
+					const item = asRecord(itemValue) ?? {};
+					const ref = stringField(item, "ref");
 					if (!ref) continue;
 					// Project-qualified refs point at the source project's own
 					// objects and cannot be proven or disproven locally.
-					if (ref.includes(".",)) continue;
-					const declaredType = stringField(item, "type",)
-						?? stringField(item, "objectType",)
-						?? stringField(item, "kind",)
-						?? channelType;
+					if (ref.includes(".")) continue;
+					const declaredType =
+						stringField(item, "type") ??
+						stringField(item, "objectType") ??
+						stringField(item, "kind") ??
+						channelType;
 					if (declaredType !== undefined) {
 						const normalized = declaredType.trim().toUpperCase();
 						if (NON_DATASET_REFERENCE_TYPES[normalized] === true) continue;
 					}
-					if (datasetNames.has(ref,) || nonDatasetNames.has(ref,)) continue;
+					if (datasetNames.has(ref) || nonDatasetNames.has(ref)) continue;
 					issues.push({
 						severity: "error",
 						code: "dataset_reference_unresolved",
-						message:
-							`recipe ${recipeName} has dangling dataset reference ${direction}.${channelName}.${ref}`,
+						message: `recipe ${recipeName} has dangling dataset reference ${direction}.${channelName}.${ref}`,
 						member: `${RECIPES_ROOT}/${recipeName}.json`,
-					},);
+					});
 				}
 			}
 		}
@@ -392,24 +392,24 @@ function checkOrphanMembers(
 	anchoredDatasetNames: Set<string>,
 	issues: ProjectArchiveIssue[],
 ): void {
-	for (const root of [BUNDLED_DATA_ROOT, UPLOADS_ROOT,]) {
+	for (const root of [BUNDLED_DATA_ROOT, UPLOADS_ROOT]) {
 		const prefix = `${root}/`;
 		const orphans = new Set<string>();
 		for (const entry of records) {
 			const name = entry.name;
-			if (!name.startsWith(prefix,)) continue;
-			const datasetName = name.slice(prefix.length,).split("/", 1,)[0];
-			if (datasetName.length > 0 && !anchoredDatasetNames.has(datasetName,)) {
-				orphans.add(`${root}/${datasetName}`,);
+			if (!name.startsWith(prefix)) continue;
+			const datasetName = name.slice(prefix.length).split("/", 1)[0];
+			if (datasetName.length > 0 && !anchoredDatasetNames.has(datasetName)) {
+				orphans.add(`${root}/${datasetName}`);
 			}
 		}
-		for (const path of [...orphans,].sort()) {
+		for (const path of [...orphans].sort()) {
 			issues.push({
 				severity: "error",
 				code: "orphan_member",
 				message: `archive member ${path} has no dataset definition or manifest entry`,
 				member: path,
-			},);
+			});
 		}
 	}
 
@@ -417,20 +417,20 @@ function checkOrphanMembers(
 	const prefix = `${RECIPES_ROOT}/`;
 	for (const entry of records) {
 		const name = entry.name;
-		if (entry.isDirectory || !name.startsWith(prefix,) || name.endsWith(".json",)) continue;
-		const relative = name.slice(prefix.length,);
-		const dotIndex = relative.lastIndexOf(".",);
+		if (entry.isDirectory || !name.startsWith(prefix) || name.endsWith(".json")) continue;
+		const relative = name.slice(prefix.length);
+		const dotIndex = relative.lastIndexOf(".");
 		if (dotIndex <= 0) continue;
-		const recipeName = relative.slice(0, dotIndex,);
-		if (!recipeNames.has(recipeName,)) orphanPayloads.add(relative,);
+		const recipeName = relative.slice(0, dotIndex);
+		if (!recipeNames.has(recipeName)) orphanPayloads.add(relative);
 	}
-	for (const relative of [...orphanPayloads,].sort()) {
+	for (const relative of [...orphanPayloads].sort()) {
 		issues.push({
 			severity: "error",
 			code: "orphan_member",
 			message: `archive member ${prefix}${relative} has no corresponding recipe definition`,
 			member: `${prefix}${relative}`,
-		},);
+		});
 	}
 }
 
@@ -450,24 +450,26 @@ interface ResidueCounts {
 	metadataField: number;
 }
 
-function countResidue(text: string,): ResidueCounts {
+function countResidue(text: string): ResidueCounts {
 	return {
-		credential: (text.match(CREDENTIAL_VALUE_RE,) ?? []).length,
-		email: (text.match(IDENTITY_EMAIL_RE,) ?? []).length,
-		homePath: (text.match(POSIX_HOME_PATH_RE,) ?? []).length
-			+ (text.match(WINDOWS_HOME_PATH_RE,) ?? []).length,
-		metadataField: (text.match(IDENTITY_METADATA_KEY_RE,) ?? []).length,
+		credential: (text.match(CREDENTIAL_VALUE_RE) ?? []).length,
+		email: (text.match(IDENTITY_EMAIL_RE) ?? []).length,
+		homePath:
+			(text.match(POSIX_HOME_PATH_RE) ?? []).length +
+			(text.match(WINDOWS_HOME_PATH_RE) ?? []).length,
+		metadataField: (text.match(IDENTITY_METADATA_KEY_RE) ?? []).length,
 	};
 }
 
-function residueIssue(member: string, counts: ResidueCounts,): ProjectArchiveIssue {
+function residueIssue(member: string, counts: ResidueCounts): ProjectArchiveIssue {
 	const total = counts.credential + counts.email + counts.homePath + counts.metadataField;
 	return {
 		severity: "warning",
 		code: "identity_residue",
-		message: `member contains ${total} identity/history/machine-specific residue pattern(s)`
-			+ ` (${counts.credential} credential-like, ${counts.email} email-like,`
-			+ ` ${counts.homePath} local-path-like, ${counts.metadataField} identity metadata field-like)`,
+		message:
+			`member contains ${total} identity/history/machine-specific residue pattern(s)` +
+			` (${counts.credential} credential-like, ${counts.email} email-like,` +
+			` ${counts.homePath} local-path-like, ${counts.metadataField} identity metadata field-like)`,
 		member,
 	};
 }
@@ -526,40 +528,39 @@ const NON_SECRET_SUFFIX_TOKENS: Record<string, true> = {
 };
 
 /** Split `DHL_API_KEY`, `apiKey`, `x-api-key` and `APIKey` into lower-case words. */
-function keyTokens(key: string,): string[] {
+function keyTokens(key: string): string[] {
 	return key
-		.replace(/([a-z0-9])([A-Z])/g, "$1 $2",)
-		.replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2",)
-		.split(/[^A-Za-z0-9]+/,)
-		.filter((token,) => token.length > 0,)
-		.map((token,) => token.toLowerCase(),);
+		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+		.replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+		.split(/[^A-Za-z0-9]+/)
+		.filter((token) => token.length > 0)
+		.map((token) => token.toLowerCase());
 }
 
-function isCredentialName(key: string,): boolean {
-	const tokens = keyTokens(key,);
-	const last = tokens.at(-1,);
+function isCredentialName(key: string): boolean {
+	const tokens = keyTokens(key);
+	const last = tokens.at(-1);
 	if (last !== undefined && NON_SECRET_SUFFIX_TOKENS[last] === true) return false;
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i];
 		if (CREDENTIAL_SINGLE_TOKENS[token] === true) return true;
 		const next = tokens[i + 1];
-		if (
-			(token === "api" || token === "private") && (next === "key" || next === "keys")
-		) return true;
+		if ((token === "api" || token === "private") && (next === "key" || next === "keys"))
+			return true;
 	}
 	return false;
 }
 
 /** Non-empty string that is not a pure `${VARIABLE}` reference. */
-function isLiteralSecretValue(value: unknown,): boolean {
+function isLiteralSecretValue(value: unknown): boolean {
 	if (typeof value !== "string") return false;
 	const trimmed = value.trim();
-	return trimmed.length > 0 && !/^\$\{[^}]*\}$/.test(trimmed,);
+	return trimmed.length > 0 && !/^\$\{[^}]*\}$/.test(trimmed);
 }
 
 /** True for null, empty strings and containers holding only such values. */
-function isEmptyJsonValue(value: unknown,): boolean {
-	const pending: unknown[] = [value,];
+function isEmptyJsonValue(value: unknown): boolean {
+	const pending: unknown[] = [value];
 	while (pending.length > 0) {
 		const current = pending.pop();
 		if (current === null || current === undefined) continue;
@@ -567,12 +568,12 @@ function isEmptyJsonValue(value: unknown,): boolean {
 			if (current.trim().length > 0) return false;
 			continue;
 		}
-		if (Array.isArray(current,)) {
-			for (const item of current) pending.push(item,);
+		if (Array.isArray(current)) {
+			for (const item of current) pending.push(item);
 			continue;
 		}
 		if (typeof current === "object") {
-			for (const item of Object.values(current,)) pending.push(item,);
+			for (const item of Object.values(current)) pending.push(item);
 			continue;
 		}
 		return false;
@@ -580,9 +581,9 @@ function isEmptyJsonValue(value: unknown,): boolean {
 	return true;
 }
 
-function jsonPathSegment(key: string,): string {
-	const safe = key.length > 80 ? `${key.slice(0, 80,)}...` : key;
-	return /^[A-Za-z_$][\w$]*$/.test(safe,) ? `.${safe}` : `[${JSON.stringify(safe,)}]`;
+function jsonPathSegment(key: string): string {
+	const safe = key.length > 80 ? `${key.slice(0, 80)}...` : key;
+	return /^[A-Za-z_$][\w$]*$/.test(safe) ? `.${safe}` : `[${JSON.stringify(safe)}]`;
 }
 
 /**
@@ -599,15 +600,15 @@ function collectCredentialFindings(
 	let parsed: unknown;
 	let isJson = false;
 	try {
-		parsed = JSON.parse(text,);
+		parsed = JSON.parse(text);
 		isJson = true;
 	} catch {
 		// Not JSON: only the member-name rule can apply.
 	}
-	const basename = member.slice(member.lastIndexOf("/",) + 1,);
-	if (CREDENTIAL_MEMBER_RE.test(basename,)) {
-		const empty = isJson ? isEmptyJsonValue(parsed,) : text.trim().length === 0;
-		if (!empty) findings.push({ member, rule: "member_name", },);
+	const basename = member.slice(member.lastIndexOf("/") + 1);
+	if (CREDENTIAL_MEMBER_RE.test(basename)) {
+		const empty = isJson ? isEmptyJsonValue(parsed) : text.trim().length === 0;
+		if (!empty) findings.push({ member, rule: "member_name" });
 	}
 	if (!isJson) return findings;
 
@@ -620,14 +621,14 @@ function collectCredentialFindings(
 	) => {
 		if (full() || depth > MAX_CREDENTIAL_WALK_DEPTH) return;
 		if (typeof node === "string") {
-			if (inCredential && isLiteralSecretValue(node,)) {
-				findings.push({ member, rule: "json_key", keyPath: path, field, },);
+			if (inCredential && isLiteralSecretValue(node)) {
+				findings.push({ member, rule: "json_key", keyPath: path, field });
 			}
 			return;
 		}
-		if (Array.isArray(node,)) {
-			node.forEach((item, index,) =>
-				visit(item, `${path}[${index}]`, inCredential, field, depth + 1,),
+		if (Array.isArray(node)) {
+			node.forEach((item, index) =>
+				visit(item, `${path}[${index}]`, inCredential, field, depth + 1),
 			);
 			return;
 		}
@@ -635,64 +636,66 @@ function collectCredentialFindings(
 		const record = node as Record<string, unknown>;
 		const name = record["name"];
 		if (
-			typeof name === "string"
-			&& isCredentialName(name,)
-			&& isLiteralSecretValue(record["value"],)
-			&& !full()
+			typeof name === "string" &&
+			isCredentialName(name) &&
+			isLiteralSecretValue(record["value"]) &&
+			!full()
 		) {
-			const shownName = name.length > 80 ? `${name.slice(0, 80,)}...` : name;
-			findings.push({ member, rule: "list_variable", keyPath: path, field: shownName, },);
+			const shownName = name.length > 80 ? `${name.slice(0, 80)}...` : name;
+			findings.push({ member, rule: "list_variable", keyPath: path, field: shownName });
 		}
-		for (const [key, value,] of Object.entries(record,)) {
+		for (const [key, value] of Object.entries(record)) {
 			if (full()) return;
-			const childPath = `${path}${jsonPathSegment(key,)}`;
-			const credentialKey = isCredentialName(key,);
-			const leafInContext = inCredential
-				&& NON_SECRET_SUFFIX_TOKENS[keyTokens(key,).at(-1,) ?? ""] !== true;
+			const childPath = `${path}${jsonPathSegment(key)}`;
+			const credentialKey = isCredentialName(key);
+			const leafInContext =
+				inCredential && NON_SECRET_SUFFIX_TOKENS[keyTokens(key).at(-1) ?? ""] !== true;
 			if (typeof value === "string") {
-				if ((credentialKey || leafInContext) && isLiteralSecretValue(value,)) {
-					findings.push({ member, rule: "json_key", keyPath: childPath, field: key, },);
+				if ((credentialKey || leafInContext) && isLiteralSecretValue(value)) {
+					findings.push({ member, rule: "json_key", keyPath: childPath, field: key });
 				}
 			} else {
-				visit(value, childPath, inCredential || credentialKey, key, depth + 1,);
+				visit(value, childPath, inCredential || credentialKey, key, depth + 1);
 			}
 		}
 	};
-	visit(parsed, "$", false, "", 0,);
+	visit(parsed, "$", false, "", 0);
 	return findings;
 }
 
 /** Visible warning for a scannable member that could not be scanned for residue and credentials. */
-function residueScanSkippedIssue(member: string,): ProjectArchiveIssue {
+function residueScanSkippedIssue(member: string): ProjectArchiveIssue {
 	return {
 		severity: "warning",
 		code: "residue_scan_skipped",
-		message: `member exceeds the ${MAX_RESIDUE_SCAN_BYTES}-byte residue scan limit and was not`
-			+ " scanned for credentials, identity or machine-specific residue",
+		message:
+			`member exceeds the ${MAX_RESIDUE_SCAN_BYTES}-byte residue scan limit and was not` +
+			" scanned for credentials, identity or machine-specific residue",
 		member,
 	};
 }
 
 /** Deterministic inventory ordering: member, then key path. */
-function sortCredentialFindings(findings: ProjectArchiveCredentialFinding[],): void {
-	findings.sort((a, b,) =>
-		a.member.localeCompare(b.member,)
-		|| (a.keyPath ?? "").localeCompare(b.keyPath ?? "",)
-		|| a.rule.localeCompare(b.rule,),
+function sortCredentialFindings(findings: ProjectArchiveCredentialFinding[]): void {
+	findings.sort(
+		(a, b) =>
+			a.member.localeCompare(b.member) ||
+			(a.keyPath ?? "").localeCompare(b.keyPath ?? "") ||
+			a.rule.localeCompare(b.rule),
 	);
 }
 
 /** Deterministic issue ordering: severity, then code, member, message. */
-function sortIssues(issues: ProjectArchiveIssue[],): ProjectArchiveIssue[] {
-	issues.sort((a, b,) => {
+function sortIssues(issues: ProjectArchiveIssue[]): ProjectArchiveIssue[] {
+	issues.sort((a, b) => {
 		const severityOrder = a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1;
 		return (
-			severityOrder
-			|| a.code.localeCompare(b.code,)
-			|| (a.member ?? "").localeCompare(b.member ?? "",)
-			|| a.message.localeCompare(b.message,)
+			severityOrder ||
+			a.code.localeCompare(b.code) ||
+			(a.member ?? "").localeCompare(b.member ?? "") ||
+			a.message.localeCompare(b.message)
 		);
-	},);
+	});
 	return issues;
 }
 
@@ -719,11 +722,11 @@ export async function inspectProjectArchive(
 	filePath: string,
 	overrides: Partial<ProjectArchiveInspectionLimits> = {},
 ): Promise<ProjectArchiveInspection> {
-	const limits = effectiveLimits(overrides,);
+	const limits = effectiveLimits(overrides);
 	let sizeBytes = 0;
 	let statError: ProjectArchiveIssue | undefined;
 	try {
-		const info = await stat(filePath,);
+		const info = await stat(filePath);
 		if (!info.isFile()) {
 			statError = {
 				severity: "error",
@@ -748,7 +751,7 @@ export async function inspectProjectArchive(
 
 	const issues: ProjectArchiveIssue[] = [];
 	if (statError) {
-		issues.push(statError,);
+		issues.push(statError);
 		return {
 			filePath,
 			sizeBytes,
@@ -762,7 +765,7 @@ export async function inspectProjectArchive(
 	let zip: StreamZip | undefined;
 	let records: StreamZip.ZipEntry[] = [];
 	try {
-		const opened = await openArchive(filePath,);
+		const opened = await openArchive(filePath);
 		zip = opened.zip;
 		records = opened.records;
 	} catch {
@@ -770,7 +773,7 @@ export async function inspectProjectArchive(
 			severity: "error",
 			code: "archive_invalid_zip",
 			message: "archive is not a valid ZIP archive",
-		},);
+		});
 		return {
 			filePath,
 			sizeBytes,
@@ -789,9 +792,8 @@ export async function inspectProjectArchive(
 			issues.push({
 				severity: "error",
 				code: "member_count_exceeded",
-				message:
-					`archive contains ${records.length} members, above the inspection limit of ${limits.maxMembers}`,
-			},);
+				message: `archive contains ${records.length} members, above the inspection limit of ${limits.maxMembers}`,
+			});
 			return {
 				filePath,
 				sizeBytes,
@@ -803,45 +805,45 @@ export async function inspectProjectArchive(
 		}
 		const memberCounts = new Map<string, number>();
 		for (const entry of records) {
-			memberCounts.set(entry.name, (memberCounts.get(entry.name,) ?? 0) + 1,);
-			if (isUnsafeMemberPath(entry.name,)) {
+			memberCounts.set(entry.name, (memberCounts.get(entry.name) ?? 0) + 1);
+			if (isUnsafeMemberPath(entry.name)) {
 				issues.push({
 					severity: "error",
 					code: "unsafe_member_path",
 					message: "member path is not a safe relative path",
 					member: entry.name,
-				},);
+				});
 			}
 		}
-		for (const name of [...memberCounts.keys(),].sort()) {
-			const count = memberCounts.get(name,) ?? 0;
+		for (const name of [...memberCounts.keys()].sort()) {
+			const count = memberCounts.get(name) ?? 0;
 			if (count > 1) {
 				issues.push({
 					severity: "error",
 					code: "duplicate_member_name",
 					message: `archive member name appears ${count} times in the central directory`,
 					member: name,
-				},);
+				});
 			}
 		}
 
 		const manifestJson = new Map<string, unknown>();
 		const recipes = new Map<string, unknown>();
-		const tally = { expandedBytes: 0, };
+		const tally = { expandedBytes: 0 };
 		let aggregateAborted = false;
 		const credentialFindings: ProjectArchiveCredentialFinding[] = [];
 		for (const entry of records) {
 			if (!entry.isFile) continue;
 			const name = entry.name;
 			const isManifest = name === MANIFEST_MEMBER;
-			const isRecipeJson = name.startsWith(`${RECIPES_ROOT}/`,) && name.endsWith(".json",);
+			const isRecipeJson = name.startsWith(`${RECIPES_ROOT}/`) && name.endsWith(".json");
 			if (isManifest && entry.size > MAX_JSON_MEMBER_BYTES) {
 				issues.push({
 					severity: "error",
 					code: "manifest_too_large",
 					message: "export-manifest.json member is too large to inspect",
 					member: name,
-				},);
+				});
 			}
 			if (isRecipeJson && entry.size > MAX_JSON_MEMBER_BYTES) {
 				issues.push({
@@ -849,16 +851,17 @@ export async function inspectProjectArchive(
 					code: "member_json_too_large",
 					message: "recipe definition member is too large to inspect for references",
 					member: name,
-				},);
+				});
 			}
 			const parseCandidate = (isManifest || isRecipeJson) && entry.size <= MAX_JSON_MEMBER_BYTES;
-			const matchesScanPrefix = isManifest
-				|| name.startsWith(`${PROJECT_CONFIG_ROOT}/`,)
-				|| name.startsWith(`${BUNDLED_DATA_ROOT}/`,)
-				|| name.startsWith(`${UPLOADS_ROOT}/`,);
+			const matchesScanPrefix =
+				isManifest ||
+				name.startsWith(`${PROJECT_CONFIG_ROOT}/`) ||
+				name.startsWith(`${BUNDLED_DATA_ROOT}/`) ||
+				name.startsWith(`${UPLOADS_ROOT}/`);
 			const scanCandidate = matchesScanPrefix && entry.size <= MAX_RESIDUE_SCAN_BYTES;
 			if (matchesScanPrefix && !scanCandidate) {
-				issues.push(residueScanSkippedIssue(name,),);
+				issues.push(residueScanSkippedIssue(name));
 			}
 			// Budgets computed from the central-directory record abort before
 			// any decompression work: a member whose declared compressed size
@@ -867,23 +870,21 @@ export async function inspectProjectArchive(
 				issues.push({
 					severity: "error",
 					code: "member_compressed_size_exceeded",
-					message:
-						`member ${name}: declared compressed size exceeds the inspection limit and was not read`,
+					message: `member ${name}: declared compressed size exceeds the inspection limit and was not read`,
 					member: name,
-				},);
+				});
 				continue;
 			}
 			if (
-				entry.compressedSize > 0
-				&& entry.size / entry.compressedSize > limits.maxCompressionRatio
+				entry.compressedSize > 0 &&
+				entry.size / entry.compressedSize > limits.maxCompressionRatio
 			) {
 				issues.push({
 					severity: "error",
 					code: "member_compression_ratio_exceeded",
-					message:
-						`member ${name}: declared compression ratio exceeds the inspection limit and was not read`,
+					message: `member ${name}: declared compression ratio exceeds the inspection limit and was not read`,
 					member: name,
-				},);
+				});
 				continue;
 			}
 			let streamed: StreamedMember | undefined;
@@ -900,8 +901,8 @@ export async function inspectProjectArchive(
 					parseCandidate
 						? MAX_JSON_MEMBER_BYTES
 						: scanCandidate
-						? MAX_RESIDUE_SCAN_BYTES
-						: Number.POSITIVE_INFINITY,
+							? MAX_RESIDUE_SCAN_BYTES
+							: Number.POSITIVE_INFINITY,
 					{
 						expandedBytes: limits.maxExpandedBytesPerMember,
 						totalExpandedBytes: limits.maxTotalExpandedBytes,
@@ -911,27 +912,27 @@ export async function inspectProjectArchive(
 			} catch (streamErr) {
 				streamed = undefined;
 				const prefix = `member ${name}: `;
-				if (streamErr instanceof Error && /CRC/i.test(streamErr.message,)) {
+				if (streamErr instanceof Error && /CRC/i.test(streamErr.message)) {
 					issues.push({
 						severity: "error",
 						code: "member_crc_mismatch",
 						message: `${prefix}data CRC-32 does not match its central-directory record`,
 						member: name,
-					},);
-				} else if (streamErr instanceof Error && /Invalid size/i.test(streamErr.message,)) {
+					});
+				} else if (streamErr instanceof Error && /Invalid size/i.test(streamErr.message)) {
 					issues.push({
 						severity: "error",
 						code: "member_size_mismatch",
 						message: `${prefix}data length does not match its central-directory record`,
 						member: name,
-					},);
+					});
 				} else {
 					issues.push({
 						severity: "error",
 						code: "member_unreadable",
 						message: `${prefix}data cannot be read from archive`,
 						member: name,
-					},);
+					});
 				}
 			}
 			if (!streamed) continue;
@@ -939,19 +940,17 @@ export async function inspectProjectArchive(
 				issues.push(
 					streamed.aborted === "aggregate"
 						? {
-							severity: "error",
-							code: "aggregate_inflation_limit_exceeded",
-							message:
-								`member ${name}: aggregate expanded bytes exceed the inspection budget; remaining members were not inspected`,
-							member: name,
-						}
+								severity: "error",
+								code: "aggregate_inflation_limit_exceeded",
+								message: `member ${name}: aggregate expanded bytes exceed the inspection budget; remaining members were not inspected`,
+								member: name,
+							}
 						: {
-							severity: "error",
-							code: "member_inflation_limit_exceeded",
-							message:
-								`member ${name}: data exceeds the per-member expanded-byte inspection budget and was not fully inspected`,
-							member: name,
-						},
+								severity: "error",
+								code: "member_inflation_limit_exceeded",
+								message: `member ${name}: data exceeds the per-member expanded-byte inspection budget and was not fully inspected`,
+								member: name,
+							},
 				);
 				if (streamed.aborted === "aggregate") {
 					aggregateAborted = true;
@@ -965,7 +964,7 @@ export async function inspectProjectArchive(
 					code: "member_size_mismatch",
 					message: `member ${name}: data length does not match its central-directory record`,
 					member: name,
-				},);
+				});
 			}
 			if (streamed.crc !== entry.crc) {
 				issues.push({
@@ -973,61 +972,58 @@ export async function inspectProjectArchive(
 					code: "member_crc_mismatch",
 					message: `member ${name}: data CRC-32 does not match its central-directory record`,
 					member: name,
-				},);
+				});
 			}
 			if (streamed.truncated) {
 				issues.push({
 					severity: isManifest ? "error" : "warning",
 					code: "member_size_limit_exceeded",
-					message:
-						`member ${name}: data exceeds the inspection byte limit and was not buffered for parsing`,
+					message: `member ${name}: data exceeds the inspection byte limit and was not buffered for parsing`,
 					member: name,
-				},);
-				if (scanCandidate) issues.push(residueScanSkippedIssue(name,),);
+				});
+				if (scanCandidate) issues.push(residueScanSkippedIssue(name));
 			}
 			const content = streamed.content;
 			if (!content) continue;
-			const buffer = Buffer.concat(content,);
+			const buffer = Buffer.concat(content);
 			if (parseCandidate && isManifest) {
 				try {
-					manifestJson.set(name, JSON.parse(buffer.toString("utf8",),),);
+					manifestJson.set(name, JSON.parse(buffer.toString("utf8")));
 				} catch {
 					issues.push({
 						severity: "error",
 						code: "manifest_invalid_json",
 						message: "export-manifest.json is not valid JSON",
 						member: name,
-					},);
+					});
 				}
 			}
 			if (parseCandidate && isRecipeJson) {
 				try {
-					recipes.set(
-						name.slice(RECIPES_ROOT.length + 1, -5,),
-						JSON.parse(buffer.toString("utf8",),),
-					);
+					recipes.set(name.slice(RECIPES_ROOT.length + 1, -5), JSON.parse(buffer.toString("utf8")));
 				} catch {
 					// Recipe graph is not provable from this member; the ported
 					// reference check skips unparseable recipes silently.
 				}
 			}
 			if (scanCandidate && buffer.length <= MAX_RESIDUE_SCAN_BYTES) {
-				const text = buffer.toString("utf8",);
-				const counts = countResidue(text,);
+				const text = buffer.toString("utf8");
+				const counts = countResidue(text);
 				if (counts.credential + counts.email + counts.homePath + counts.metadataField > 0) {
-					issues.push(residueIssue(name, counts,),);
+					issues.push(residueIssue(name, counts));
 				}
-				if (name.startsWith(`${PROJECT_CONFIG_ROOT}/`,)) {
-					const found = collectCredentialFindings(name, text,);
+				if (name.startsWith(`${PROJECT_CONFIG_ROOT}/`)) {
+					const found = collectCredentialFindings(name, text);
 					if (found.length > 0) {
-						credentialFindings.push(...found,);
+						credentialFindings.push(...found);
 						issues.push({
 							severity: "warning",
 							code: "credential_structure",
-							message: `member contains ${found.length} credential-bearing structure(s);`
-								+ " see the credential inventory for key paths (values are never reported)",
+							message:
+								`member contains ${found.length} credential-bearing structure(s);` +
+								" see the credential inventory for key paths (values are never reported)",
 							member: name,
-						},);
+						});
 					}
 				}
 			}
@@ -1036,8 +1032,8 @@ export async function inspectProjectArchive(
 		// members were not inspected: report the budget issue and stop, so no
 		// manifest/graph conclusion is drawn from the partial inspection.
 		if (aggregateAborted) {
-			sortIssues(issues,);
-			sortCredentialFindings(credentialFindings,);
+			sortIssues(issues);
+			sortCredentialFindings(credentialFindings);
 			return {
 				filePath,
 				sizeBytes,
@@ -1050,75 +1046,75 @@ export async function inspectProjectArchive(
 		}
 		let sourceProjectKey: string | undefined;
 		let manifestDatasetNames: Set<string> | undefined;
-		const manifestMember = manifestJson.get(MANIFEST_MEMBER,);
-		const manifest = asRecord(manifestMember,);
+		const manifestMember = manifestJson.get(MANIFEST_MEMBER);
+		const manifest = asRecord(manifestMember);
 		if (manifestMember === undefined) {
 			issues.push({
 				severity: "error",
 				code: "manifest_missing",
 				message: "archive does not contain export-manifest.json",
-			},);
+			});
 		} else if (!manifest) {
 			issues.push({
 				severity: "error",
 				code: "manifest_invalid_json",
 				message: "export-manifest.json is not a valid JSON object",
-			},);
+			});
 		} else {
-			sourceProjectKey = stringField(manifest, "originalProjectKey",)
-				?? stringField(manifest, "projectKey",);
+			sourceProjectKey =
+				stringField(manifest, "originalProjectKey") ?? stringField(manifest, "projectKey");
 			if (!sourceProjectKey) {
 				issues.push({
 					severity: "error",
 					code: "manifest_project_key_missing",
 					message: "export-manifest.json does not declare a source project key",
 					member: MANIFEST_MEMBER,
-				},);
+				});
 			}
-			const actualContent = asRecord(manifest["actualContent"],);
+			const actualContent = asRecord(manifest["actualContent"]);
 			const included = actualContent?.["includedDatasets"];
-			if (Array.isArray(included,)) {
+			if (Array.isArray(included)) {
 				const names = new Set<string>();
 				for (const itemValue of included) {
-					const item = asRecord(itemValue,);
-					const name = stringField(item ?? {}, "name",);
-					if (name) names.add(name,);
+					const item = asRecord(itemValue);
+					const name = stringField(item ?? {}, "name");
+					if (name) names.add(name);
 				}
 				manifestDatasetNames = names;
 			}
 		}
 
-		const datasetNames = datasetDefinitionNames(records,);
+		const datasetNames = datasetDefinitionNames(records);
 		const nonDatasetNames = new Set<string>();
 		for (const root of NON_DATASET_OBJECT_ROOTS) {
-			for (const name of definitionNames(records, root,)) {
-				nonDatasetNames.add(name,);
+			for (const name of definitionNames(records, root)) {
+				nonDatasetNames.add(name);
 			}
 		}
-		const anchored = new Set(datasetNames,);
+		const anchored = new Set(datasetNames);
 		for (const name of manifestDatasetNames ?? []) {
-			anchored.add(name,);
+			anchored.add(name);
 		}
-		const recipeNames = recipeDefinitionNames(records,);
-		checkRecipeReferences(recipes, datasetNames, nonDatasetNames, issues,);
-		checkOrphanMembers(records, recipeNames, anchored, issues,);
+		const recipeNames = recipeDefinitionNames(records);
+		checkRecipeReferences(recipes, datasetNames, nonDatasetNames, issues);
+		checkOrphanMembers(records, recipeNames, anchored, issues);
 
-		sortIssues(issues,);
-		sortCredentialFindings(credentialFindings,);
+		sortIssues(issues);
+		sortCredentialFindings(credentialFindings);
 
 		return {
 			filePath,
 			sizeBytes,
 			memberCount: records.length,
 			sourceProjectKey,
-			valid: !issues.some((issue,) => issue.severity === "error",),
+			valid: !issues.some((issue) => issue.severity === "error"),
 			issues,
 			credentialFindings,
 		};
 	} finally {
 		if (zip) {
 			try {
-				await closeArchive(zip,);
+				await closeArchive(zip);
 			} catch {
 				// The archive is already unreadable; the fd is released on best
 				// effort only. Errors here do not change the inspection result.
@@ -1136,14 +1132,14 @@ export async function assertImportableProjectArchive(
 	filePath: string,
 	overrides: Partial<ProjectArchiveInspectionLimits> = {},
 ): Promise<ProjectArchiveInspection> {
-	const inspection = await inspectProjectArchive(filePath, overrides,);
-	const errorCount = inspection.issues.filter((issue,) => issue.severity === "error",).length;
+	const inspection = await inspectProjectArchive(filePath, overrides);
+	const errorCount = inspection.issues.filter((issue) => issue.severity === "error").length;
 	if (errorCount > 0) {
 		throw new ClientValidationError(
 			`project archive is not importable: ${errorCount} validation error(s) found`,
 			"validation_failed",
 			undefined,
-			{ filePath: inspection.filePath, issues: inspection.issues, },
+			{ filePath: inspection.filePath, issues: inspection.issues },
 		);
 	}
 	return inspection;

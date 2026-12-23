@@ -1,40 +1,42 @@
-import { readdirSync, readFileSync, statSync, } from "node:fs";
-import { dirname, resolve, } from "node:path";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 export function findPackageRoot(): string | undefined {
 	let dir = import.meta.dir;
 	for (let i = 0; i < 5; i++) {
 		try {
-			readFileSync(resolve(dir, "package.json",), "utf-8",);
+			readFileSync(resolve(dir, "package.json"), "utf-8");
 			return dir;
 		} catch {
-			dir = dirname(dir,);
+			dir = dirname(dir);
 		}
 	}
 	return undefined;
 }
 
-export function packageVersion(packageRoot: string | undefined,): string {
+export function packageVersion(packageRoot: string | undefined): string {
 	if (!packageRoot) return "unknown";
 	try {
-		return (JSON.parse(readFileSync(resolve(packageRoot, "package.json",), "utf-8",),) as {
-			version: string;
-		}).version;
+		return (
+			JSON.parse(readFileSync(resolve(packageRoot, "package.json"), "utf-8")) as {
+				version: string;
+			}
+		).version;
 	} catch {
 		return "unknown";
 	}
 }
 
-export function gitDirectory(packageRoot: string,): string {
+export function gitDirectory(packageRoot: string): string {
 	try {
-		const gitFile = readFileSync(resolve(packageRoot, ".git",), "utf-8",).trim();
-		if (gitFile.startsWith("gitdir:",)) {
-			return resolve(packageRoot, gitFile.slice("gitdir:".length,).trim(),);
+		const gitFile = readFileSync(resolve(packageRoot, ".git"), "utf-8").trim();
+		if (gitFile.startsWith("gitdir:")) {
+			return resolve(packageRoot, gitFile.slice("gitdir:".length).trim());
 		}
 	} catch {
 		// Normal checkouts have a .git directory, not a .git file.
 	}
-	return resolve(packageRoot, ".git",);
+	return resolve(packageRoot, ".git");
 }
 
 /**
@@ -44,43 +46,43 @@ export function gitDirectory(packageRoot: string,): string {
  */
 const FULL_REVISION_PATTERN = /^[0-9a-f]{40}$/;
 
-export function isFullRevision(value: unknown,): boolean {
-	return typeof value === "string" && FULL_REVISION_PATTERN.test(value,);
+export function isFullRevision(value: unknown): boolean {
+	return typeof value === "string" && FULL_REVISION_PATTERN.test(value);
 }
 
-function readGitFile(base: string, relative: string,): string | undefined {
+function readGitFile(base: string, relative: string): string | undefined {
 	try {
-		return readFileSync(resolve(base, relative,), "utf-8",).trim();
+		return readFileSync(resolve(base, relative), "utf-8").trim();
 	} catch {
 		return undefined;
 	}
 }
 
-function isSafeRefName(ref: string,): boolean {
+function isSafeRefName(ref: string): boolean {
 	return (
-		ref.length > 0
-		&& !ref.startsWith("/",)
-		&& !ref.endsWith("/",)
-		&& !ref.includes("\\",)
-		&& !ref.split("/",).includes("..",)
+		ref.length > 0 &&
+		!ref.startsWith("/") &&
+		!ref.endsWith("/") &&
+		!ref.includes("\\") &&
+		!ref.split("/").includes("..")
 	);
 }
 
 /** Resolve an entry from packed-refs; peeled `^` lines never match a ref. */
-function packedRefFile(base: string, ref: string,): string | undefined {
+function packedRefFile(base: string, ref: string): string | undefined {
 	let contents: string;
 	try {
-		contents = readFileSync(resolve(base, "packed-refs",), "utf-8",);
+		contents = readFileSync(resolve(base, "packed-refs"), "utf-8");
 	} catch {
 		return undefined;
 	}
-	for (const line of contents.split("\n",)) {
+	for (const line of contents.split("\n")) {
 		const trimmed = line.trim();
-		if (trimmed.length === 0 || trimmed.startsWith("#",) || trimmed.startsWith("^",)) continue;
-		const splitAt = trimmed.indexOf(" ",);
+		if (trimmed.length === 0 || trimmed.startsWith("#") || trimmed.startsWith("^")) continue;
+		const splitAt = trimmed.indexOf(" ");
 		if (splitAt <= 0) continue;
-		const hash = trimmed.slice(0, splitAt,);
-		if (isFullRevision(hash,) && trimmed.slice(splitAt + 1,).trim() === ref) return hash;
+		const hash = trimmed.slice(0, splitAt);
+		if (isFullRevision(hash) && trimmed.slice(splitAt + 1).trim() === ref) return hash;
 	}
 	return undefined;
 }
@@ -90,10 +92,10 @@ function packedRefFile(base: string, ref: string,): string | undefined {
  * `commondir` file inside the worktree's git dir, resolved relative to that
  * dir. Normal checkouts (no `commondir` file) share their own git dir.
  */
-function gitCommonDirectory(gitDir: string,): string | undefined {
+function gitCommonDirectory(gitDir: string): string | undefined {
 	try {
-		const commondir = readFileSync(resolve(gitDir, "commondir",), "utf-8",).trim();
-		return commondir.length > 0 ? resolve(gitDir, commondir,) : undefined;
+		const commondir = readFileSync(resolve(gitDir, "commondir"), "utf-8").trim();
+		return commondir.length > 0 ? resolve(gitDir, commondir) : undefined;
 	} catch {
 		return undefined;
 	}
@@ -106,45 +108,44 @@ function gitCommonDirectory(gitDir: string,): string | undefined {
  * `commondir`, then packed-refs in each. Anything that is not a full
  * lowercase hexadecimal revision is rejected.
  */
-export function gitFullRevision(packageRoot: string | undefined,): string | undefined {
+export function gitFullRevision(packageRoot: string | undefined): string | undefined {
 	if (!packageRoot) return undefined;
-	const gitDir = gitDirectory(packageRoot,);
-	const head = readGitFile(gitDir, "HEAD",);
+	const gitDir = gitDirectory(packageRoot);
+	const head = readGitFile(gitDir, "HEAD");
 	if (!head) return undefined;
-	if (isFullRevision(head,)) return head;
-	if (!head.startsWith("ref:",)) return undefined;
-	const ref = head.slice("ref:".length,).trim();
-	if (!isSafeRefName(ref,)) return undefined;
-	for (const base of [gitDir, gitCommonDirectory(gitDir,),]) {
+	if (isFullRevision(head)) return head;
+	if (!head.startsWith("ref:")) return undefined;
+	const ref = head.slice("ref:".length).trim();
+	if (!isSafeRefName(ref)) return undefined;
+	for (const base of [gitDir, gitCommonDirectory(gitDir)]) {
 		if (!base) continue;
-		const loose = readGitFile(base, ref,);
-		if (loose && isFullRevision(loose,)) return loose;
-		const packed = packedRefFile(base, ref,);
+		const loose = readGitFile(base, ref);
+		if (loose && isFullRevision(loose)) return loose;
+		const packed = packedRefFile(base, ref);
 		if (packed) return packed;
 	}
 	return undefined;
 }
 
-export function gitRevision(packageRoot: string | undefined,): string | undefined {
-	const full = gitFullRevision(packageRoot,);
-	return full ? full.slice(0, 7,) : undefined;
+export function gitRevision(packageRoot: string | undefined): string | undefined {
+	const full = gitFullRevision(packageRoot);
+	return full ? full.slice(0, 7) : undefined;
 }
 
 export type CliLoadSource = "source" | "dist";
 export type CliRuntime = "bun";
 
-export function detectLoadSource(modulePath = import.meta.path,): CliLoadSource {
-	return modulePath.replaceAll("\\", "/",).includes("/dist/",) ? "dist" : "source";
+export function detectLoadSource(modulePath = import.meta.path): CliLoadSource {
+	return modulePath.replaceAll("\\", "/").includes("/dist/") ? "dist" : "source";
 }
 
-export function buildMetadataRevision(packageRoot: string | undefined,): string | undefined {
+export function buildMetadataRevision(packageRoot: string | undefined): string | undefined {
 	if (!packageRoot) return undefined;
 	try {
 		const metadata = JSON.parse(
-			readFileSync(resolve(packageRoot, "dist", "build-metadata.json",), "utf-8",),
-		) as { buildRevision?: unknown; };
-		return typeof metadata.buildRevision === "string"
-				&& isFullRevision(metadata.buildRevision,)
+			readFileSync(resolve(packageRoot, "dist", "build-metadata.json"), "utf-8"),
+		) as { buildRevision?: unknown };
+		return typeof metadata.buildRevision === "string" && isFullRevision(metadata.buildRevision)
 			? metadata.buildRevision
 			: undefined;
 	} catch {
@@ -157,22 +158,20 @@ export function buildMetadataRevision(packageRoot: string | undefined,): string 
  * file is written after the compile step, so its mtime is the build-completion marker.
  * Installed packages omit `src/`; without both sides there is no drift claim.
  */
-export function sourceTreeNewerThanBuild(packageRoot: string | undefined,): boolean {
+export function sourceTreeNewerThanBuild(packageRoot: string | undefined): boolean {
 	if (!packageRoot) return false;
 	try {
-		const buildMtimeMs = statSync(
-			resolve(packageRoot, "dist", "build-metadata.json",),
-		).mtimeMs;
-		const pending = [resolve(packageRoot, "src",),];
+		const buildMtimeMs = statSync(resolve(packageRoot, "dist", "build-metadata.json")).mtimeMs;
+		const pending = [resolve(packageRoot, "src")];
 		while (pending.length > 0) {
 			const path = pending.pop();
 			if (!path) break;
-			const stat = statSync(path,);
+			const stat = statSync(path);
 			if (stat.mtimeMs > buildMtimeMs) return true;
 			if (!stat.isDirectory()) continue;
-			for (const entry of readdirSync(path, { withFileTypes: true, },)) {
+			for (const entry of readdirSync(path, { withFileTypes: true })) {
 				if (entry.isDirectory() || entry.isFile()) {
-					pending.push(resolve(path, entry.name,),);
+					pending.push(resolve(path, entry.name));
 				}
 			}
 		}
@@ -207,18 +206,17 @@ export function buildVersionPayload(input: {
 	buildRevision: string | undefined;
 	sourceNewerThanBuild?: boolean;
 	runtime: CliRuntime;
-},): CliVersionPayload {
+}): CliVersionPayload {
 	const isDist = input.loadSource === "dist";
 	// Source execution never claims a build revision, even if the environment
 	// happens to carry one.
 	const buildRevision = isDist && input.buildRevision ? input.buildRevision : null;
-	const staleBuild = isDist
-		&& (
-			(buildRevision !== null
-				&& input.checkoutFullRevision !== undefined
-				&& input.checkoutFullRevision !== buildRevision)
-			|| input.sourceNewerThanBuild === true
-		);
+	const staleBuild =
+		isDist &&
+		((buildRevision !== null &&
+			input.checkoutFullRevision !== undefined &&
+			input.checkoutFullRevision !== buildRevision) ||
+			input.sourceNewerThanBuild === true);
 	return {
 		version: input.packageVersion,
 		gitRevision: input.checkoutRevision ?? null,
@@ -230,8 +228,8 @@ export function buildVersionPayload(input: {
 }
 
 export const PACKAGE_ROOT = findPackageRoot();
-export const CLI_VERSION = packageVersion(PACKAGE_ROOT,);
-export const CLI_GIT_REVISION = gitRevision(PACKAGE_ROOT,);
+export const CLI_VERSION = packageVersion(PACKAGE_ROOT);
+export const CLI_GIT_REVISION = gitRevision(PACKAGE_ROOT);
 export const AGENT_CONTRACT_VERSION = 8;
 export const JSON_SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema";
 export const AGENT_CONTRACT_SCHEMA_ID =
@@ -246,14 +244,14 @@ export function cliVersionResult(): CliVersionPayload {
 	return buildVersionPayload({
 		packageVersion: CLI_VERSION,
 		checkoutRevision: CLI_GIT_REVISION,
-		checkoutFullRevision: gitFullRevision(PACKAGE_ROOT,),
+		checkoutFullRevision: gitFullRevision(PACKAGE_ROOT),
 		loadSource,
-		buildRevision: isFullRevision(envBuildRevision,)
+		buildRevision: isFullRevision(envBuildRevision)
 			? envBuildRevision
-			: (loadSource === "dist" ? buildMetadataRevision(PACKAGE_ROOT,) : undefined),
-		sourceNewerThanBuild: loadSource === "dist"
-			? sourceTreeNewerThanBuild(PACKAGE_ROOT,)
-			: false,
+			: loadSource === "dist"
+				? buildMetadataRevision(PACKAGE_ROOT)
+				: undefined,
+		sourceNewerThanBuild: loadSource === "dist" ? sourceTreeNewerThanBuild(PACKAGE_ROOT) : false,
 		runtime: "bun",
-	},);
+	});
 }

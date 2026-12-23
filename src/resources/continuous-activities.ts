@@ -1,4 +1,4 @@
-import { BaseResource, } from "./base.js";
+import { BaseResource } from "./base.js";
 
 export interface ContinuousActivityListItem extends Record<string, unknown> {
 	projectKey: string;
@@ -21,17 +21,15 @@ export type ContinuousActivityStartResult = Record<string, unknown>;
 
 export class ContinuousActivitiesResource extends BaseResource {
 	/** List continuous activities in a project, including their definitions and states. */
-	async list(projectKey?: string,): Promise<ContinuousActivityListItem[]> {
+	async list(projectKey?: string): Promise<ContinuousActivityListItem[]> {
 		return this.client.get<ContinuousActivityListItem[]>(
-			`/public/api/projects/${this.enc(projectKey,)}/continuous-activities/`,
+			`/public/api/projects/${this.enc(projectKey)}/continuous-activities/`,
 		);
 	}
 
 	/** Get the current status of a continuous recipe activity. */
-	async getStatus(recipeId: string, projectKey?: string,): Promise<ContinuousActivityStatus> {
-		return this.client.get<ContinuousActivityStatus>(
-			`${this.activityPath(recipeId, projectKey,)}/`,
-		);
+	async getStatus(recipeId: string, projectKey?: string): Promise<ContinuousActivityStatus> {
+		return this.client.get<ContinuousActivityStatus>(`${this.activityPath(recipeId, projectKey)}/`);
 	}
 
 	/** Start a continuous recipe activity. */
@@ -41,20 +39,20 @@ export class ContinuousActivitiesResource extends BaseResource {
 		projectKey?: string,
 	): Promise<ContinuousActivityStartResult> {
 		return this.client.post<ContinuousActivityStartResult>(
-			`${this.activityPath(recipeId, projectKey,)}/start`,
+			`${this.activityPath(recipeId, projectKey)}/start`,
 			loop ?? {},
 		);
 	}
 
 	/** Stop a continuous recipe activity. */
-	async stop(recipeId: string, projectKey?: string,): Promise<void> {
-		await this.getStatus(recipeId, projectKey,);
-		await this.client.postText(`${this.activityPath(recipeId, projectKey,)}/stop`,);
+	async stop(recipeId: string, projectKey?: string): Promise<void> {
+		await this.getStatus(recipeId, projectKey);
+		await this.client.postText(`${this.activityPath(recipeId, projectKey)}/stop`);
 	}
 
-	private activityPath(recipeId: string, projectKey?: string,): string {
-		return `/public/api/projects/${this.enc(projectKey,)}/continuous-activities/${
-			encodeURIComponent(recipeId,)
-		}`;
+	private activityPath(recipeId: string, projectKey?: string): string {
+		return `/public/api/projects/${this.enc(projectKey)}/continuous-activities/${encodeURIComponent(
+			recipeId,
+		)}`;
 	}
 }

@@ -1,10 +1,10 @@
-import type { DataikuClient, } from "../../client.js";
-import { ClientValidationError, } from "../../errors.js";
-import type { FlowZoneItemInput, } from "../../resources/flow-zones.js";
-import type { FlowZone, FlowZonePosition, } from "../../schemas.js";
-import { deepMerge, } from "../../utils/deep-merge.js";
-import { asRecord, } from "../../utils/records.js";
-import { executionMode, } from "../flags.js";
+import type { DataikuClient } from "../../client.js";
+import { ClientValidationError } from "../../errors.js";
+import type { FlowZoneItemInput } from "../../resources/flow-zones.js";
+import type { FlowZone, FlowZonePosition } from "../../schemas.js";
+import { deepMerge } from "../../utils/deep-merge.js";
+import { asRecord } from "../../utils/records.js";
+import { executionMode } from "../flags.js";
 import {
 	applyFlowZoneUnits,
 	ensureFlowZonePlanTarget,
@@ -30,17 +30,17 @@ import {
 	throwFlowZoneValidationError,
 	validateFlowZoneOrganizeObjects,
 } from "../helpers/flow-zone.js";
-import { enqueueCliWarning, readIfExists, skipResult, } from "../output.js";
-import { commandUsage, withUsage, } from "../syntax.js";
-import type { CommandMeta, } from "../types.js";
-import { requireArgs, UsageError, } from "../usage.js";
+import { enqueueCliWarning, readIfExists, skipResult } from "../output.js";
+import { commandUsage, withUsage } from "../syntax.js";
+import type { CommandMeta } from "../types.js";
+import { requireArgs, UsageError } from "../usage.js";
 
-const ZONE_OBJECT_IDS = { type: "array", items: { type: "string", minLength: 1, }, };
+const ZONE_OBJECT_IDS = { type: "array", items: { type: "string", minLength: 1 } };
 
 /** JSON Schema of the `flow-zone organize` plan, as parsed by `parseFlowZoneOrganizePlan`. */
 const FLOW_ZONE_ORGANIZE_PLAN_SCHEMA: Record<string, unknown> = {
 	type: "object",
-	required: ["zones",],
+	required: ["zones"],
 	properties: {
 		topologyFingerprint: {
 			type: "string",
@@ -52,15 +52,18 @@ const FLOW_ZONE_ORGANIZE_PLAN_SCHEMA: Record<string, unknown> = {
 			type: "array",
 			items: {
 				type: "object",
-				anyOf: [{ required: ["id",], }, { required: ["name",], },],
+				anyOf: [{ required: ["id"] }, { required: ["name"] }],
 				properties: {
-					id: { type: "string", description: "Existing zone id (alias zoneId); matched before name.", },
-					name: { type: "string", description: "Zone name; required to create a zone.", },
-					color: { type: "string", pattern: "^#[0-9a-fA-F]{6}$", },
+					id: {
+						type: "string",
+						description: "Existing zone id (alias zoneId); matched before name.",
+					},
+					name: { type: "string", description: "Zone name; required to create a zone." },
+					color: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
 					position: {
 						type: "object",
-						required: ["x", "y",],
-						properties: { x: { type: "number", }, y: { type: "number", }, },
+						required: ["x", "y"],
+						properties: { x: { type: "number" }, y: { type: "number" } },
 						description:
 							"Applied when the zone is created; moving an existing zone requires --recreate-on-move.",
 					},
@@ -70,17 +73,17 @@ const FLOW_ZONE_ORGANIZE_PLAN_SCHEMA: Record<string, unknown> = {
 							"Alias objects. Each entry is TYPE:ID or {objectType|type, objectId|id|name, projectKey?}.",
 						items: {
 							anyOf: [
-								{ type: "string", pattern: "^[A-Z_]+:.+$", },
+								{ type: "string", pattern: "^[A-Z_]+:.+$" },
 								{
 									type: "object",
 									properties: {
-										object: { type: "string", },
-										objectType: { type: "string", },
-										type: { type: "string", },
-										objectId: { type: "string", },
-										id: { type: "string", },
-										name: { type: "string", },
-										projectKey: { type: "string", },
+										object: { type: "string" },
+										objectType: { type: "string" },
+										type: { type: "string" },
+										objectId: { type: "string" },
+										id: { type: "string" },
+										name: { type: "string" },
+										projectKey: { type: "string" },
 									},
 								},
 							],
@@ -108,13 +111,13 @@ const FLOW_ZONE_ORGANIZE_PLAN_SCHEMA: Record<string, unknown> = {
 async function readManualPositioning(
 	c: DataikuClient,
 	projectKey: string | undefined,
-): Promise<{ manual?: boolean; error?: string; }> {
+): Promise<{ manual?: boolean; error?: string }> {
 	try {
-		const settings = asRecord(await c.projects.getSettings(projectKey,),);
-		const display = asRecord(asRecord(settings?.settings,)?.flowDisplaySettings,);
-		return { manual: display?.zonesManualPositioning === true, };
+		const settings = asRecord(await c.projects.getSettings(projectKey));
+		const display = asRecord(asRecord(settings?.settings)?.flowDisplaySettings);
+		return { manual: display?.zonesManualPositioning === true };
 	} catch (error) {
-		return { error: error instanceof Error ? error.message.split("\n",)[0] : String(error,), };
+		return { error: error instanceof Error ? error.message.split("\n")[0] : String(error) };
 	}
 }
 
@@ -124,21 +127,21 @@ async function setManualPositioning(
 	projectKey: string | undefined,
 	manual: boolean,
 ): Promise<void> {
-	const current = await c.projects.getSettings(projectKey,);
-	const settings = asRecord(current.settings,) ?? {};
+	const current = await c.projects.getSettings(projectKey);
+	const settings = asRecord(current.settings) ?? {};
 	await c.projects.setSettings(projectKey, {
 		...current,
 		settings: {
 			...settings,
 			flowDisplaySettings: {
-				...asRecord(settings.flowDisplaySettings,),
+				...asRecord(settings.flowDisplaySettings),
 				zonesManualPositioning: manual,
 			},
 		},
-	},);
+	});
 }
 
-function enableManualPositioningCommand(projectKey: string | undefined,): string {
+function enableManualPositioningCommand(projectKey: string | undefined): string {
 	return `dss project settings-set --data '{"settings":{"flowDisplaySettings":{"zonesManualPositioning":true}}}'${
 		projectKey ? ` --project-key ${projectKey}` : ""
 	}`;
@@ -146,29 +149,30 @@ function enableManualPositioningCommand(projectKey: string | undefined,): string
 
 export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zone", {
 	list: {
-		handler: async (c, _a, f,) => {
-			const zones = await c.flowZones.list(f["project-key"] as string | undefined,);
+		handler: async (c, _a, f) => {
+			const zones = await c.flowZones.list(f["project-key"] as string | undefined);
 			if (f["summary"] !== true) return zones;
-			const objects = flowZoneMoveItems(f,);
+			const objects = flowZoneMoveItems(f);
 			const object = objects.length === 1 ? objects[0] : undefined;
-			return zones.map((zone,) => flowZoneSummary(zone, object,),);
+			return zones.map((zone) => flowZoneSummary(zone, object));
 		},
 		description: "List flow zones in a project, optionally as compact summaries.",
-		examples: ["dss flow-zone list", "dss flow-zone list --summary --object RECIPE:compute_orders",],
+		examples: ["dss flow-zone list", "dss flow-zone list --summary --object RECIPE:compute_orders"],
 	},
 	find: {
-		handler: async (c, a, f,) => {
-			const zones = await c.flowZones.list(f["project-key"] as string | undefined,);
-			const objects = flowZoneMoveItems(f,);
+		handler: async (c, a, f) => {
+			const zones = await c.flowZones.list(f["project-key"] as string | undefined);
+			const objects = flowZoneMoveItems(f);
 			const query = a[0]?.trim();
 			if (query && objects.length === 0) {
 				const normalized = query.toLowerCase();
 				return zones
-					.filter((zone,) =>
-						zone.id.toLowerCase().includes(normalized,)
-						|| zone.name.toLowerCase().includes(normalized,),
+					.filter(
+						(zone) =>
+							zone.id.toLowerCase().includes(normalized) ||
+							zone.name.toLowerCase().includes(normalized),
 					)
-					.map((zone,) => flowZoneDetailSummary(zone,),);
+					.map((zone) => flowZoneDetailSummary(zone));
 			}
 			if (objects.length !== 1) {
 				throw new UsageError(
@@ -177,8 +181,8 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 			}
 			const object = objects[0];
 			return zones
-				.filter((zone,) => flowZoneContains(zone, object,),)
-				.map((zone,) => flowZoneSummary(zone, object,),);
+				.filter((zone) => flowZoneContains(zone, object))
+				.map((zone) => flowZoneSummary(zone, object));
 		},
 		description: "Find flow zones by name/id or by contained flow object.",
 		examples: [
@@ -188,41 +192,41 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 		],
 	},
 	get: {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("flow-zone", "get",),);
-			return c.flowZones.get(flowZoneId(a[0],), f["project-key"] as string | undefined,);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("flow-zone", "get"));
+			return c.flowZones.get(flowZoneId(a[0]), f["project-key"] as string | undefined);
 		},
 		description: "Get a flow zone by id.",
-		examples: ["dss flow-zone get ZONE_ID",],
+		examples: ["dss flow-zone get ZONE_ID"],
 	},
 	create: {
-		handler: async (c, _a, f,) => {
+		handler: async (c, _a, f) => {
 			const pk = f["project-key"] as string | undefined;
-			const name = flowZoneName(f["name"],);
+			const name = flowZoneName(f["name"]);
 			const payload = {
 				name,
-				color: flowZoneColor(f["color"],),
+				color: flowZoneColor(f["color"]),
 				projectKey: pk,
 			};
-			if (f["if-not-exists"] === true || executionMode(f,).dryRun) {
-				const list = await c.flowZones.list(pk,);
-				const existing = list.find((zone,) => zone.name === name,);
-				if (existing && f["if-not-exists"] === true && !executionMode(f,).dryRun) {
-					return skipResult("flow-zone", existing.id, "exists", { current: existing, },);
+			if (f["if-not-exists"] === true || executionMode(f).dryRun) {
+				const list = await c.flowZones.list(pk);
+				const existing = list.find((zone) => zone.name === name);
+				if (existing && f["if-not-exists"] === true && !executionMode(f).dryRun) {
+					return skipResult("flow-zone", existing.id, "exists", { current: existing });
 				}
-				if (executionMode(f,).dryRun) {
+				if (executionMode(f).dryRun) {
 					return {
 						dryRun: true,
 						action: "create",
 						resource: "flow-zone",
 						name,
 						payload,
-						...(existing ? { current: existing, } : {}),
+						...(existing ? { current: existing } : {}),
 					};
 				}
 			}
-			const created = await c.flowZones.create(payload,);
-			return { created: created.id, resource: "flow-zone", ...created, };
+			const created = await c.flowZones.create(payload);
+			return { created: created.id, resource: "flow-zone", ...created };
 		},
 		description: "Create a flow zone.",
 		examples: [
@@ -231,43 +235,43 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 		],
 	},
 	update: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("flow-zone", "update",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("flow-zone", "update"));
 			if (typeof f["name"] !== "string" && typeof f["color"] !== "string") {
-				throw new UsageError("--name and/or --color is required.",);
+				throw new UsageError("--name and/or --color is required.");
 			}
-			const zoneId = flowZoneId(a[0],);
+			const zoneId = flowZoneId(a[0]);
 			const pk = f["project-key"] as string | undefined;
 			const patch = {
-				name: typeof f["name"] === "string" ? flowZoneName(f["name"],) : undefined,
-				color: flowZoneColor(f["color"],),
+				name: typeof f["name"] === "string" ? flowZoneName(f["name"]) : undefined,
+				color: flowZoneColor(f["color"]),
 				projectKey: pk,
 			};
-			if (executionMode(f,).dryRun) {
-				const current = await c.flowZones.get(zoneId, pk,);
-				const next = deepMerge(current, patch,);
-				return { dryRun: true, action: "update", resource: "flow-zone", id: zoneId, current, next, };
+			if (executionMode(f).dryRun) {
+				const current = await c.flowZones.get(zoneId, pk);
+				const next = deepMerge(current, patch);
+				return { dryRun: true, action: "update", resource: "flow-zone", id: zoneId, current, next };
 			}
-			return c.flowZones.update(zoneId, patch,);
+			return c.flowZones.update(zoneId, patch);
 		},
 		description: "Update flow zone settings.",
-		examples: ["dss flow-zone update ZONE_ID --name Exports --color '#2ab1ac' --dry-run",],
+		examples: ["dss flow-zone update ZONE_ID --name Exports --color '#2ab1ac' --dry-run"],
 	},
 	delete: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("flow-zone", "delete",),);
-			const zoneId = flowZoneId(a[0],);
-			if (executionMode(f,).dryRun || f["if-exists"] === true) {
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("flow-zone", "delete"));
+			const zoneId = flowZoneId(a[0]);
+			if (executionMode(f).dryRun || f["if-exists"] === true) {
 				const current = await readIfExists(() =>
-					c.flowZones.get(zoneId, f["project-key"] as string | undefined,),
+					c.flowZones.get(zoneId, f["project-key"] as string | undefined),
 				);
-				if (!current) return skipResult("flow-zone", zoneId, "missing",);
-				if (executionMode(f,).dryRun) {
-					return { dryRun: true, action: "delete", resource: "flow-zone", id: zoneId, current, };
+				if (!current) return skipResult("flow-zone", zoneId, "missing");
+				if (executionMode(f).dryRun) {
+					return { dryRun: true, action: "delete", resource: "flow-zone", id: zoneId, current };
 				}
 			}
-			await c.flowZones.delete(zoneId, f["project-key"] as string | undefined,);
-			return { deleted: zoneId, resource: "flow-zone", };
+			await c.flowZones.delete(zoneId, f["project-key"] as string | undefined);
+			return { deleted: zoneId, resource: "flow-zone" };
 		},
 		description: "Delete a flow zone. DSS moves zone items back to the default zone.",
 		examples: [
@@ -276,22 +280,22 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 		],
 	},
 	move: {
-		handler: async (c, a, f,) => {
+		handler: async (c, a, f) => {
 			const pk = f["project-key"] as string | undefined;
-			const zoneId = a[0] ? flowZoneId(a[0],) : await resolveFlowZoneIdFromFlags(c, f, pk,);
+			const zoneId = a[0] ? flowZoneId(a[0]) : await resolveFlowZoneIdFromFlags(c, f, pk);
 			if (!zoneId) {
 				throw new UsageError(
-					`A zone id or --zone/--zone-id is required. Usage: ${commandUsage("flow-zone", "move",)}`,
+					`A zone id or --zone/--zone-id is required. Usage: ${commandUsage("flow-zone", "move")}`,
 				);
 			}
-			const items = flowZoneMoveItems(f,);
+			const items = flowZoneMoveItems(f);
 			if (items.length === 0) {
 				throw new UsageError(
 					"At least one object is required. Use --dataset, --recipe, --folder, or --object TYPE:ID.",
 				);
 			}
 
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "move",
@@ -300,7 +304,7 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 					items,
 				};
 			}
-			return c.flowZones.moveItems(zoneId, items, pk,);
+			return c.flowZones.moveItems(zoneId, items, pk);
 		},
 		description:
 			"Move datasets, recipes, managed folders, or other flow objects into a zone by id or --zone name.",
@@ -312,98 +316,99 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 		],
 	},
 	plan: {
-		handler: async (c, _a, f,) => {
+		handler: async (c, _a, f) => {
 			const pk = f["project-key"] as string | undefined;
-			const [zones, { graph, topologyFingerprint, },] = await Promise.all([
-				c.flowZones.list(pk,),
-				c.projects.flowTopology(pk,),
-			],);
+			const [zones, { graph, topologyFingerprint }] = await Promise.all([
+				c.flowZones.list(pk),
+				c.projects.flowTopology(pk),
+			]);
 			return {
-				...flowZonePlanFromZones(zones, topologyFingerprint,),
-				unassigned: flowZoneUnassignedItems(graph, zones,),
+				...flowZonePlanFromZones(zones, topologyFingerprint),
+				unassigned: flowZoneUnassignedItems(graph, zones),
 			};
 		},
 		description:
 			"Export current visual flow-zone organization as an organize-compatible plan. `unassigned` lists default-zone recipes and source objects still to place (recipe outputs follow their recipe); organize ignores it.",
-		examples: ["dss flow-zone plan --project-key MYPROJ",],
+		examples: ["dss flow-zone plan --project-key MYPROJ"],
 	},
 	organize: {
-		handler: async (c, _a, f,) => {
-			const usage = commandUsage("flow-zone", "organize",);
+		handler: async (c, _a, f) => {
+			const usage = commandUsage("flow-zone", "organize");
 			const pk = f["project-key"] as string | undefined;
-			const parsed = readFlowZoneOrganizePlan(f, usage,);
+			const parsed = readFlowZoneOrganizePlan(f, usage);
 			const sync = f["sync"] === true;
 			const validateObjects = f["validate-objects"] === true;
 			const recreateOnMove = f["recreate-on-move"] === true;
-			const [zones, { graph, topologyFingerprint, },] = await Promise.all([
-				c.flowZones.list(pk,),
-				c.projects.flowTopology(pk,),
-			],);
+			const [zones, { graph, topologyFingerprint }] = await Promise.all([
+				c.flowZones.list(pk),
+				c.projects.flowTopology(pk),
+			]);
 			if (parsed.topologyFingerprint && parsed.topologyFingerprint !== topologyFingerprint) {
 				throw new ClientValidationError(
 					"Flow topology changed after this visual organization plan was generated.",
 					"assertion_failed",
 					"Regenerate the plan with dss flow-zone plan, then review it before applying.",
-					{ expected: parsed.topologyFingerprint, actual: topologyFingerprint, },
+					{ expected: parsed.topologyFingerprint, actual: topologyFingerprint },
 				);
 			}
-			const plan = applyFlowZoneUnits(parsed, graph, zones, pk,);
-			const plannedItemKeys = flowZonePlanItemKeys(plan,);
-			const targets = plan.zones.map((zonePlan,) => ({
+			const plan = applyFlowZoneUnits(parsed, graph, zones, pk);
+			const plannedItemKeys = flowZonePlanItemKeys(plan);
+			const targets = plan.zones.map((zonePlan) => ({
 				zonePlan,
-				existing: findFlowZoneForPlan(zones, zonePlan,),
-			}),);
-			const planned = targets.map(({ zonePlan, existing, },) =>
-				flowZoneOrganizeStep(zonePlan, existing, sync, plannedItemKeys,),
+				existing: findFlowZoneForPlan(zones, zonePlan),
+			}));
+			const planned = targets.map(({ zonePlan, existing }) =>
+				flowZoneOrganizeStep(zonePlan, existing, sync, plannedItemKeys),
 			);
-			const repositions = targets.flatMap(({ zonePlan, existing, },) => {
-				const requestedPosition = existing && flowZoneRepositionTarget(zonePlan, existing,);
+			const repositions = targets.flatMap(({ zonePlan, existing }) => {
+				const requestedPosition = existing && flowZoneRepositionTarget(zonePlan, existing);
 				return requestedPosition
-					? [{ ...flowZoneSummary(existing,), position: existing.position, requestedPosition, },]
+					? [{ ...flowZoneSummary(existing), position: existing.position, requestedPosition }]
 					: [];
-			},);
+			});
 			if (repositions.length > 0 && !recreateOnMove) {
 				throw new ClientValidationError(
 					`DSS cannot move ${repositions.length} existing flow zone(s): its API applies a zone position only when the zone is created.`,
 					"validation_failed",
 					"Drop position from those zones, or pass --recreate-on-move to replace each with a new zone at the requested position (items, shared items, and metadata carry over; the zone id changes, so update scenarios that build the zone by id).",
-					{ zones: repositions, },
+					{ zones: repositions },
 				);
 			}
 			const validation = validateObjects
-				? await validateFlowZoneOrganizeObjects(c, plan, pk,)
+				? await validateFlowZoneOrganizeObjects(c, plan, pk)
 				: undefined;
-			if (validation) throwFlowZoneValidationError(validation,);
-			const writesPositions = repositions.length > 0
-				|| targets.some(({ zonePlan, existing, },) => !existing && zonePlan.position !== undefined,);
-			const positioning = writesPositions ? await readManualPositioning(c, pk,) : undefined;
+			if (validation) throwFlowZoneValidationError(validation);
+			const writesPositions =
+				repositions.length > 0 ||
+				targets.some(({ zonePlan, existing }) => !existing && zonePlan.position !== undefined);
+			const positioning = writesPositions ? await readManualPositioning(c, pk) : undefined;
 			if (positioning?.error !== undefined) {
 				enqueueCliWarning({
 					code: "zone_manual_positioning_unverified",
-					message:
-						`Could not read project settings (${positioning.error}). DSS stores a zone position only when manual zone positioning is off at creation, and draws it only when it is on.`,
-					hint: enableManualPositioningCommand(pk,),
-				},);
+					message: `Could not read project settings (${positioning.error}). DSS stores a zone position only when manual zone positioning is off at creation, and draws it only when it is on.`,
+					hint: enableManualPositioningCommand(pk),
+				});
 			} else if (positioning?.manual === false) {
 				enqueueCliWarning({
 					code: "zone_manual_positioning_disabled",
 					message:
 						"This plan sets zone positions, but the project's manual zone positioning is off, so DSS lays zones out automatically and the positions do not show.",
-					hint: enableManualPositioningCommand(pk,),
-				},);
+					hint: enableManualPositioningCommand(pk),
+				});
 			}
 			// With manual positioning on, DSS auto-places new zones and drops the
 			// requested position, so it is switched off while zones are created.
 			const suspendManualPositioning = positioning?.manual === true;
-			const positionReport = positioning?.error === undefined && positioning
-				? { manualPositioning: positioning.manual, suspendManualPositioning, }
-				: {};
-			const itemCount = plan.zones.reduce((count, zonePlan,) => count + zonePlan.items.length, 0,);
-			const pruneItemCount = planned.reduce((count, step,) => {
-				const pruneItems = Array.isArray(step.pruneItems,) ? step.pruneItems : [];
+			const positionReport =
+				positioning?.error === undefined && positioning
+					? { manualPositioning: positioning.manual, suspendManualPositioning }
+					: {};
+			const itemCount = plan.zones.reduce((count, zonePlan) => count + zonePlan.items.length, 0);
+			const pruneItemCount = planned.reduce((count, step) => {
+				const pruneItems = Array.isArray(step.pruneItems) ? step.pruneItems : [];
 				return count + pruneItems.length;
-			}, 0,);
-			if (executionMode(f,).dryRun) {
+			}, 0);
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "organize",
@@ -417,81 +422,93 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 					itemCount,
 					pruneItemCount,
 					...positionReport,
-					...(validation ? { validation, } : {}),
+					...(validation ? { validation } : {}),
 					planned,
 				};
 			}
 
-			const currentZones = [...zones,];
+			const currentZones = [...zones];
 			const created: FlowZone[] = [];
 			const updated: FlowZone[] = [];
-			const recreated: Array<{ replacedZoneId: string; zone: FlowZone; }> = [];
-			const moved: Array<{ zoneId: string; name: string; items: FlowZoneItemInput[]; }> = [];
-			const pruned: Array<
-				{ zoneId: "default"; fromZoneId: string; name: string; items: FlowZoneItemInput[]; }
-			> = [];
-			const positionsNotApplied: Array<
-				{ zoneId: string; name: string; requested: FlowZonePosition; stored: unknown; }
-			> = [];
-			const checkPosition = (zone: FlowZone, requested: FlowZonePosition | undefined,) => {
-				if (requested && !flowZoneSamePosition(flowZoneCurrentPosition(zone,), requested,)) {
+			const recreated: Array<{ replacedZoneId: string; zone: FlowZone }> = [];
+			const moved: Array<{ zoneId: string; name: string; items: FlowZoneItemInput[] }> = [];
+			const pruned: Array<{
+				zoneId: "default";
+				fromZoneId: string;
+				name: string;
+				items: FlowZoneItemInput[];
+			}> = [];
+			const positionsNotApplied: Array<{
+				zoneId: string;
+				name: string;
+				requested: FlowZonePosition;
+				stored: unknown;
+			}> = [];
+			const checkPosition = (zone: FlowZone, requested: FlowZonePosition | undefined) => {
+				if (requested && !flowZoneSamePosition(flowZoneCurrentPosition(zone), requested)) {
 					positionsNotApplied.push({
 						zoneId: zone.id,
 						name: zone.name,
 						requested,
 						stored: zone.position,
-					},);
+					});
 				}
 			};
 
 			let failure: unknown;
-			if (suspendManualPositioning) await setManualPositioning(c, pk, false,);
+			if (suspendManualPositioning) await setManualPositioning(c, pk, false);
 			try {
 				for (const zonePlan of plan.zones) {
-					let zone = findFlowZoneForPlan(currentZones, zonePlan,);
-					ensureFlowZonePlanTarget(zonePlan, zone,);
-					const moveItems = flowZoneMoveDelta(zone, zonePlan.items,);
-					const pruneItems = sync ? flowZonePruneItems(zone, plannedItemKeys,) : [];
+					let zone = findFlowZoneForPlan(currentZones, zonePlan);
+					ensureFlowZonePlanTarget(zonePlan, zone);
+					const moveItems = flowZoneMoveDelta(zone, zonePlan.items);
+					const pruneItems = sync ? flowZonePruneItems(zone, plannedItemKeys) : [];
 					if (!zone) {
 						zone = await c.flowZones.create({
 							name: zonePlan.name!,
 							color: zonePlan.color,
 							position: zonePlan.position,
 							projectKey: pk,
-						},);
-						currentZones.push(zone,);
-						created.push(zone,);
-						checkPosition(zone, zonePlan.position,);
+						});
+						currentZones.push(zone);
+						created.push(zone);
+						checkPosition(zone, zonePlan.position);
 					} else {
 						const name = zonePlan.name && zonePlan.name !== zone.name ? zonePlan.name : undefined;
-						const color = zonePlan.color && zonePlan.color !== zone.color ? zonePlan.color : undefined;
+						const color =
+							zonePlan.color && zonePlan.color !== zone.color ? zonePlan.color : undefined;
 						const replacedId = zone.id;
-						const position = flowZoneRepositionTarget(zonePlan, zone,);
+						const position = flowZoneRepositionTarget(zonePlan, zone);
 						if (position) {
 							const result = await c.flowZones.recreate(replacedId, {
 								position,
 								name,
 								color,
 								projectKey: pk,
-							},);
+							});
 							zone = result.zone;
-							recreated.push(result,);
-							checkPosition(zone, position,);
+							recreated.push(result);
+							checkPosition(zone, position);
 						} else if (name !== undefined || color !== undefined) {
-							zone = await c.flowZones.update(replacedId, { name, color, projectKey: pk, },);
-							updated.push(zone,);
+							zone = await c.flowZones.update(replacedId, { name, color, projectKey: pk });
+							updated.push(zone);
 						}
-						const index = currentZones.findIndex((candidate,) => candidate.id === replacedId,);
+						const index = currentZones.findIndex((candidate) => candidate.id === replacedId);
 						if (index !== -1) currentZones[index] = zone;
 					}
 
 					if (moveItems.length > 0) {
-						await c.flowZones.moveItems(zone.id, moveItems, pk,);
-						moved.push({ zoneId: zone.id, name: zone.name, items: moveItems, },);
+						await c.flowZones.moveItems(zone.id, moveItems, pk);
+						moved.push({ zoneId: zone.id, name: zone.name, items: moveItems });
 					}
 					if (pruneItems.length > 0) {
-						await c.flowZones.moveItems("default", pruneItems, pk,);
-						pruned.push({ zoneId: "default", fromZoneId: zone.id, name: zone.name, items: pruneItems, },);
+						await c.flowZones.moveItems("default", pruneItems, pk);
+						pruned.push({
+							zoneId: "default",
+							fromZoneId: zone.id,
+							name: zone.name,
+							items: pruneItems,
+						});
 					}
 				}
 			} catch (error) {
@@ -499,26 +516,26 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 			}
 			if (suspendManualPositioning) {
 				try {
-					await setManualPositioning(c, pk, true,);
+					await setManualPositioning(c, pk, true);
 				} catch (restoreError) {
 					throw new ClientValidationError(
 						"Manual zone positioning was switched off to place zones and could not be switched back on.",
 						"ambiguous_outcome",
-						enableManualPositioningCommand(pk,),
-						failure instanceof Error ? { organizeError: failure.message, } : undefined,
-						{ cause: restoreError, },
+						enableManualPositioningCommand(pk),
+						failure instanceof Error ? { organizeError: failure.message } : undefined,
+						{ cause: restoreError },
 					);
 				}
 			}
 			if (failure !== undefined) throw failure;
 
-			const topologyFingerprintAfter = await c.projects.topologyFingerprint(pk,);
+			const topologyFingerprintAfter = await c.projects.topologyFingerprint(pk);
 			if (topologyFingerprintAfter !== topologyFingerprint) {
 				throw new ClientValidationError(
 					"Visual flow-zone changes modified flow topology.",
 					"assertion_failed",
 					"Inspect the flow before applying any further organization changes.",
-					{ before: topologyFingerprint, after: topologyFingerprintAfter, },
+					{ before: topologyFingerprint, after: topologyFingerprintAfter },
 				);
 			}
 			if (positionsNotApplied.length > 0) {
@@ -528,11 +545,11 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 					"Items were organized; inspect the zones with dss flow-zone list.",
 					{
 						positionsNotApplied,
-						created: created.map((zone,) => zone.id,),
-						recreated: recreated.map(({ replacedZoneId, zone, },) => ({
+						created: created.map((zone) => zone.id),
+						recreated: recreated.map(({ replacedZoneId, zone }) => ({
 							replacedZoneId,
 							zoneId: zone.id,
-						}),),
+						})),
 					},
 				);
 			}
@@ -574,11 +591,11 @@ export const flowZoneCommands: Record<string, CommandMeta> = withUsage("flow-zon
 		},
 	},
 	graph: {
-		handler: (c, a, f,) => {
-			const id = a[0] === undefined ? undefined : flowZoneId(a[0],);
-			return c.flowZones.graph(id, f["project-key"] as string | undefined,);
+		handler: (c, a, f) => {
+			const id = a[0] === undefined ? undefined : flowZoneId(a[0]);
+			return c.flowZones.graph(id, f["project-key"] as string | undefined);
 		},
 		description: "Get the full flow graph or the graph for a single flow zone.",
-		examples: ["dss flow-zone graph", "dss flow-zone graph ZONE_ID",],
+		examples: ["dss flow-zone graph", "dss flow-zone graph ZONE_ID"],
 	},
-},);
+});

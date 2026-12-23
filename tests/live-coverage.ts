@@ -1,12 +1,12 @@
-import { commandActionSummary, } from "../src/cli/contract.js";
-import type { CaseResult, } from "./live-context.js";
+import { commandActionSummary } from "../src/cli/contract.js";
+import type { CaseResult } from "./live-context.js";
 
 /** Explicit reviewed inventory. New actions must be classified, not silently absorbed by a resource wildcard. */
 export const LIVE_COVERAGE_CATALOGUE: Record<
 	string,
-	{ profile: string; reason: string; actions: readonly string[]; }
+	{ profile: string; reason: string; actions: readonly string[] }
 > = {
-	"admin": {
+	admin: {
 		profile: "infrastructure",
 		reason:
 			"Instance administration requires separate authorization; project tests must not alter shared settings, licenses, or variables.",
@@ -43,23 +43,23 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 	"model-comparison": {
 		profile: "ml",
 		reason: "Requires a project with comparable trained models.",
-		actions: ["list", "get", "create", "update", "delete",],
+		actions: ["list", "get", "create", "update", "delete"],
 	},
 	"evaluation-comparison": {
 		profile: "ml",
 		reason: "Requires compatible model evaluations in the project.",
-		actions: ["list", "get", "create", "update", "delete",],
+		actions: ["list", "get", "create", "update", "delete"],
 	},
 	"feature-store": {
 		profile: "infrastructure",
 		reason: "Requires access to the DSS instance feature store.",
-		actions: ["list-feature-groups",],
+		actions: ["list-feature-groups"],
 	},
-	"project": {
-		"profile": "core",
-		"reason":
+	project: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"create",
 			"delete",
 			"diagnose",
@@ -85,24 +85,17 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"testing-status",
 		],
 	},
-	"analysis": {
-		"profile": "ml",
-		"reason":
+	analysis: {
+		profile: "ml",
+		reason:
 			"Requires a DSS Visual ML license and training runtime; uncovered actions need an asserted lifecycle scenario.",
-		"actions": [
-			"create",
-			"delete",
-			"get",
-			"list",
-			"list-ml-tasks",
-			"update",
-		],
+		actions: ["create", "delete", "get", "list", "list-ml-tasks", "update"],
 	},
 	"ml-task": {
-		"profile": "ml",
-		"reason":
+		profile: "ml",
+		reason:
 			"Requires a DSS Visual ML license and training runtime; uncovered actions need an asserted lifecycle scenario.",
-		"actions": [
+		actions: [
 			"compute-diagnostics",
 			"create",
 			"create-for-dataset",
@@ -129,10 +122,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"saved-model": {
-		"profile": "ml",
-		"reason":
+		profile: "ml",
+		reason:
 			"Requires a DSS Visual ML license and training runtime; uncovered actions need an asserted lifecycle scenario.",
-		"actions": [
+		actions: [
 			"compute-diagnostics",
 			"create-external",
 			"delete",
@@ -158,22 +151,16 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"model-evaluation-store": {
-		"profile": "ml",
-		"reason":
+		profile: "ml",
+		reason:
 			"Requires a DSS Visual ML license and training runtime; uncovered actions need an asserted lifecycle scenario.",
-		"actions": [
-			"create",
-			"delete",
-			"get",
-			"list",
-			"list-evaluations",
-		],
+		actions: ["create", "delete", "get", "list", "list-evaluations"],
 	},
-	"app": {
-		"profile": "applications",
-		"reason":
+	app: {
+		profile: "applications",
+		reason:
 			"Requires the relevant application/plugin capability; external templates must be explicitly configured and read-only.",
-		"actions": [
+		actions: [
 			"business-app-instance-permissions",
 			"compare-manifest",
 			"create-instance",
@@ -200,10 +187,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"business-app": {
-		"profile": "applications",
-		"reason":
+		profile: "applications",
+		reason:
 			"Requires the relevant application/plugin capability; external templates must be explicitly configured and read-only.",
-		"actions": [
+		actions: [
 			"create-instance",
 			"get",
 			"install-from-archive",
@@ -214,11 +201,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"upgrade-instance",
 		],
 	},
-	"webapp": {
-		"profile": "applications",
-		"reason":
+	webapp: {
+		profile: "applications",
+		reason:
 			"Requires the relevant application/plugin capability; external templates must be explicitly configured and read-only.",
-		"actions": [
+		actions: [
 			"backend-state",
 			"create",
 			"get-settings",
@@ -230,10 +217,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"api-service": {
-		"profile": "applications",
-		"reason":
+		profile: "applications",
+		reason:
 			"Requires the relevant application/plugin capability; external templates must be explicitly configured and read-only.",
-		"actions": [
+		actions: [
 			"add-prediction-endpoint",
 			"create",
 			"create-package",
@@ -248,10 +235,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"api-deployer": {
-		"profile": "infrastructure",
-		"reason":
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"create-deployment",
 			"create-infra",
 			"create-service",
@@ -273,11 +260,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"save-deployment-settings",
 		],
 	},
-	"bundle": {
-		"profile": "core",
-		"reason":
+	bundle: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"activate",
 			"create-project",
 			"delete-exported",
@@ -294,10 +281,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"project-deployer": {
-		"profile": "infrastructure",
-		"reason":
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"create-deployment",
 			"create-infra",
 			"create-project",
@@ -327,10 +314,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"project-folder": {
-		"profile": "infrastructure",
-		"reason":
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"create-child",
 			"delete",
 			"get",
@@ -342,10 +329,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"project-git": {
-		"profile": "core",
-		"reason":
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"add-library",
 			"branches",
 			"commit",
@@ -383,10 +370,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"project-library": {
-		"profile": "core",
-		"reason":
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"create-file",
 			"create-folder",
 			"delete",
@@ -400,10 +387,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"streaming-endpoint": {
-		"profile": "infrastructure",
-		"reason":
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"create",
 			"create-managed",
 			"delete",
@@ -415,21 +402,16 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"continuous-activity": {
-		"profile": "infrastructure",
-		"reason":
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
-			"list",
-			"start",
-			"status",
-			"stop",
-		],
+		actions: ["list", "start", "status", "stop"],
 	},
-	"statistics": {
-		"profile": "core",
-		"reason":
+	statistics: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"create-worksheet",
 			"delete-worksheet",
 			"get-worksheet",
@@ -440,35 +422,23 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"update-worksheet",
 		],
 	},
-	"discussion": {
-		"profile": "core",
-		"reason":
+	discussion: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"create",
-			"get",
-			"list",
-			"reply",
-			"update",
-		],
+		actions: ["create", "get", "list", "reply", "update"],
 	},
-	"meaning": {
-		"profile": "infrastructure",
-		"reason":
+	meaning: {
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
-			"create",
-			"delete",
-			"get",
-			"list",
-			"update",
-		],
+		actions: ["create", "delete", "get", "list", "update"],
 	},
 	"messaging-channel": {
-		"profile": "infrastructure",
-		"reason":
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"create",
 			"delete",
 			"get",
@@ -480,11 +450,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"settings-set",
 		],
 	},
-	"workspace": {
-		"profile": "infrastructure",
-		"reason":
+	workspace: {
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"add-object",
 			"create",
 			"delete",
@@ -495,11 +465,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"update-settings",
 		],
 	},
-	"metrics": {
-		"profile": "core",
-		"reason":
+	metrics: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"dataset-compute",
 			"dataset-run-checks",
 			"dataset-get",
@@ -507,24 +477,23 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"folder-get",
 		],
 	},
-	"doctor": {
-		"profile": "core",
-		"reason":
-			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"run",
-		],
-	},
-	"environment": {
+	doctor: {
 		profile: "core",
-		reason: "Read-only capability evidence depends on the connected instance and caller permissions.",
-		actions: ["report",],
-	},
-	"wiki": {
-		"profile": "core",
-		"reason":
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: ["run"],
+	},
+	environment: {
+		profile: "core",
+		reason:
+			"Read-only capability evidence depends on the connected instance and caller permissions.",
+		actions: ["report"],
+	},
+	wiki: {
+		profile: "core",
+		reason:
+			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
+		actions: [
 			"attach",
 			"create",
 			"delete",
@@ -536,36 +505,23 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"update-settings",
 		],
 	},
-	"dashboard": {
-		"profile": "core",
-		"reason":
+	dashboard: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"create",
-			"delete",
-			"export",
-			"get",
-			"list",
-			"update",
-		],
+		actions: ["create", "delete", "export", "get", "list", "update"],
 	},
-	"insight": {
-		"profile": "core",
-		"reason":
+	insight: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"create",
-			"delete",
-			"get",
-			"list",
-			"update",
-		],
+		actions: ["create", "delete", "get", "list", "update"],
 	},
 	"data-collection": {
-		"profile": "infrastructure",
-		"reason":
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"add-object",
 			"create",
 			"delete",
@@ -577,10 +533,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"data-quality": {
-		"profile": "core",
-		"reason":
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"assert-results",
 			"compute",
 			"create-rule",
@@ -601,45 +557,29 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"update-rule",
 		],
 	},
-	"future": {
-		"profile": "core",
-		"reason":
+	future: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"abort",
-			"get",
-			"list",
-			"peek",
-			"wait",
-		],
+		actions: ["abort", "get", "list", "peek", "wait"],
 	},
-	"group": {
-		"profile": "infrastructure",
-		"reason":
+	group: {
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
-			"create",
-			"delete",
-			"get",
-			"list",
-			"update",
-		],
+		actions: ["create", "delete", "get", "list", "update"],
 	},
-	"flow": {
-		"profile": "core",
-		"reason":
+	flow: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"download-documentation",
-			"generate-documentation",
-			"propagate-schema",
-		],
+		actions: ["download-documentation", "generate-documentation", "propagate-schema"],
 	},
-	"mlflow": {
-		"profile": "core",
-		"reason":
+	mlflow: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"clean-db",
 			"create-experiments-dataset",
 			"deploy-run",
@@ -649,10 +589,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"flow-zone": {
-		"profile": "core",
-		"reason":
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"create",
 			"delete",
 			"find",
@@ -665,11 +605,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"update",
 		],
 	},
-	"dataset": {
-		"profile": "core",
-		"reason":
+	dataset: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"assert-count",
 			"assert-schema",
 			"clear",
@@ -699,11 +639,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"validate-build",
 		],
 	},
-	"recipe": {
-		"profile": "core",
-		"reason":
+	recipe: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"add-input",
 			"assert-unchanged",
 			"cat",
@@ -728,11 +668,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"validate-graph",
 		],
 	},
-	"job": {
-		"profile": "core",
-		"reason":
+	job: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"abort",
 			"build",
 			"build-and-wait",
@@ -747,43 +687,28 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"knowledge-bank": {
-		"profile": "infrastructure",
-		"reason":
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
-			"clear",
-			"search",
-		],
+		actions: ["clear", "search"],
 	},
-	"llm": {
-		"profile": "infrastructure",
-		"reason":
+	llm: {
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
-			"completions",
-			"embeddings",
-			"list",
-		],
+		actions: ["completions", "embeddings", "list"],
 	},
-	"macro": {
-		"profile": "core",
-		"reason":
+	macro: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"abort",
-			"get",
-			"list",
-			"result",
-			"run",
-			"run-and-wait",
-			"state",
-		],
+		actions: ["abort", "get", "list", "result", "run", "run-and-wait", "state"],
 	},
-	"scenario": {
-		"profile": "core",
-		"reason":
+	scenario: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"abort",
 			"create",
 			"delete",
@@ -811,11 +736,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"update",
 		],
 	},
-	"folder": {
-		"profile": "core",
-		"reason":
+	folder: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"contents",
 			"create",
 			"delete",
@@ -827,20 +752,17 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"upload",
 		],
 	},
-	"variable": {
-		"profile": "core",
-		"reason":
+	variable: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"get",
-			"set",
-		],
+		actions: ["get", "set"],
 	},
-	"connection": {
-		"profile": "infrastructure",
-		"reason":
+	connection: {
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"admin-list",
 			"create",
 			"delete",
@@ -857,10 +779,10 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 		],
 	},
 	"code-env": {
-		"profile": "infrastructure",
-		"reason":
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"create",
 			"delete",
 			"get",
@@ -877,19 +799,17 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"version",
 		],
 	},
-	"sql": {
-		"profile": "infrastructure",
-		"reason":
+	sql: {
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
-			"query",
-		],
+		actions: ["query"],
 	},
-	"user": {
-		"profile": "infrastructure",
-		"reason":
+	user: {
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"activity",
 			"activity-get",
 			"create",
@@ -904,19 +824,17 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"update",
 		],
 	},
-	"code": {
-		"profile": "core",
-		"reason":
+	code: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"run",
-		],
+		actions: ["run"],
 	},
-	"notebook": {
-		"profile": "core",
-		"reason":
+	notebook: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
+		actions: [
 			"clear-jupyter-outputs",
 			"clear-sql-history",
 			"delete-jupyter",
@@ -932,11 +850,11 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"unload-jupyter",
 		],
 	},
-	"plugin": {
-		"profile": "infrastructure",
-		"reason":
+	plugin: {
+		profile: "infrastructure",
+		reason:
 			"Requires explicit instance privileges or configured external infrastructure; the core project does not authorize global mutations.",
-		"actions": [
+		actions: [
 			"code-env-create",
 			"code-env-update",
 			"contents-delete",
@@ -972,69 +890,53 @@ export const LIVE_COVERAGE_CATALOGUE: Record<
 			"usages",
 		],
 	},
-	"commands": {
-		"profile": "offline",
-		"reason":
+	commands: {
+		profile: "offline",
+		reason:
 			"Local configuration/protocol behavior belongs to the hermetic suite; no live execution is claimed.",
-		"actions": [
-			"run",
-		],
+		actions: ["run"],
 	},
-	"agent": {
-		"profile": "offline",
-		"reason":
+	agent: {
+		profile: "offline",
+		reason:
 			"Local configuration/protocol behavior belongs to the hermetic suite; no live execution is claimed.",
-		"actions": [
-			"contract",
-		],
+		actions: ["contract"],
 	},
-	"version": {
-		"profile": "offline",
-		"reason":
+	version: {
+		profile: "offline",
+		reason:
 			"Local configuration/protocol behavior belongs to the hermetic suite; no live execution is claimed.",
-		"actions": [
-			"run",
-		],
+		actions: ["run"],
 	},
 	"install-skill": {
-		"profile": "offline",
-		"reason":
+		profile: "offline",
+		reason:
 			"Local configuration/protocol behavior belongs to the hermetic suite; no live execution is claimed.",
-		"actions": [
-			"run",
-		],
+		actions: ["run"],
 	},
-	"cleanup": {
-		"profile": "offline",
-		"reason":
+	cleanup: {
+		profile: "offline",
+		reason:
 			"Local configuration/protocol behavior belongs to the hermetic suite; no live execution is claimed.",
-		"actions": [
-			"run",
-		],
+		actions: ["run"],
 	},
-	"fixtures": {
-		"profile": "core",
-		"reason":
+	fixtures: {
+		profile: "core",
+		reason:
 			"Project-scoped behavioral coverage requires a passing scenario; discovery and plans alone do not qualify.",
-		"actions": [
-			"run",
-		],
+		actions: ["run"],
 	},
-	"batch": {
-		"profile": "offline",
-		"reason":
+	batch: {
+		profile: "offline",
+		reason:
 			"Local configuration/protocol behavior belongs to the hermetic suite; no live execution is claimed.",
-		"actions": [
-			"run",
-		],
+		actions: ["run"],
 	},
-	"auth": {
-		"profile": "offline",
-		"reason":
+	auth: {
+		profile: "offline",
+		reason:
 			"Local configuration/protocol behavior belongs to the hermetic suite; no live execution is claimed.",
-		"actions": [
-			"login",
-		],
+		actions: ["login"],
 	},
 };
 export interface CoverageRow {
@@ -1051,46 +953,54 @@ export function checkLiveCoverageCatalogue(
 	summary: Record<string, string[]> = commandActionSummary(),
 ): void {
 	const actual = new Set(
-		Object.entries(summary,).flatMap(([resource, actions,],) =>
-			actions.map(action => `${resource}.${action}`,),
+		Object.entries(summary).flatMap(([resource, actions]) =>
+			actions.map((action) => `${resource}.${action}`),
 		),
 	);
 	const classified = new Set(
-		Object.entries(LIVE_COVERAGE_CATALOGUE,).flatMap(([resource, entry,],) =>
-			entry.actions.map(action => `${resource}.${action}`,),
+		Object.entries(LIVE_COVERAGE_CATALOGUE).flatMap(([resource, entry]) =>
+			entry.actions.map((action) => `${resource}.${action}`),
 		),
 	);
-	const added = [...actual,].filter(id => !classified.has(id,),);
-	const removed = [...classified,].filter(id => !actual.has(id,),);
+	const added = [...actual].filter((id) => !classified.has(id));
+	const removed = [...classified].filter((id) => !actual.has(id));
 	if (added.length || removed.length) {
 		throw new Error(
-			`Live coverage catalogue drift: unclassified=${added.sort().join(",",)}; obsolete=${
-				removed.sort().join(",",)
-			}`,
+			`Live coverage catalogue drift: unclassified=${added.sort().join(",")}; obsolete=${removed
+				.sort()
+				.join(",")}`,
 		);
 	}
 }
-export function liveCoverage(cases: CaseResult[], enabledProfiles: string[],): CoverageRow[] {
+export function liveCoverage(cases: CaseResult[], enabledProfiles: string[]): CoverageRow[] {
 	const rows: CoverageRow[] = [];
-	for (const [resource, entry,] of Object.entries(LIVE_COVERAGE_CATALOGUE,)) {
+	for (const [resource, entry] of Object.entries(LIVE_COVERAGE_CATALOGUE)) {
 		for (const action of entry.actions) {
 			const id = `${resource}.${action}`;
-			const relevant = cases.filter(item => item.actions.includes(id,),);
-			const executed = relevant.some(item => item.executedActions.includes(id,),);
-			const failed = relevant.find(item => item.status === "failed",);
-			const passing = relevant.find(item =>
-				item.status === "passed" && item.executedActions.includes(id,),
+			const relevant = cases.filter((item) => item.actions.includes(id));
+			const executed = relevant.some((item) => item.executedActions.includes(id));
+			const failed = relevant.find((item) => item.status === "failed");
+			const passing = relevant.find(
+				(item) => item.status === "passed" && item.executedActions.includes(id),
 			);
-			const limited = relevant.find(item =>
-				item.status === "blocked" || item.status === "unsupported",
+			const limited = relevant.find(
+				(item) => item.status === "blocked" || item.status === "unsupported",
 			);
-			const status = failed ? "failed" : passing ? "passed" : limited ? limited.status : "uncovered";
-			const reason = failed?.error
-				?? (passing
+			const status = failed
+				? "failed"
+				: passing
+					? "passed"
+					: limited
+						? limited.status
+						: "uncovered";
+			const reason =
+				failed?.error ??
+				(passing
 					? "Successful non-preview CLI invocation inside a passing behavioral case."
-					: limited?.error ?? (!enabledProfiles.includes(entry.profile,)
-						? `Profile not selected: ${entry.profile}. ${entry.reason}`
-						: entry.reason));
+					: (limited?.error ??
+						(!enabledProfiles.includes(entry.profile)
+							? `Profile not selected: ${entry.profile}. ${entry.reason}`
+							: entry.reason)));
 			rows.push({
 				id,
 				resource,
@@ -1098,10 +1008,10 @@ export function liveCoverage(cases: CaseResult[], enabledProfiles: string[],): C
 				profile: entry.profile,
 				status,
 				reason,
-				caseIds: relevant.map(item => item.id,),
+				caseIds: relevant.map((item) => item.id),
 				executed,
-			},);
+			});
 		}
 	}
-	return rows.sort((a, b,) => a.id.localeCompare(b.id,),);
+	return rows.sort((a, b) => a.id.localeCompare(b.id));
 }

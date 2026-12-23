@@ -1,4 +1,4 @@
-import { BaseResource, requireNonEmpty, } from "./base.js";
+import { BaseResource, requireNonEmpty } from "./base.js";
 
 export interface ModelEvaluationStoreListItem extends Record<string, unknown> {
 	id?: string;
@@ -40,31 +40,26 @@ export interface ModelEvaluationListItem extends Record<string, unknown> {
 
 export class ModelEvaluationStoresResource extends BaseResource {
 	/** List model evaluation stores in a project. */
-	async list(projectKey?: string,): Promise<ModelEvaluationStoreListItem[]> {
+	async list(projectKey?: string): Promise<ModelEvaluationStoreListItem[]> {
 		return this.client.get<ModelEvaluationStoreListItem[]>(
-			`/public/api/projects/${this.enc(projectKey,)}/evaluationstores/`,
+			`/public/api/projects/${this.enc(projectKey)}/evaluationstores/`,
 		);
 	}
 
 	/** Get model evaluation store settings and metadata. */
-	async get(
-		modelEvaluationStoreId: string,
-		projectKey?: string,
-	): Promise<ModelEvaluationStore> {
+	async get(modelEvaluationStoreId: string, projectKey?: string): Promise<ModelEvaluationStore> {
 		return this.client.get<ModelEvaluationStore>(
-			this.storePath(modelEvaluationStoreId, projectKey,),
+			this.storePath(modelEvaluationStoreId, projectKey),
 		);
 	}
 
 	/** Create a tabular model evaluation store. */
-	async create(
-		opts: ModelEvaluationStoreCreateOptions,
-	): Promise<ModelEvaluationStoreCreateResult> {
-		const name = requireNonEmpty(opts.name, "name",);
-		const projectKey = this.resolveProjectKey(opts.projectKey,);
+	async create(opts: ModelEvaluationStoreCreateOptions): Promise<ModelEvaluationStoreCreateResult> {
+		const name = requireNonEmpty(opts.name, "name");
+		const projectKey = this.resolveProjectKey(opts.projectKey);
 		return this.client.post<ModelEvaluationStoreCreateResult>(
-			`/public/api/projects/${encodeURIComponent(projectKey,)}/evaluationstores/?flavor=TABULAR`,
-			{ projectKey, name, },
+			`/public/api/projects/${encodeURIComponent(projectKey)}/evaluationstores/?flavor=TABULAR`,
+			{ projectKey, name },
 		);
 	}
 
@@ -74,19 +69,19 @@ export class ModelEvaluationStoresResource extends BaseResource {
 		projectKey?: string,
 	): Promise<ModelEvaluationListItem[]> {
 		return this.client.get<ModelEvaluationListItem[]>(
-			`${this.storePath(modelEvaluationStoreId, projectKey,)}/evaluations/`,
+			`${this.storePath(modelEvaluationStoreId, projectKey)}/evaluations/`,
 		);
 	}
 
 	/** Delete a model evaluation store and its evaluations. */
-	async delete(modelEvaluationStoreId: string, projectKey?: string,): Promise<void> {
-		await this.client.del(this.storePath(modelEvaluationStoreId, projectKey,),);
+	async delete(modelEvaluationStoreId: string, projectKey?: string): Promise<void> {
+		await this.client.del(this.storePath(modelEvaluationStoreId, projectKey));
 	}
 
-	private storePath(modelEvaluationStoreId: string, projectKey?: string,): string {
+	private storePath(modelEvaluationStoreId: string, projectKey?: string): string {
 		const id = encodeURIComponent(
-			requireNonEmpty(modelEvaluationStoreId, "modelEvaluationStoreId",),
+			requireNonEmpty(modelEvaluationStoreId, "modelEvaluationStoreId"),
 		);
-		return `/public/api/projects/${this.enc(projectKey,)}/evaluationstores/${id}`;
+		return `/public/api/projects/${this.enc(projectKey)}/evaluationstores/${id}`;
 	}
 }

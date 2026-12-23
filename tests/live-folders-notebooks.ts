@@ -1,4 +1,4 @@
-import { expect, } from "bun:test";
+import { expect } from "bun:test";
 import type {
 	FolderDetails,
 	FolderItem,
@@ -13,10 +13,10 @@ import type {
 	SqlNotebookHistory,
 	SqlNotebookSummary,
 } from "../src/schemas.js";
-import { matchesLiveCase, } from "./live-cases.js";
-import { LiveCapabilityError, type LiveContext, } from "./live-context.js";
-import { withOwnedSqlConnection, } from "./live-infrastructure-disposable.js";
-import { buildStoredZip, pluginJson, } from "./live-plugins.js";
+import { matchesLiveCase } from "./live-cases.js";
+import { LiveCapabilityError, type LiveContext } from "./live-context.js";
+import { withOwnedSqlConnection } from "./live-infrastructure-disposable.js";
+import { buildStoredZip, pluginJson } from "./live-plugins.js";
 
 /**
  * Folders / notebooks / code / macros live-suite module.
@@ -65,7 +65,7 @@ const MACRO_RUNNABLE_JSON = JSON.stringify({
 	params: [],
 	permissions: [],
 	resultType: "HTML",
-},);
+});
 /**
  * runnable.py implementing dataiku.runnables.Runnable exactly as the official
  * macro component docs specify. Reads only the project it is invoked in and
@@ -97,36 +97,38 @@ const MACRO_WAIT_TIMEOUT_MS = 120_000;
 const MACRO_POLL_INTERVAL_MS = 1_000;
 const CODE_RUN_TIMEOUT_MS = 180_000;
 
-function uniq(ctx: LiveContext, base: string,): string {
-	return `${base}_i${String(ctx.iteration,)}`;
+function uniq(ctx: LiveContext, base: string): string {
+	return `${base}_i${String(ctx.iteration)}`;
 }
 
-function blocked(message: string,): never {
-	throw new LiveCapabilityError(message, "blocked",);
+function blocked(message: string): never {
+	throw new LiveCapabilityError(message, "blocked");
 }
 
-function requireString(value: unknown, label: string,): string {
+function requireString(value: unknown, label: string): string {
 	if (typeof value !== "string" || value.length === 0) {
-		throw new Error(`Expected non-empty string for ${label}, got ${JSON.stringify(value,)}`,);
+		throw new Error(`Expected non-empty string for ${label}, got ${JSON.stringify(value)}`);
 	}
 	return value;
 }
 
-function jupyterContent(source: string, outputs: unknown[] = [],): Record<string, unknown> {
+function jupyterContent(source: string, outputs: unknown[] = []): Record<string, unknown> {
 	return {
 		nbformat: 4,
 		nbformat_minor: 5,
 		metadata: {
-			kernelspec: { name: "python3", display_name: "Python 3", language: "python", },
-			language_info: { name: "python", },
+			kernelspec: { name: "python3", display_name: "Python 3", language: "python" },
+			language_info: { name: "python" },
 		},
-		cells: [{
-			cell_type: "code",
-			execution_count: outputs.length ? 1 : null,
-			metadata: {},
-			source: [source,],
-			outputs,
-		},],
+		cells: [
+			{
+				cell_type: "code",
+				execution_count: outputs.length ? 1 : null,
+				metadata: {},
+				source: [source],
+				outputs,
+			},
+		],
 	};
 }
 
@@ -134,71 +136,66 @@ function jupyterContent(source: string, outputs: unknown[] = [],): Record<string
 // Folders
 // ---------------------------------------------------------------------------
 
-async function exerciseFolderLifecycle(ctx: LiveContext, projectKey: string,): Promise<void> {
-	const name = uniq(ctx, "live_folder_lifecycle",);
-	const tag = `live-i${String(ctx.iteration,)}`;
-	const remotePath = `/lifecycle/${String(ctx.iteration,)}/marker.txt`;
-	const marker = `folder lifecycle iteration ${String(ctx.iteration,)}\n`;
-	const localPath = await ctx.writeFile(`folder-lifecycle-${String(ctx.iteration,)}.txt`, marker,);
+async function exerciseFolderLifecycle(ctx: LiveContext, projectKey: string): Promise<void> {
+	const name = uniq(ctx, "live_folder_lifecycle");
+	const tag = `live-i${String(ctx.iteration)}`;
+	const remotePath = `/lifecycle/${String(ctx.iteration)}/marker.txt`;
+	const marker = `folder lifecycle iteration ${String(ctx.iteration)}\n`;
+	const localPath = await ctx.writeFile(`folder-lifecycle-${String(ctx.iteration)}.txt`, marker);
 
-	const before = await ctx.run<FolderSummary[]>(["folder", "list",], { projectKey, },);
-	expect(before.some((folder,) => folder.name === name,),).toBe(false,);
+	const before = await ctx.run<FolderSummary[]>(["folder", "list"], { projectKey });
+	expect(before.some((folder) => folder.name === name)).toBe(false);
 
-	const created = await ctx.run<FolderDetails & { created: string; }>([
-		"folder",
-		"create",
-		"--name",
-		name,
-	], { projectKey, },);
-	const folderId = requireString(created.created, "folder.create.created",);
+	const created = await ctx.run<FolderDetails & { created: string }>(
+		["folder", "create", "--name", name],
+		{ projectKey },
+	);
+	const folderId = requireString(created.created, "folder.create.created");
 	let deleted = false;
 	try {
-		const details = await ctx.run<FolderDetails>(["folder", "get", folderId,], { projectKey, },);
-		expect(details.id,).toBe(folderId,);
-		expect(details.name,).toBe(name,);
-		expect(requireString(details.params?.connection, "folder.params.connection",),).toBeTruthy();
+		const details = await ctx.run<FolderDetails>(["folder", "get", folderId], { projectKey });
+		expect(details.id).toBe(folderId);
+		expect(details.name).toBe(name);
+		expect(requireString(details.params?.connection, "folder.params.connection")).toBeTruthy();
 
 		// Name-based resolution must reach the same folder as the id.
-		const byName = await ctx.run<FolderDetails>(["folder", "get", name,], { projectKey, },);
-		expect(byName.id,).toBe(folderId,);
+		const byName = await ctx.run<FolderDetails>(["folder", "get", name], { projectKey });
+		expect(byName.id).toBe(folderId);
 
-		const updated = await ctx.run<{ updated: string; }>([
-			"folder",
-			"update",
-			folderId,
-			"--data",
-			JSON.stringify({ tags: [tag,], },),
-		], { projectKey, },);
-		expect(updated.updated,).toBe(folderId,);
-		const afterUpdate = await ctx.run<FolderDetails>(["folder", "get", folderId,], {
+		const updated = await ctx.run<{ updated: string }>(
+			["folder", "update", folderId, "--data", JSON.stringify({ tags: [tag] })],
+			{ projectKey },
+		);
+		expect(updated.updated).toBe(folderId);
+		const afterUpdate = await ctx.run<FolderDetails>(["folder", "get", folderId], {
 			projectKey,
-		},);
-		expect(afterUpdate.tags,).toContain(tag,);
-		expect(afterUpdate.params?.connection,).toBe(details.params?.connection,);
+		});
+		expect(afterUpdate.tags).toContain(tag);
+		expect(afterUpdate.params?.connection).toBe(details.params?.connection);
 
-		await ctx.run(["folder", "upload", folderId, remotePath, localPath,], { projectKey, },);
-		const contents = await ctx.run<FolderItem[]>(["folder", "contents", folderId,], {
+		await ctx.run(["folder", "upload", folderId, remotePath, localPath], { projectKey });
+		const contents = await ctx.run<FolderItem[]>(["folder", "contents", folderId], {
 			projectKey,
-		},);
-		const item = contents.find((entry,) => entry.path === remotePath,);
-		expect(item?.size,).toBe(Buffer.byteLength(marker,),);
+		});
+		const item = contents.find((entry) => entry.path === remotePath);
+		expect(item?.size).toBe(Buffer.byteLength(marker));
 
-		await ctx.run(["folder", "delete-file", folderId, remotePath,], { projectKey, },);
-		const emptied = await ctx.run<FolderItem[]>(["folder", "contents", folderId,], {
+		await ctx.run(["folder", "delete-file", folderId, remotePath], { projectKey });
+		const emptied = await ctx.run<FolderItem[]>(["folder", "contents", folderId], {
 			projectKey,
-		},);
-		expect(emptied.some((entry,) => entry.path === remotePath,),).toBe(false,);
+		});
+		expect(emptied.some((entry) => entry.path === remotePath)).toBe(false);
 
-		const removal = await ctx.run<{ deleted: string; }>(["folder", "delete", folderId,], {
+		const removal = await ctx.run<{ deleted: string }>(["folder", "delete", folderId], {
 			projectKey,
-		},);
+		});
 		deleted = true;
-		expect(removal.deleted,).toBe(folderId,);
-		const after = await ctx.run<FolderSummary[]>(["folder", "list",], { projectKey, },);
-		expect(after.some((folder,) => folder.id === folderId,),).toBe(false,);
+		expect(removal.deleted).toBe(folderId);
+		const after = await ctx.run<FolderSummary[]>(["folder", "list"], { projectKey });
+		expect(after.some((folder) => folder.id === folderId)).toBe(false);
 	} finally {
 		if (!deleted) {
-			await ctx.run(["folder", "delete", folderId, "--if-exists",], { projectKey, },);
+			await ctx.run(["folder", "delete", folderId, "--if-exists"], { projectKey });
 		}
 	}
 }
@@ -207,96 +204,99 @@ async function exerciseFolderLifecycle(ctx: LiveContext, projectKey: string,): P
 // Jupyter notebooks
 // ---------------------------------------------------------------------------
 
-async function exerciseJupyterLifecycle(ctx: LiveContext, projectKey: string,): Promise<void> {
-	const name = uniq(ctx, "live_jupyter_lifecycle",);
-	const outputs = [{
-		output_type: "stream",
-		name: "stdout",
-		text: ["stale output\n",],
-	},];
-	const created = await ctx.run<{ saved: string; created: boolean; hash: string; }>([
-		"notebook",
-		"save-jupyter",
-		name,
-		"--data",
-		JSON.stringify(jupyterContent("print('live jupyter lifecycle')\n", outputs,),),
-	], { projectKey, },);
-	expect(created.created,).toBe(true,);
-	expect(created.hash,).toMatch(/^[0-9a-f]{64}$/,);
+async function exerciseJupyterLifecycle(ctx: LiveContext, projectKey: string): Promise<void> {
+	const name = uniq(ctx, "live_jupyter_lifecycle");
+	const outputs = [
+		{
+			output_type: "stream",
+			name: "stdout",
+			text: ["stale output\n"],
+		},
+	];
+	const created = await ctx.run<{ saved: string; created: boolean; hash: string }>(
+		[
+			"notebook",
+			"save-jupyter",
+			name,
+			"--data",
+			JSON.stringify(jupyterContent("print('live jupyter lifecycle')\n", outputs)),
+		],
+		{ projectKey },
+	);
+	expect(created.created).toBe(true);
+	expect(created.hash).toMatch(/^[0-9a-f]{64}$/);
 	try {
-		const list = await ctx.run<JupyterNotebookSummary[]>(["notebook", "list-jupyter",], {
+		const list = await ctx.run<JupyterNotebookSummary[]>(["notebook", "list-jupyter"], {
 			projectKey,
-		},);
-		expect(list.some((notebook,) => notebook.name === name,),).toBe(true,);
+		});
+		expect(list.some((notebook) => notebook.name === name)).toBe(true);
 
-		const withOutputs = await ctx.run<
-			{ cells: Array<{ outputs?: unknown[]; source: string | string[]; }>; }
-		>(["notebook", "get-jupyter", name,], { projectKey, },);
-		expect(withOutputs.cells,).toHaveLength(1,);
-		expect(withOutputs.cells[0]?.outputs,).toHaveLength(1,);
+		const withOutputs = await ctx.run<{
+			cells: Array<{ outputs?: unknown[]; source: string | string[] }>;
+		}>(["notebook", "get-jupyter", name], { projectKey });
+		expect(withOutputs.cells).toHaveLength(1);
+		expect(withOutputs.cells[0]?.outputs).toHaveLength(1);
 
 		// A stale --expect-hash must be rejected before any write.
-		await ctx.run([
-			"notebook",
-			"save-jupyter",
-			name,
-			"--data",
-			JSON.stringify(jupyterContent("print('never written')\n",),),
-			"--expect-hash",
-			"0".repeat(64,),
-		], { projectKey, expectedExit: 1, },);
-		const untouched = await ctx.run<{ cells: Array<{ source: string | string[]; }>; }>([
-			"notebook",
-			"get-jupyter",
-			name,
-		], { projectKey, },);
-		expect(String(untouched.cells[0]?.source,),).toContain("live jupyter lifecycle",);
+		await ctx.run(
+			[
+				"notebook",
+				"save-jupyter",
+				name,
+				"--data",
+				JSON.stringify(jupyterContent("print('never written')\n")),
+				"--expect-hash",
+				"0".repeat(64),
+			],
+			{ projectKey, expectedExit: 1 },
+		);
+		const untouched = await ctx.run<{ cells: Array<{ source: string | string[] }> }>(
+			["notebook", "get-jupyter", name],
+			{ projectKey },
+		);
+		expect(String(untouched.cells[0]?.source)).toContain("live jupyter lifecycle");
 
-		const updated = await ctx.run<{ created: boolean; hash: string; }>([
-			"notebook",
-			"save-jupyter",
-			name,
-			"--data",
-			JSON.stringify(jupyterContent("print('live jupyter lifecycle v2')\n", outputs,),),
-			"--expect-hash",
-			created.hash,
-		], { projectKey, },);
-		expect(updated.created,).toBe(false,);
-		expect(updated.hash,).not.toBe(created.hash,);
+		const updated = await ctx.run<{ created: boolean; hash: string }>(
+			[
+				"notebook",
+				"save-jupyter",
+				name,
+				"--data",
+				JSON.stringify(jupyterContent("print('live jupyter lifecycle v2')\n", outputs)),
+				"--expect-hash",
+				created.hash,
+			],
+			{ projectKey },
+		);
+		expect(updated.created).toBe(false);
+		expect(updated.hash).not.toBe(created.hash);
 
-		const cleared = await ctx.run<{ cleared: string; }>([
-			"notebook",
-			"clear-jupyter-outputs",
-			name,
-		], { projectKey, },);
-		expect(cleared.cleared,).toBe(name,);
-		const withoutOutputs = await ctx.run<
-			{ cells: Array<{ outputs?: unknown[]; source: string | string[]; }>; }
-		>(["notebook", "get-jupyter", name,], { projectKey, },);
-		expect(withoutOutputs.cells[0]?.outputs ?? [],).toHaveLength(0,);
-		expect(String(withoutOutputs.cells[0]?.source,),).toContain("v2",);
+		const cleared = await ctx.run<{ cleared: string }>(
+			["notebook", "clear-jupyter-outputs", name],
+			{ projectKey },
+		);
+		expect(cleared.cleared).toBe(name);
+		const withoutOutputs = await ctx.run<{
+			cells: Array<{ outputs?: unknown[]; source: string | string[] }>;
+		}>(["notebook", "get-jupyter", name], { projectKey });
+		expect(withoutOutputs.cells[0]?.outputs ?? []).toHaveLength(0);
+		expect(String(withoutOutputs.cells[0]?.source)).toContain("v2");
 	} finally {
-		const removal = await ctx.run<{ deleted?: string; skipped?: string; }>([
-			"notebook",
-			"delete-jupyter",
-			name,
-			"--if-exists",
-		], { projectKey, },);
-		expect(removal.deleted,).toBe(name,);
+		const removal = await ctx.run<{ deleted?: string; skipped?: string }>(
+			["notebook", "delete-jupyter", name, "--if-exists"],
+			{ projectKey },
+		);
+		expect(removal.deleted).toBe(name);
 	}
-	const afterDelete = await ctx.run<JupyterNotebookSummary[]>(["notebook", "list-jupyter",], {
+	const afterDelete = await ctx.run<JupyterNotebookSummary[]>(["notebook", "list-jupyter"], {
 		projectKey,
-	},);
-	expect(afterDelete.some((notebook,) => notebook.name === name,),).toBe(false,);
-	const missing = await ctx.run<
-		{ deleted?: string; skipped?: string; reason?: string; }
-	>([
-		"notebook",
-		"delete-jupyter",
-		name,
-		"--if-exists",
-	], { projectKey, },);
-	expect(missing.deleted,).toBeUndefined();
+	});
+	expect(afterDelete.some((notebook) => notebook.name === name)).toBe(false);
+	const missing = await ctx.run<{ deleted?: string; skipped?: string; reason?: string }>(
+		["notebook", "delete-jupyter", name, "--if-exists"],
+		{ projectKey },
+	);
+	expect(missing.deleted).toBeUndefined();
 }
 
 /**
@@ -306,61 +306,55 @@ async function exerciseJupyterLifecycle(ctx: LiveContext, projectKey: string,): 
  * reporting nothing to unload. A stray session left by an interactive user
  * would be surfaced (and unloaded) rather than hidden.
  */
-async function exerciseJupyterSessions(ctx: LiveContext, projectKey: string,): Promise<void> {
-	const name = uniq(ctx, "live_jupyter_sessions",);
-	await ctx.run([
-		"notebook",
-		"save-jupyter",
-		name,
-		"--data",
-		JSON.stringify(jupyterContent("print('live jupyter sessions')\n",),),
-	], { projectKey, },);
+async function exerciseJupyterSessions(ctx: LiveContext, projectKey: string): Promise<void> {
+	const name = uniq(ctx, "live_jupyter_sessions");
+	await ctx.run(
+		[
+			"notebook",
+			"save-jupyter",
+			name,
+			"--data",
+			JSON.stringify(jupyterContent("print('live jupyter sessions')\n")),
+		],
+		{ projectKey },
+	);
 	try {
-		const sessions = await ctx.run<NotebookSession[]>(["notebook", "sessions-jupyter", name,], {
+		const sessions = await ctx.run<NotebookSession[]>(["notebook", "sessions-jupyter", name], {
 			projectKey,
-		},);
-		expect(Array.isArray(sessions,),).toBe(true,);
-		for (const session of sessions) expect(session.sessionId,).toBeTruthy();
+		});
+		expect(Array.isArray(sessions)).toBe(true);
+		for (const session of sessions) expect(session.sessionId).toBeTruthy();
 
-		const active = await ctx.run<JupyterNotebookSummary[]>([
-			"notebook",
-			"list-jupyter",
-			"--active",
-			"true",
-		], { projectKey, },);
-		expect(active.some((notebook,) => notebook.name === name,),).toBe(sessions.length > 0,);
-		const inactive = await ctx.run<JupyterNotebookSummary[]>([
-			"notebook",
-			"list-jupyter",
-			"--active",
-			"false",
-		], { projectKey, },);
-		expect(inactive.some((notebook,) => notebook.name === name,),).toBe(sessions.length === 0,);
+		const active = await ctx.run<JupyterNotebookSummary[]>(
+			["notebook", "list-jupyter", "--active", "true"],
+			{ projectKey },
+		);
+		expect(active.some((notebook) => notebook.name === name)).toBe(sessions.length > 0);
+		const inactive = await ctx.run<JupyterNotebookSummary[]>(
+			["notebook", "list-jupyter", "--active", "false"],
+			{ projectKey },
+		);
+		expect(inactive.some((notebook) => notebook.name === name)).toBe(sessions.length === 0);
 
 		for (const session of sessions) {
-			const unloaded = await ctx.run<{ unloaded: string; sessionId: string; }>([
-				"notebook",
-				"unload-jupyter",
-				name,
-				session.sessionId,
-			], { projectKey, },);
-			expect(unloaded.sessionId,).toBe(session.sessionId,);
+			const unloaded = await ctx.run<{ unloaded: string; sessionId: string }>(
+				["notebook", "unload-jupyter", name, session.sessionId],
+				{ projectKey },
+			);
+			expect(unloaded.sessionId).toBe(session.sessionId);
 		}
-		const all = await ctx.run<{ unloaded: unknown[]; all: boolean; }>([
-			"notebook",
-			"unload-jupyter",
-			"--all",
-		], { projectKey, },);
-		expect(all.all,).toBe(true,);
-		expect(Array.isArray(all.unloaded,),).toBe(true,);
-		const remaining = await ctx.run<NotebookSession[]>([
-			"notebook",
-			"sessions-jupyter",
-			name,
-		], { projectKey, },);
-		expect(remaining,).toHaveLength(0,);
+		const all = await ctx.run<{ unloaded: unknown[]; all: boolean }>(
+			["notebook", "unload-jupyter", "--all"],
+			{ projectKey },
+		);
+		expect(all.all).toBe(true);
+		expect(Array.isArray(all.unloaded)).toBe(true);
+		const remaining = await ctx.run<NotebookSession[]>(["notebook", "sessions-jupyter", name], {
+			projectKey,
+		});
+		expect(remaining).toHaveLength(0);
 	} finally {
-		await ctx.run(["notebook", "delete-jupyter", name, "--if-exists",], { projectKey, },);
+		await ctx.run(["notebook", "delete-jupyter", name, "--if-exists"], { projectKey });
 	}
 }
 
@@ -368,15 +362,15 @@ async function exerciseJupyterSessions(ctx: LiveContext, projectKey: string,): P
 // SQL notebooks
 // ---------------------------------------------------------------------------
 
-async function exerciseSqlNotebookList(ctx: LiveContext, projectKey: string,): Promise<void> {
-	const list = await ctx.run<SqlNotebookSummary[]>(["notebook", "list-sql",], { projectKey, },);
-	expect(Array.isArray(list,),).toBe(true,);
+async function exerciseSqlNotebookList(ctx: LiveContext, projectKey: string): Promise<void> {
+	const list = await ctx.run<SqlNotebookSummary[]>(["notebook", "list-sql"], { projectKey });
+	expect(Array.isArray(list)).toBe(true);
 	for (const notebook of list) {
-		expect(notebook.id,).toBeTruthy();
-		expect(notebook.connection,).toBeTruthy();
+		expect(notebook.id).toBeTruthy();
+		expect(notebook.connection).toBeTruthy();
 	}
 	// A fresh module-owned project has no SQL notebooks yet.
-	expect(list,).toHaveLength(0,);
+	expect(list).toHaveLength(0);
 }
 
 /**
@@ -386,19 +380,17 @@ async function exerciseSqlNotebookList(ctx: LiveContext, projectKey: string,): P
  * canonical create/bind/delete). A 403 on connection create surfaces as a
  * blocked case (required: false), never as a fake success.
  */
-async function exerciseSqlNotebookLifecycle(ctx: LiveContext, projectKey: string,): Promise<void> {
+async function exerciseSqlNotebookLifecycle(ctx: LiveContext, projectKey: string): Promise<void> {
 	const configured = process.env[SQL_CONNECTION_ENV]?.trim();
 	if (configured) {
-		await runSqlNotebookLifecycle(ctx, projectKey, configured,);
+		await runSqlNotebookLifecycle(ctx, projectKey, configured);
 		return;
 	}
 	// The helper deletes its connection when the body resolves, so the entire
 	// notebook lifecycle must run INSIDE the body — returning the name alone
 	// would delete the connection before save-sql references it.
-	await withOwnedSqlConnection(
-		ctx,
-		"sqlnb",
-		(connection,) => runSqlNotebookLifecycle(ctx, projectKey, connection,),
+	await withOwnedSqlConnection(ctx, "sqlnb", (connection) =>
+		runSqlNotebookLifecycle(ctx, projectKey, connection),
 	);
 }
 
@@ -407,7 +399,7 @@ async function runSqlNotebookLifecycle(
 	projectKey: string,
 	connection: string,
 ): Promise<void> {
-	const requested = uniq(ctx, "live_sql_lifecycle",);
+	const requested = uniq(ctx, "live_sql_lifecycle");
 	const cellId = "live_cell_1";
 	// DSS enforces a JSON string for SQL cell code: an array fails to parse
 	// server-side (Expected a string but was BEGIN_ARRAY at $.cells[0].code).
@@ -415,166 +407,153 @@ async function runSqlNotebookLifecycle(
 	const secondCellCode = "SELECT 2 AS two";
 	const content: SqlNotebookContent = {
 		connection,
-		cells: [{ id: cellId, type: "QUERY", name: "probe", code: firstCellCode, },],
+		cells: [{ id: cellId, type: "QUERY", name: "probe", code: firstCellCode }],
 	};
-	const created = await ctx.run<
-		{ saved: string; requested: string; created: boolean; hash: string; }
-	>([
-		"notebook",
-		"save-sql",
-		requested,
-		"--data",
-		JSON.stringify(content,),
-	], { projectKey, },);
-	expect(created.created,).toBe(true,);
-	expect(created.requested,).toBe(requested,);
+	const created = await ctx.run<{
+		saved: string;
+		requested: string;
+		created: boolean;
+		hash: string;
+	}>(["notebook", "save-sql", requested, "--data", JSON.stringify(content)], { projectKey });
+	expect(created.created).toBe(true);
+	expect(created.requested).toBe(requested);
 	// DSS allocates the notebook id server-side; only the receipt id is usable
 	// for every later read/update/history/delete call.
-	const sqlId = requireString(created.saved, "save-sql.saved",);
-	expect(sqlId,).not.toBe(requested,);
+	const sqlId = requireString(created.saved, "save-sql.saved");
+	expect(sqlId).not.toBe(requested);
 	try {
-		const list = await ctx.run<SqlNotebookSummary[]>(["notebook", "list-sql",], { projectKey, },);
-		const summary = list.find((notebook,) => notebook.id === sqlId,);
-		expect(summary?.connection,).toBe(connection,);
+		const list = await ctx.run<SqlNotebookSummary[]>(["notebook", "list-sql"], { projectKey });
+		const summary = list.find((notebook) => notebook.id === sqlId);
+		expect(summary?.connection).toBe(connection);
 
-		const fetched = await ctx.run<SqlNotebookContent>(["notebook", "get-sql", sqlId,], {
+		const fetched = await ctx.run<SqlNotebookContent>(["notebook", "get-sql", sqlId], {
 			projectKey,
-		},);
-		expect(fetched.connection,).toBe(connection,);
-		expect(fetched.cells.map(cell => cell.code,),).toEqual([firstCellCode,],);
+		});
+		expect(fetched.connection).toBe(connection);
+		expect(fetched.cells.map((cell) => cell.code)).toEqual([firstCellCode]);
 
 		// Update payload stays content-only (connection + cells): server receipt
 		// fields are never echoed back into a write.
-		const updated = await ctx.run<{ created: boolean; hash: string; }>([
-			"notebook",
-			"save-sql",
-			sqlId,
-			"--data",
-			JSON.stringify({
-				connection: fetched.connection,
-				cells: [...fetched.cells, {
-					id: "live_cell_2",
-					type: "QUERY",
-					name: "probe 2",
-					code: secondCellCode,
-				},],
-			},),
-			"--expect-hash",
-			created.hash,
-		], { projectKey, },);
-		expect(updated.created,).toBe(false,);
-		const refetched = await ctx.run<SqlNotebookContent>(["notebook", "get-sql", sqlId,], {
+		const updated = await ctx.run<{ created: boolean; hash: string }>(
+			[
+				"notebook",
+				"save-sql",
+				sqlId,
+				"--data",
+				JSON.stringify({
+					connection: fetched.connection,
+					cells: [
+						...fetched.cells,
+						{
+							id: "live_cell_2",
+							type: "QUERY",
+							name: "probe 2",
+							code: secondCellCode,
+						},
+					],
+				}),
+				"--expect-hash",
+				created.hash,
+			],
+			{ projectKey },
+		);
+		expect(updated.created).toBe(false);
+		const refetched = await ctx.run<SqlNotebookContent>(["notebook", "get-sql", sqlId], {
 			projectKey,
-		},);
-		expect(refetched.cells,).toHaveLength(2,);
-		expect(refetched.cells.map(cell => cell.code,),).toEqual([firstCellCode, secondCellCode,],);
+		});
+		expect(refetched.cells).toHaveLength(2);
+		expect(refetched.cells.map((cell) => cell.code)).toEqual([firstCellCode, secondCellCode]);
 
 		// No public endpoint executes SQL notebook cells, so the history surface
 		// is exercised on an unexecuted notebook: readable, then clearable.
-		const history = await ctx.run<SqlNotebookHistory>(["notebook", "history-sql", sqlId,], {
+		const history = await ctx.run<SqlNotebookHistory>(["notebook", "history-sql", sqlId], {
 			projectKey,
-		},);
-		for (const runs of Object.values(history,)) expect(Array.isArray(runs,),).toBe(true,);
-		const cleared = await ctx.run<{ cleared: string; }>([
-			"notebook",
-			"clear-sql-history",
-			sqlId,
-			"--cell-id",
-			cellId,
-			"--retain",
-			"0",
-		], { projectKey, },);
-		expect(cleared.cleared,).toBe(sqlId,);
-		const afterClear = await ctx.run<SqlNotebookHistory>(["notebook", "history-sql", sqlId,], {
+		});
+		for (const runs of Object.values(history)) expect(Array.isArray(runs)).toBe(true);
+		const cleared = await ctx.run<{ cleared: string }>(
+			["notebook", "clear-sql-history", sqlId, "--cell-id", cellId, "--retain", "0"],
+			{ projectKey },
+		);
+		expect(cleared.cleared).toBe(sqlId);
+		const afterClear = await ctx.run<SqlNotebookHistory>(["notebook", "history-sql", sqlId], {
 			projectKey,
-		},);
-		expect(afterClear[cellId] ?? [],).toHaveLength(0,);
+		});
+		expect(afterClear[cellId] ?? []).toHaveLength(0);
 	} finally {
-		const removal = await ctx.run<{ deleted?: string; }>([
-			"notebook",
-			"delete-sql",
-			sqlId,
-			"--if-exists",
-		], { projectKey, },);
-		expect(removal.deleted,).toBe(sqlId,);
+		const removal = await ctx.run<{ deleted?: string }>(
+			["notebook", "delete-sql", sqlId, "--if-exists"],
+			{ projectKey },
+		);
+		expect(removal.deleted).toBe(sqlId);
 	}
-	const afterDelete = await ctx.run<SqlNotebookSummary[]>(["notebook", "list-sql",], {
+	const afterDelete = await ctx.run<SqlNotebookSummary[]>(["notebook", "list-sql"], {
 		projectKey,
-	},);
-	expect(afterDelete.some((notebook,) => notebook.id === sqlId,),).toBe(false,);
+	});
+	expect(afterDelete.some((notebook) => notebook.id === sqlId)).toBe(false);
 }
 
 // ---------------------------------------------------------------------------
 // code run
 // ---------------------------------------------------------------------------
 
-async function exerciseCodeRun(ctx: LiveContext, projectKey: string,): Promise<void> {
-	const marker = `LIVE_CODE_RUN_${String(ctx.iteration,)}_${projectKey}`;
+async function exerciseCodeRun(ctx: LiveContext, projectKey: string): Promise<void> {
+	const marker = `LIVE_CODE_RUN_${String(ctx.iteration)}_${projectKey}`;
 	const script = [
 		"import dataiku",
 		"project = dataiku.api_client().get_default_project()",
 		`print("${marker}", project.project_key)`,
 		"",
-	].join("\n",);
-	const file = await ctx.writeFile(`code-run-${String(ctx.iteration,)}.py`, script,);
+	].join("\n");
+	const file = await ctx.writeFile(`code-run-${String(ctx.iteration)}.py`, script);
 	const run = await ctx.run<{
 		outcome: string;
 		success: boolean;
 		runId: string;
 		output: string;
-		cleanup: { status: string; };
-	}>([
-		"code",
-		"run",
-		"--file",
-		file,
-		"--timeout",
-		String(CODE_RUN_TIMEOUT_MS,),
-	], { projectKey, },);
-	expect(run.outcome,).toBe("SUCCESS",);
-	expect(run.success,).toBe(true,);
-	expect(run.runId,).toBeTruthy();
-	expect(run.output,).toContain(`${marker} ${projectKey}`,);
+		cleanup: { status: string };
+	}>(["code", "run", "--file", file, "--timeout", String(CODE_RUN_TIMEOUT_MS)], { projectKey });
+	expect(run.outcome).toBe("SUCCESS");
+	expect(run.success).toBe(true);
+	expect(run.runId).toBeTruthy();
+	expect(run.output).toContain(`${marker} ${projectKey}`);
 	// The throwaway scenario must be gone: code run leaves no scenario behind.
-	expect(run.cleanup.status,).toBe("deleted",);
-	const scenarios = await ctx.run<Array<{ id: string; }>>(["scenario", "list",], { projectKey, },);
-	expect(scenarios,).toHaveLength(0,);
+	expect(run.cleanup.status).toBe("deleted");
+	const scenarios = await ctx.run<Array<{ id: string }>>(["scenario", "list"], { projectKey });
+	expect(scenarios).toHaveLength(0);
 }
 
 // ---------------------------------------------------------------------------
 // Macros
 // ---------------------------------------------------------------------------
 
-function macroLabel(macro: MacroSummary | MacroDefinition,): string {
+function macroLabel(macro: MacroSummary | MacroDefinition): string {
 	return macro.meta?.label ?? macro.runnableType ?? "";
 }
 
-function hasRequiredParams(definition: MacroDefinition,): boolean {
-	return (definition.params ?? []).some((param,) => {
+function hasRequiredParams(definition: MacroDefinition): boolean {
+	return (definition.params ?? []).some((param) => {
 		const record = param as Record<string, unknown>;
 		return record["mandatory"] === true && record["defaultValue"] === undefined;
-	},);
+	});
 }
 /**
  * Discovery is read-only: it never selects anything for execution. The
  * inventory (and per-macro definitions) are the case's observable evidence.
  */
-async function exerciseMacroDiscovery(ctx: LiveContext, projectKey: string,): Promise<void> {
-	const macros = await ctx.run<MacroSummary[]>(["macro", "list",], { projectKey, },);
-	expect(Array.isArray(macros,),).toBe(true,);
+async function exerciseMacroDiscovery(ctx: LiveContext, projectKey: string): Promise<void> {
+	const macros = await ctx.run<MacroSummary[]>(["macro", "list"], { projectKey });
+	expect(Array.isArray(macros)).toBe(true);
 	process.stdout.write(
-		`${
-			JSON.stringify({
-				macroInventory: macros.map(macro => macro.runnableType ?? macroLabel(macro,),),
-			},)
-		}\n`,
+		`${JSON.stringify({
+			macroInventory: macros.map((macro) => macro.runnableType ?? macroLabel(macro)),
+		})}\n`,
 	);
-	for (const summary of macros.slice(0, 5,)) {
-		const runnableType = requireString(summary.runnableType, "macro.runnableType",);
-		const definition = await ctx.run<MacroDefinition>(["macro", "get", runnableType,], {
+	for (const summary of macros.slice(0, 5)) {
+		const runnableType = requireString(summary.runnableType, "macro.runnableType");
+		const definition = await ctx.run<MacroDefinition>(["macro", "get", runnableType], {
 			projectKey,
-		},);
-		expect(definition.runnableType,).toBe(runnableType,);
+		});
+		expect(definition.runnableType).toBe(runnableType);
 	}
 }
 
@@ -592,43 +571,42 @@ interface ResolvedMacro {
  * so teardown still deletes it. Pre-bind failures throw (unconfirmed ledger
  * entries belong to the context-owned recovery, never to this module).
  */
-async function resolveOwnedMacro(ctx: LiveContext, projectKey: string,): Promise<ResolvedMacro> {
+async function resolveOwnedMacro(ctx: LiveContext, projectKey: string): Promise<ResolvedMacro> {
 	const override = process.env[MACRO_ID_ENV]?.trim();
 	if (override) {
-		const definition = await ctx.run<MacroDefinition>(["macro", "get", override,], {
+		const definition = await ctx.run<MacroDefinition>(["macro", "get", override], {
 			projectKey,
-		},);
-		if (hasRequiredParams(definition,)) {
+		});
+		if (hasRequiredParams(definition)) {
 			blocked(
 				`${MACRO_ID_ENV}=${override} declares mandatory parameters without defaults; the suite cannot fill them safely.`,
 			);
 		}
-		return { runnableType: override, };
+		return { runnableType: override };
 	}
 	// Install the complete component in one archive: installPluginFromZip
 	// reserve → archive validation → install-from-zip → marker bind. The
 	// runnable definition ships inside the archive, so registration happens at
 	// install time and no post-install dev-file write (or reload) is needed.
-	const entry = await ctx.installPluginFromZip(
-		"macroplugin",
-		(name, marker,) => writeMacroPluginArchive(ctx, name, marker,),
+	const entry = await ctx.installPluginFromZip("macroplugin", (name, marker) =>
+		writeMacroPluginArchive(ctx, name, marker),
 	);
-	const pluginId = requireString(entry.id, "owned plugin id",);
+	const pluginId = requireString(entry.id, "owned plugin id");
 	ctx.fixtures.pluginId = pluginId;
 	// Resolve the server's own runnableType through the unique owner plugin id
 	// (live identifier is pyrunnable_<pluginId>_<macroDir>, never predicted).
-	const macros = await ctx.run<MacroSummary[]>(["macro", "list",], { projectKey, },);
-	const owned = macros.find(macro => macro.ownerPluginId === pluginId,);
+	const macros = await ctx.run<MacroSummary[]>(["macro", "list"], { projectKey });
+	const owned = macros.find((macro) => macro.ownerPluginId === pluginId);
 	if (!owned?.runnableType) {
 		return {
 			provisionedPlugin: pluginId,
 			problem: `No runnable of the installed plugin ${pluginId} is registered; macro list shows: ${
-				macros.map(macro => `${macro.runnableType ?? "?"} [${macroLabel(macro,)}]`,).join(", ",)
-				|| "none"
+				macros.map((macro) => `${macro.runnableType ?? "?"} [${macroLabel(macro)}]`).join(", ") ||
+				"none"
 			}`,
 		};
 	}
-	return { runnableType: owned.runnableType, provisionedPlugin: pluginId, };
+	return { runnableType: owned.runnableType, provisionedPlugin: pluginId };
 }
 
 /**
@@ -644,17 +622,17 @@ async function writeMacroPluginArchive(
 ): Promise<string> {
 	const encoder = new TextEncoder();
 	const bytes = buildStoredZip([
-		{ name: `${name}/plugin.json`, data: encoder.encode(pluginJson(name, marker,),), },
+		{ name: `${name}/plugin.json`, data: encoder.encode(pluginJson(name, marker)) },
 		{
 			name: `${name}/python-runnables/${OWNED_MACRO_ID}/runnable.json`,
-			data: encoder.encode(MACRO_RUNNABLE_JSON,),
+			data: encoder.encode(MACRO_RUNNABLE_JSON),
 		},
 		{
 			name: `${name}/python-runnables/${OWNED_MACRO_ID}/runnable.py`,
-			data: encoder.encode(MACRO_RUNNABLE_PY,),
+			data: encoder.encode(MACRO_RUNNABLE_PY),
 		},
-	],);
-	return ctx.writeFile(`plugin-${name}-macro.zip`, bytes,);
+	]);
+	return ctx.writeFile(`plugin-${name}-macro.zip`, bytes);
 }
 
 async function pollMacroUntilDone(
@@ -665,16 +643,16 @@ async function pollMacroUntilDone(
 ): Promise<MacroState> {
 	const deadline = Date.now() + MACRO_WAIT_TIMEOUT_MS;
 	while (true) {
-		const state = await ctx.run<MacroState>(["macro", "state", runnableType, runId,], {
+		const state = await ctx.run<MacroState>(["macro", "state", runnableType, runId], {
 			projectKey,
-		},);
+		});
 		if (state.running !== true) return state;
 		if (Date.now() >= deadline) {
 			throw new Error(
-				`Macro ${runnableType} run ${runId} still running after ${String(MACRO_WAIT_TIMEOUT_MS,)}ms`,
+				`Macro ${runnableType} run ${runId} still running after ${String(MACRO_WAIT_TIMEOUT_MS)}ms`,
 			);
 		}
-		await Bun.sleep(MACRO_POLL_INTERVAL_MS,);
+		await Bun.sleep(MACRO_POLL_INTERVAL_MS);
 	}
 }
 
@@ -683,38 +661,41 @@ async function exerciseMacroRun(
 	projectKey: string,
 	runnableType: string,
 ): Promise<void> {
-	const started = await ctx.run<{ runId: string; }>(["macro", "run", runnableType,], {
+	const started = await ctx.run<{ runId: string }>(["macro", "run", runnableType], {
 		projectKey,
-	},);
-	const runId = requireString(started.runId, "macro.run.runId",);
-	const state = await pollMacroUntilDone(ctx, projectKey, runnableType, runId,);
-	expect(state.exists,).not.toBe(false,);
+	});
+	const runId = requireString(started.runId, "macro.run.runId");
+	const state = await pollMacroUntilDone(ctx, projectKey, runnableType, runId);
+	expect(state.exists).not.toBe(false);
 	if (state.resultError !== undefined || state.storedError !== undefined) {
 		throw new Error(
-			`Macro ${runnableType} run ${runId} failed: ${
-				JSON.stringify(state.resultError ?? state.storedError,).slice(0, 1500,)
-			}`,
+			`Macro ${runnableType} run ${runId} failed: ${JSON.stringify(
+				state.resultError ?? state.storedError,
+			).slice(0, 1500)}`,
 		);
 	}
-	const result = await ctx.run<unknown>(["macro", "result", runnableType, runId,], {
+	const result = await ctx.run<unknown>(["macro", "result", runnableType, runId], {
 		projectKey,
-	},);
-	expect(result,).toBeDefined();
+	});
+	expect(result).toBeDefined();
 
-	const waited = await ctx.run<MacroWaitResult>([
-		"macro",
-		"run-and-wait",
-		runnableType,
-		"--timeout",
-		String(MACRO_WAIT_TIMEOUT_MS,),
-		"--poll-interval",
-		String(MACRO_POLL_INTERVAL_MS,),
-	], { projectKey, },);
-	expect(waited.runnableType,).toBe(runnableType,);
-	expect(waited.runId,).not.toBe(runId,);
-	expect(waited.running,).toBe(false,);
-	expect(waited.success,).toBe(true,);
-	expect(waited.timedOut,).not.toBe(true,);
+	const waited = await ctx.run<MacroWaitResult>(
+		[
+			"macro",
+			"run-and-wait",
+			runnableType,
+			"--timeout",
+			String(MACRO_WAIT_TIMEOUT_MS),
+			"--poll-interval",
+			String(MACRO_POLL_INTERVAL_MS),
+		],
+		{ projectKey },
+	);
+	expect(waited.runnableType).toBe(runnableType);
+	expect(waited.runId).not.toBe(runId);
+	expect(waited.running).toBe(false);
+	expect(waited.success).toBe(true);
+	expect(waited.timedOut).not.toBe(true);
 }
 
 /**
@@ -729,27 +710,23 @@ async function exerciseMacroAbort(
 	projectKey: string,
 	runnableType: string,
 ): Promise<void> {
-	const started = await ctx.run<{ runId: string; }>(["macro", "run", runnableType,], {
+	const started = await ctx.run<{ runId: string }>(["macro", "run", runnableType], {
 		projectKey,
-	},);
-	const runId = requireString(started.runId, "macro.run.runId",);
-	const aborted = await ctx.run<{ aborted: string; runId: string; }>([
-		"macro",
-		"abort",
-		runnableType,
-		runId,
-	], { projectKey, },);
-	expect(aborted.aborted,).toBe(runId,);
-	const state = await pollMacroUntilDone(ctx, projectKey, runnableType, runId,);
-	expect(state.running,).not.toBe(true,);
+	});
+	const runId = requireString(started.runId, "macro.run.runId");
+	const aborted = await ctx.run<{ aborted: string; runId: string }>(
+		["macro", "abort", runnableType, runId],
+		{ projectKey },
+	);
+	expect(aborted.aborted).toBe(runId);
+	const state = await pollMacroUntilDone(ctx, projectKey, runnableType, runId);
+	expect(state.running).not.toBe(true);
 	process.stdout.write(
-		`${
-			JSON.stringify({
-				macroAbort: runnableType,
-				runId,
-				preempted: state.resultError !== undefined || state.storedError !== undefined,
-			},)
-		}\n`,
+		`${JSON.stringify({
+			macroAbort: runnableType,
+			runId,
+			preempted: state.resultError !== undefined || state.storedError !== undefined,
+		})}\n`,
 	);
 }
 
@@ -757,7 +734,7 @@ async function exerciseMacroAbort(
 // Module entry point
 // ---------------------------------------------------------------------------
 
-export async function exerciseFoldersNotebooks(ctx: LiveContext,): Promise<void> {
+export async function exerciseFoldersNotebooks(ctx: LiveContext): Promise<void> {
 	// Selection invariant: a wholly unselected module must not create anything.
 	// The module project and plugin are only materialized for selected ids.
 	const SELECTED_IDS = [
@@ -773,55 +750,68 @@ export async function exerciseFoldersNotebooks(ctx: LiveContext,): Promise<void>
 	] as const;
 	// Empty selection means every case runs (full-suite mode); a non-empty
 	// selection restricts the module to ids matching a selector.
-	const selected = ctx.selection.length === 0
-		? [...SELECTED_IDS,]
-		: SELECTED_IDS.filter(id => ctx.selection.some(selection => matchesLiveCase(id, selection,),),);
+	const selected =
+		ctx.selection.length === 0
+			? [...SELECTED_IDS]
+			: SELECTED_IDS.filter((id) =>
+					ctx.selection.some((selection) => matchesLiveCase(id, selection)),
+				);
 	if (selected.length === 0) return;
 
-	const projectKey = await ctx.createProject("fldnb",);
+	const projectKey = await ctx.createProject("fldnb");
 	try {
-		if (selected.includes("core.folder.lifecycle",)) {
-			await ctx.check("core.folder.lifecycle", [
-				"folder.list",
-				"folder.create",
-				"folder.get",
-				"folder.update",
-				"folder.upload",
-				"folder.contents",
-				"folder.delete-file",
-				"folder.delete",
-			], () => exerciseFolderLifecycle(ctx, projectKey,),);
-		}
-
-		if (selected.includes("core.notebook.jupyter-lifecycle",)) {
-			await ctx.check("core.notebook.jupyter-lifecycle", [
-				"notebook.save-jupyter",
-				"notebook.list-jupyter",
-				"notebook.get-jupyter",
-				"notebook.clear-jupyter-outputs",
-				"notebook.delete-jupyter",
-			], () => exerciseJupyterLifecycle(ctx, projectKey,),);
-		}
-
-		if (selected.includes("core.notebook.jupyter-sessions",)) {
-			await ctx.check("core.notebook.jupyter-sessions", [
-				"notebook.save-jupyter",
-				"notebook.sessions-jupyter",
-				"notebook.list-jupyter",
-				"notebook.unload-jupyter",
-				"notebook.delete-jupyter",
-			], () => exerciseJupyterSessions(ctx, projectKey,),);
-		}
-
-		if (selected.includes("core.notebook.sql-list",)) {
+		if (selected.includes("core.folder.lifecycle")) {
 			await ctx.check(
-				"core.notebook.sql-list",
-				["notebook.list-sql",],
-				() => exerciseSqlNotebookList(ctx, projectKey,),
+				"core.folder.lifecycle",
+				[
+					"folder.list",
+					"folder.create",
+					"folder.get",
+					"folder.update",
+					"folder.upload",
+					"folder.contents",
+					"folder.delete-file",
+					"folder.delete",
+				],
+				() => exerciseFolderLifecycle(ctx, projectKey),
 			);
 		}
 
-		if (selected.includes("core.notebook.sql-lifecycle",)) {
+		if (selected.includes("core.notebook.jupyter-lifecycle")) {
+			await ctx.check(
+				"core.notebook.jupyter-lifecycle",
+				[
+					"notebook.save-jupyter",
+					"notebook.list-jupyter",
+					"notebook.get-jupyter",
+					"notebook.clear-jupyter-outputs",
+					"notebook.delete-jupyter",
+				],
+				() => exerciseJupyterLifecycle(ctx, projectKey),
+			);
+		}
+
+		if (selected.includes("core.notebook.jupyter-sessions")) {
+			await ctx.check(
+				"core.notebook.jupyter-sessions",
+				[
+					"notebook.save-jupyter",
+					"notebook.sessions-jupyter",
+					"notebook.list-jupyter",
+					"notebook.unload-jupyter",
+					"notebook.delete-jupyter",
+				],
+				() => exerciseJupyterSessions(ctx, projectKey),
+			);
+		}
+
+		if (selected.includes("core.notebook.sql-list")) {
+			await ctx.check("core.notebook.sql-list", ["notebook.list-sql"], () =>
+				exerciseSqlNotebookList(ctx, projectKey),
+			);
+		}
+
+		if (selected.includes("core.notebook.sql-lifecycle")) {
 			await ctx.check(
 				"core.notebook.sql-lifecycle",
 				[
@@ -832,7 +822,7 @@ export async function exerciseFoldersNotebooks(ctx: LiveContext,): Promise<void>
 					"notebook.clear-sql-history",
 					"notebook.delete-sql",
 				],
-				() => exerciseSqlNotebookLifecycle(ctx, projectKey,),
+				() => exerciseSqlNotebookLifecycle(ctx, projectKey),
 				{
 					capability: "notebook.sql-connection",
 					required: false,
@@ -840,36 +830,29 @@ export async function exerciseFoldersNotebooks(ctx: LiveContext,): Promise<void>
 			);
 		}
 
-		if (selected.includes("core.code.run",)) {
-			await ctx.check(
-				"core.code.run",
-				["code.run", "scenario.list",],
-				() => exerciseCodeRun(ctx, projectKey,),
+		if (selected.includes("core.code.run")) {
+			await ctx.check("core.code.run", ["code.run", "scenario.list"], () =>
+				exerciseCodeRun(ctx, projectKey),
 			);
 		}
 
-		if (selected.includes("core.macro.discovery",)) {
-			await ctx.check(
-				"core.macro.discovery",
-				["macro.list", "macro.get",],
-				() => exerciseMacroDiscovery(ctx, projectKey,),
+		if (selected.includes("core.macro.discovery")) {
+			await ctx.check("core.macro.discovery", ["macro.list", "macro.get"], () =>
+				exerciseMacroDiscovery(ctx, projectKey),
 			);
 		}
-		const wantsMacroRun = selected.includes("core.macro.run",);
-		const wantsMacroAbort = selected.includes("core.macro.abort",);
+		const wantsMacroRun = selected.includes("core.macro.run");
+		const wantsMacroAbort = selected.includes("core.macro.abort");
 		if (wantsMacroRun || wantsMacroAbort) {
-			const runActions = ["macro.run", "macro.state", "macro.result", "macro.run-and-wait",];
-			const abortActions = ["macro.run", "macro.abort", "macro.state",];
+			const runActions = ["macro.run", "macro.state", "macro.result", "macro.run-and-wait"];
+			const abortActions = ["macro.run", "macro.abort", "macro.state"];
 			// Declarations mirror the case that actually performs the step: the
 			// first selected case provisions the owned plugin (install + the
 			// registration list), the last one deletes it. The env-override path
 			// performs neither and declares neither.
 			if (!process.env[MACRO_ID_ENV]?.trim()) {
-				(wantsMacroRun ? runActions : abortActions).push(
-					"plugin.install-from-zip",
-					"macro.list",
-				);
-				(wantsMacroAbort ? abortActions : runActions).push("plugin.delete",);
+				(wantsMacroRun ? runActions : abortActions).push("plugin.install-from-zip", "macro.list");
+				(wantsMacroAbort ? abortActions : runActions).push("plugin.delete");
 			}
 			let macro: ResolvedMacro | undefined;
 			let macroFailure: unknown;
@@ -882,7 +865,7 @@ export async function exerciseFoldersNotebooks(ctx: LiveContext,): Promise<void>
 				if (macro) return macro;
 				if (macroFailure !== undefined) throw macroFailure;
 				try {
-					macro = await resolveOwnedMacro(ctx, projectKey,);
+					macro = await resolveOwnedMacro(ctx, projectKey);
 					return macro;
 				} catch (error) {
 					macroFailure = error;
@@ -891,9 +874,9 @@ export async function exerciseFoldersNotebooks(ctx: LiveContext,): Promise<void>
 			};
 			// The registration lookup can fail after the plugin is bound; the
 			// receipt is still in `macro`, so disposal must run regardless.
-			const requireRunnable = (resolved: ResolvedMacro,): string => {
+			const requireRunnable = (resolved: ResolvedMacro): string => {
 				if (resolved.runnableType === undefined) {
-					blocked(resolved.problem ?? "The audited macro was not registered.",);
+					blocked(resolved.problem ?? "The audited macro was not registered.");
 				}
 				return resolved.runnableType;
 			};
@@ -901,41 +884,46 @@ export async function exerciseFoldersNotebooks(ctx: LiveContext,): Promise<void>
 			// failure here is a case failure, never a silent pass.
 			const disposeMacro = async (): Promise<void> => {
 				if (!macro?.provisionedPlugin) return;
-				await ctx.deleteGlobal("plugin", macro.provisionedPlugin,);
+				await ctx.deleteGlobal("plugin", macro.provisionedPlugin);
 				if (ctx.fixtures.pluginId === macro.provisionedPlugin) delete ctx.fixtures.pluginId;
 			};
 			// Body and teardown are both surfaced: teardown still runs when the
 			// body threw, and a teardown failure fails the case either way.
-			const withMacroTeardown = async (body: () => Promise<void>,): Promise<void> => {
+			const withMacroTeardown = async (body: () => Promise<void>): Promise<void> => {
 				const errors: unknown[] = [];
 				try {
 					await body();
 				} catch (error) {
-					errors.push(error,);
+					errors.push(error);
 				}
 				try {
 					await disposeMacro();
 				} catch (error) {
-					errors.push(error,);
+					errors.push(error);
 				}
 				if (errors.length === 1) throw errors[0];
 				if (errors.length) {
 					throw new AggregateError(
 						errors,
-						errors.map(e => e instanceof Error ? e.message : String(e,),).join("; ",),
+						errors.map((e) => (e instanceof Error ? e.message : String(e))).join("; "),
 					);
 				}
 			};
 			const body = async () => {
 				const resolved = await ensureMacro();
-				await exerciseMacroRun(ctx, projectKey, requireRunnable(resolved,),);
+				await exerciseMacroRun(ctx, projectKey, requireRunnable(resolved));
 			};
 			if (wantsMacroRun) {
 				// When both cases run, disposal belongs to the last one (abort).
-				await ctx.check("core.macro.run", runActions, async () => {
-					if (wantsMacroAbort) await body();
-					else await withMacroTeardown(body,);
-				}, { capability: "macro.audited-source", required: false, },);
+				await ctx.check(
+					"core.macro.run",
+					runActions,
+					async () => {
+						if (wantsMacroAbort) await body();
+						else await withMacroTeardown(body);
+					},
+					{ capability: "macro.audited-source", required: false },
+				);
 			}
 			if (wantsMacroAbort) {
 				await ctx.check(
@@ -944,13 +932,13 @@ export async function exerciseFoldersNotebooks(ctx: LiveContext,): Promise<void>
 					() =>
 						withMacroTeardown(async () => {
 							const resolved = await ensureMacro();
-							await exerciseMacroAbort(ctx, projectKey, requireRunnable(resolved,),);
-						},),
-					{ capability: "macro.audited-source", required: false, },
+							await exerciseMacroAbort(ctx, projectKey, requireRunnable(resolved));
+						}),
+					{ capability: "macro.audited-source", required: false },
 				);
 			}
 		}
 	} finally {
-		await ctx.deleteProject(projectKey,);
+		await ctx.deleteProject(projectKey);
 	}
 }

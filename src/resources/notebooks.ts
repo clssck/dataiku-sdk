@@ -1,4 +1,4 @@
-import { ClientValidationError, DataikuError, } from "../errors.js";
+import { ClientValidationError, DataikuError } from "../errors.js";
 import type {
 	JupyterNotebookContent,
 	JupyterNotebookSummary,
@@ -15,8 +15,8 @@ import {
 	SqlNotebookHistorySchema,
 	SqlNotebookSummaryArraySchema,
 } from "../schemas.js";
-import { SHA256_HEX_PATTERN, stableHash, } from "../utils/stable-hash.js";
-import { BaseResource, } from "./base.js";
+import { SHA256_HEX_PATTERN, stableHash } from "../utils/stable-hash.js";
+import { BaseResource } from "./base.js";
 
 /** Result of a save that lands through POST (create) or PUT (update). */
 export interface NotebookSaveResult {
@@ -59,24 +59,22 @@ export class NotebooksResource extends BaseResource {
 	 */
 	async listJupyter(
 		projectKey?: string,
-		opts?: { active?: boolean; },
+		opts?: { active?: boolean },
 	): Promise<JupyterNotebookSummary[]> {
-		const suffix = opts?.active === undefined
-			? "/"
-			: `/?active=${String(opts.active,)}`;
+		const suffix = opts?.active === undefined ? "/" : `/?active=${String(opts.active)}`;
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/jupyter-notebooks${suffix}`,
+			`/public/api/projects/${this.enc(projectKey)}/jupyter-notebooks${suffix}`,
 		);
-		return this.client.safeParse(JupyterNotebookSummaryArraySchema, raw, "notebooks.listJupyter",);
+		return this.client.safeParse(JupyterNotebookSummaryArraySchema, raw, "notebooks.listJupyter");
 	}
 
 	/** Get the full content of a Jupyter notebook. */
-	async getJupyter(name: string, projectKey?: string,): Promise<JupyterNotebookContent> {
-		const nameEnc = encodeURIComponent(name,);
+	async getJupyter(name: string, projectKey?: string): Promise<JupyterNotebookContent> {
+		const nameEnc = encodeURIComponent(name);
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/jupyter-notebooks/${nameEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/jupyter-notebooks/${nameEnc}`,
 		);
-		return this.client.safeParse(JupyterNotebookContentSchema, raw, "notebooks.getJupyter",);
+		return this.client.safeParse(JupyterNotebookContentSchema, raw, "notebooks.getJupyter");
 	}
 
 	/**
@@ -89,9 +87,9 @@ export class NotebooksResource extends BaseResource {
 		content: JupyterNotebookContent,
 		projectKey?: string,
 	): Promise<void> {
-		const nameEnc = encodeURIComponent(name,);
+		const nameEnc = encodeURIComponent(name);
 		await this.client.post<void>(
-			`/public/api/projects/${this.enc(projectKey,)}/jupyter-notebooks/${nameEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/jupyter-notebooks/${nameEnc}`,
 			content,
 		);
 	}
@@ -102,9 +100,9 @@ export class NotebooksResource extends BaseResource {
 		content: JupyterNotebookContent,
 		projectKey?: string,
 	): Promise<void> {
-		const nameEnc = encodeURIComponent(name,);
+		const nameEnc = encodeURIComponent(name);
 		await this.client.putVoid(
-			`/public/api/projects/${this.enc(projectKey,)}/jupyter-notebooks/${nameEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/jupyter-notebooks/${nameEnc}`,
 			content,
 		);
 	}
@@ -126,28 +124,28 @@ export class NotebooksResource extends BaseResource {
 		projectKey?: string,
 		opts?: SaveNotebookOptions,
 	): Promise<NotebookSaveResult> {
-		const pk = this.resolveProjectKey(projectKey,);
+		const pk = this.resolveProjectKey(projectKey);
 		const before = await this.prepareSave(
-			() => this.getJupyter(name, pk,),
+			() => this.getJupyter(name, pk),
 			opts?.expectHash,
 			pk,
 			"Jupyter notebook",
 			name,
 		);
 		if (before === undefined) {
-			await this.createJupyter(name, content, pk,);
+			await this.createJupyter(name, content, pk);
 		} else {
-			await this.saveJupyter(name, content, pk,);
+			await this.saveJupyter(name, content, pk);
 		}
-		const persisted = await this.getJupyter(name, pk,);
-		return { created: before === undefined, hash: stableHash(persisted,), };
+		const persisted = await this.getJupyter(name, pk);
+		return { created: before === undefined, hash: stableHash(persisted) };
 	}
 
 	/** Delete a Jupyter notebook. */
-	async deleteJupyter(name: string, projectKey?: string,): Promise<void> {
-		const nameEnc = encodeURIComponent(name,);
+	async deleteJupyter(name: string, projectKey?: string): Promise<void> {
+		const nameEnc = encodeURIComponent(name);
 		await this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/jupyter-notebooks/${nameEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/jupyter-notebooks/${nameEnc}`,
 		);
 	}
 
@@ -159,20 +157,20 @@ export class NotebooksResource extends BaseResource {
 	 * so the clear is a single atomic server-side operation instead of a
 	 * non-atomic GET-strip-PUT round trip.
 	 */
-	async clearJupyterOutputs(name: string, projectKey?: string,): Promise<void> {
-		const nameEnc = encodeURIComponent(name,);
+	async clearJupyterOutputs(name: string, projectKey?: string): Promise<void> {
+		const nameEnc = encodeURIComponent(name);
 		await this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/jupyter-notebooks/${nameEnc}/outputs`,
+			`/public/api/projects/${this.enc(projectKey)}/jupyter-notebooks/${nameEnc}/outputs`,
 		);
 	}
 
 	/** List running kernel sessions for a Jupyter notebook. */
-	async listJupyterSessions(name: string, projectKey?: string,): Promise<NotebookSession[]> {
-		const nameEnc = encodeURIComponent(name,);
+	async listJupyterSessions(name: string, projectKey?: string): Promise<NotebookSession[]> {
+		const nameEnc = encodeURIComponent(name);
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/jupyter-notebooks/${nameEnc}/sessions`,
+			`/public/api/projects/${this.enc(projectKey)}/jupyter-notebooks/${nameEnc}/sessions`,
 		);
-		return this.client.safeParse(NotebookSessionArraySchema, raw, "notebooks.sessionsJupyter",);
+		return this.client.safeParse(NotebookSessionArraySchema, raw, "notebooks.sessionsJupyter");
 	}
 
 	/**
@@ -182,11 +180,11 @@ export class NotebooksResource extends BaseResource {
 	 * path to start a disposable kernel session; live unload coverage therefore
 	 * requires an externally-started disposable session fixture.
 	 */
-	async unloadJupyter(name: string, sessionId: string, projectKey?: string,): Promise<void> {
-		const nameEnc = encodeURIComponent(name,);
-		const sidEnc = encodeURIComponent(sessionId,);
+	async unloadJupyter(name: string, sessionId: string, projectKey?: string): Promise<void> {
+		const nameEnc = encodeURIComponent(name);
+		const sidEnc = encodeURIComponent(sessionId);
 		await this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/jupyter-notebooks/${nameEnc}/sessions/${sidEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/jupyter-notebooks/${nameEnc}/sessions/${sidEnc}`,
 		);
 	}
 
@@ -199,21 +197,21 @@ export class NotebooksResource extends BaseResource {
 	 * notebook's sessions, and DELETE each session. Sessions that vanish
 	 * between listing and unloading count as already unloaded.
 	 */
-	async unloadJupyterAll(projectKey?: string,): Promise<JupyterUnloadAllResult[]> {
-		const active = await this.listJupyter(projectKey, { active: true, },);
+	async unloadJupyterAll(projectKey?: string): Promise<JupyterUnloadAllResult[]> {
+		const active = await this.listJupyter(projectKey, { active: true });
 		const results: JupyterUnloadAllResult[] = [];
 		for (const summary of active) {
-			const sessions = await this.listJupyterSessions(summary.name, projectKey,);
+			const sessions = await this.listJupyterSessions(summary.name, projectKey);
 			const unloadedSessionIds: string[] = [];
 			for (const session of sessions) {
 				try {
-					await this.unloadJupyter(summary.name, session.sessionId, projectKey,);
-					unloadedSessionIds.push(session.sessionId,);
+					await this.unloadJupyter(summary.name, session.sessionId, projectKey);
+					unloadedSessionIds.push(session.sessionId);
 				} catch (error) {
 					if (!(error instanceof DataikuError && error.category === "not_found")) throw error;
 				}
 			}
-			results.push({ name: summary.name, unloadedSessionIds, },);
+			results.push({ name: summary.name, unloadedSessionIds });
 		}
 		return results;
 	}
@@ -221,20 +219,20 @@ export class NotebooksResource extends BaseResource {
 	// ── SQL Notebooks ──────────────────────────────────────────────────
 
 	/** List all SQL notebooks in a project. */
-	async listSql(projectKey?: string,): Promise<SqlNotebookSummary[]> {
+	async listSql(projectKey?: string): Promise<SqlNotebookSummary[]> {
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/sql-notebooks/`,
+			`/public/api/projects/${this.enc(projectKey)}/sql-notebooks/`,
 		);
-		return this.client.safeParse(SqlNotebookSummaryArraySchema, raw, "notebooks.listSql",);
+		return this.client.safeParse(SqlNotebookSummaryArraySchema, raw, "notebooks.listSql");
 	}
 
 	/** Get the full content of a SQL notebook. */
-	async getSql(id: string, projectKey?: string,): Promise<SqlNotebookContent> {
-		const idEnc = encodeURIComponent(id,);
+	async getSql(id: string, projectKey?: string): Promise<SqlNotebookContent> {
+		const idEnc = encodeURIComponent(id);
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/sql-notebooks/${idEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/sql-notebooks/${idEnc}`,
 		);
-		return this.client.safeParse(SqlNotebookContentSchema, raw, "notebooks.getSql",);
+		return this.client.safeParse(SqlNotebookContentSchema, raw, "notebooks.getSql");
 	}
 
 	/**
@@ -249,23 +247,24 @@ export class NotebooksResource extends BaseResource {
 	async createSql(
 		content: SqlNotebookContent,
 		projectKey?: string,
-		opts?: { name?: string; },
-	): Promise<{ id: string; }> {
+		opts?: { name?: string },
+	): Promise<{ id: string }> {
 		const body: Record<string, unknown> = {
 			...content,
-			projectKey: this.resolveProjectKey(projectKey,),
+			projectKey: this.resolveProjectKey(projectKey),
 		};
 		// Positional identity only: a content-supplied id (e.g. a stale GET
 		// spread) is stripped before the request — DSS rejects it outright.
 		delete body["id"];
 		if (opts?.name !== undefined && body["name"] === undefined) body["name"] = opts.name;
 		const raw = await this.client.post(
-			`/public/api/projects/${this.enc(projectKey,)}/sql-notebooks/`,
+			`/public/api/projects/${this.enc(projectKey)}/sql-notebooks/`,
 			body,
 		);
-		const record = raw !== null && typeof raw === "object" && !Array.isArray(raw,)
-			? raw as Record<string, unknown>
-			: undefined;
+		const record =
+			raw !== null && typeof raw === "object" && !Array.isArray(raw)
+				? (raw as Record<string, unknown>)
+				: undefined;
 		const id = record?.["id"];
 		if (typeof id !== "string" || id.length === 0) {
 			throw new DataikuError(
@@ -274,7 +273,7 @@ export class NotebooksResource extends BaseResource {
 				"notebooks.createSql: DSS did not return the generated notebook id.",
 			);
 		}
-		return { id, };
+		return { id };
 	}
 
 	/**
@@ -286,11 +285,11 @@ export class NotebooksResource extends BaseResource {
 	 * is a full replacement — fields absent from the content (e.g. `name`)
 	 * are cleared server-side.
 	 */
-	async saveSql(id: string, content: SqlNotebookContent, projectKey?: string,): Promise<void> {
-		const idEnc = encodeURIComponent(id,);
+	async saveSql(id: string, content: SqlNotebookContent, projectKey?: string): Promise<void> {
+		const idEnc = encodeURIComponent(id);
 		await this.client.putVoid(
-			`/public/api/projects/${this.enc(projectKey,)}/sql-notebooks/${idEnc}`,
-			{ ...content, id, projectKey: this.resolveProjectKey(projectKey,), },
+			`/public/api/projects/${this.enc(projectKey)}/sql-notebooks/${idEnc}`,
+			{ ...content, id, projectKey: this.resolveProjectKey(projectKey) },
 		);
 	}
 
@@ -312,50 +311,48 @@ export class NotebooksResource extends BaseResource {
 		projectKey?: string,
 		opts?: SaveNotebookOptions,
 	): Promise<SqlNotebookSaveResult> {
-		const pk = this.resolveProjectKey(projectKey,);
+		const pk = this.resolveProjectKey(projectKey);
 		const before = await this.prepareSave(
-			() => this.getSql(id, pk,),
+			() => this.getSql(id, pk),
 			opts?.expectHash,
 			pk,
 			"SQL notebook",
 			id,
 		);
 		if (before === undefined) {
-			const created = await this.createSql(content, pk, { name: id, },);
-			const persisted = await this.getSql(created.id, pk,);
-			return { created: true, id: created.id, hash: stableHash(persisted,), };
+			const created = await this.createSql(content, pk, { name: id });
+			const persisted = await this.getSql(created.id, pk);
+			return { created: true, id: created.id, hash: stableHash(persisted) };
 		}
-		await this.saveSql(id, content, pk,);
-		const persisted = await this.getSql(id, pk,);
-		return { created: false, id, hash: stableHash(persisted,), };
+		await this.saveSql(id, content, pk);
+		const persisted = await this.getSql(id, pk);
+		return { created: false, id, hash: stableHash(persisted) };
 	}
 
 	/** Delete a SQL notebook. */
-	async deleteSql(id: string, projectKey?: string,): Promise<void> {
-		const idEnc = encodeURIComponent(id,);
-		await this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/sql-notebooks/${idEnc}`,
-		);
+	async deleteSql(id: string, projectKey?: string): Promise<void> {
+		const idEnc = encodeURIComponent(id);
+		await this.client.del(`/public/api/projects/${this.enc(projectKey)}/sql-notebooks/${idEnc}`);
 	}
 
 	/** Get execution history for a SQL notebook (keyed by cell ID). */
-	async getSqlHistory(id: string, projectKey?: string,): Promise<SqlNotebookHistory> {
-		const idEnc = encodeURIComponent(id,);
+	async getSqlHistory(id: string, projectKey?: string): Promise<SqlNotebookHistory> {
+		const idEnc = encodeURIComponent(id);
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/sql-notebooks/${idEnc}/history`,
+			`/public/api/projects/${this.enc(projectKey)}/sql-notebooks/${idEnc}/history`,
 		);
-		return this.client.safeParse(SqlNotebookHistorySchema, raw, "notebooks.getSqlHistory",);
+		return this.client.safeParse(SqlNotebookHistorySchema, raw, "notebooks.getSqlHistory");
 	}
 
 	/** Clear execution history for a SQL notebook. */
 	async clearSqlHistory(
 		id: string,
-		opts?: { cellId?: string; numRunsToRetain?: number; projectKey?: string; },
+		opts?: { cellId?: string; numRunsToRetain?: number; projectKey?: string },
 	): Promise<void> {
-		const idEnc = encodeURIComponent(id,);
+		const idEnc = encodeURIComponent(id);
 		await this.client.post<void>(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/sql-notebooks/${idEnc}/history/clear`,
-			{ cellId: opts?.cellId, numRunsToRetain: opts?.numRunsToRetain, },
+			`/public/api/projects/${this.enc(opts?.projectKey)}/sql-notebooks/${idEnc}/history/clear`,
+			{ cellId: opts?.cellId, numRunsToRetain: opts?.numRunsToRetain },
 		);
 	}
 
@@ -370,7 +367,7 @@ export class NotebooksResource extends BaseResource {
 	 * unconditional — the guard cannot detect a writer that commits between
 	 * this read and the write.
 	 */
-	private async prepareSave<T,>(
+	private async prepareSave<T>(
 		read: () => Promise<T>,
 		expectHash: string | undefined,
 		pk: string,
@@ -379,9 +376,10 @@ export class NotebooksResource extends BaseResource {
 	): Promise<T | undefined> {
 		// Shape validation runs before any request so an armed but malformed
 		// guard rejects without touching DSS.
-		const expected = expectHash === undefined
-			? undefined
-			: this.validatedExpectHash(expectHash, pk, resourceLabel, id,);
+		const expected =
+			expectHash === undefined
+				? undefined
+				: this.validatedExpectHash(expectHash, pk, resourceLabel, id);
 		let current: T | undefined;
 		try {
 			current = await read();
@@ -389,17 +387,17 @@ export class NotebooksResource extends BaseResource {
 			if (!(error instanceof DataikuError && error.category === "not_found")) throw error;
 		}
 		if (expected === undefined) return current;
-		const actual = current === undefined ? undefined : stableHash(current,);
+		const actual = current === undefined ? undefined : stableHash(current);
 		if (actual !== expected) {
 			throw new ClientValidationError(
-				`The ${resourceLabel} ${JSON.stringify(id,)} changed since it was read.`,
+				`The ${resourceLabel} ${JSON.stringify(id)} changed since it was read.`,
 				"validation_failed",
 				"Re-read the notebook and retry with the current hash value.",
 				{
 					projectKey: pk,
 					id,
 					expectedHash: expected,
-					...(actual !== undefined ? { actualHash: actual, } : { absent: true, }),
+					...(actual !== undefined ? { actualHash: actual } : { absent: true }),
 				},
 			);
 		}
@@ -413,12 +411,12 @@ export class NotebooksResource extends BaseResource {
 		resourceLabel: string,
 		id: string,
 	): string {
-		if (!SHA256_HEX_PATTERN.test(expectHash,)) {
+		if (!SHA256_HEX_PATTERN.test(expectHash)) {
 			throw new ClientValidationError(
 				`Expected ${resourceLabel} hash must be a 64-character SHA-256 hex digest.`,
 				"validation_failed",
 				"Use the hash value returned by a previous save or read.",
-				{ projectKey: pk, id, },
+				{ projectKey: pk, id },
 			);
 		}
 		return expectHash.toLowerCase();

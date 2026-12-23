@@ -14,7 +14,7 @@
 ## Checklist
 
 - [ ] `bun run verify` is clean (TypeScript via `bun check`, generated files current)
-- [ ] `bun run format:check` passes (dprint)
+- [ ] `bun run format:check` passes
 - [ ] `bun run lint` passes (no errors or warnings)
 - [ ] `bun test` passes
 - [ ] Commits follow Conventional Commits (`type(scope): summary`), one concern each

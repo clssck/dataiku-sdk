@@ -1,6 +1,6 @@
-import { ClientValidationError, DataikuError, } from "../errors.js";
-import type { BuildMode, JobSummary, JobWaitResult, } from "../schemas.js";
-import { JobSummaryArraySchema, } from "../schemas.js";
+import { ClientValidationError, DataikuError } from "../errors.js";
+import type { BuildMode, JobSummary, JobWaitResult } from "../schemas.js";
+import { JobSummaryArraySchema } from "../schemas.js";
 import {
 	computeNextPollDelayMs,
 	DEFAULT_POLL_INTERVAL_MS,
@@ -9,9 +9,9 @@ import {
 	pollRequestOptions,
 	validateWaitBudgetMs,
 } from "../utils/polling.js";
-import { asRecord, } from "../utils/records.js";
-import { redactCredentialPairs, } from "../utils/secret-sanitize.js";
-import { BaseResource, } from "./base.js";
+import { asRecord } from "../utils/records.js";
+import { redactCredentialPairs } from "../utils/secret-sanitize.js";
+import { BaseResource } from "./base.js";
 
 const DEFAULT_MAX_LOG_LINES = 500;
 /**
@@ -29,7 +29,7 @@ const TERMINAL_STATES = new Set([
 	"CANCELED",
 	"CANCELLED",
 	"ERROR",
-],);
+]);
 
 /**
  * Buildable target kinds. DATASET and MANAGED_FOLDER are user-selectable;
@@ -128,16 +128,16 @@ export interface JobBuildAndWaitOptions extends JobBuildOptions {
 	summary?: boolean;
 }
 
-function isTerminalState(state: string | undefined,): boolean {
-	return TERMINAL_STATES.has((state ?? "").toUpperCase(),);
+function isTerminalState(state: string | undefined): boolean {
+	return TERMINAL_STATES.has((state ?? "").toUpperCase());
 }
 
-function isSuccessfulTerminalState(state: string | undefined,): boolean {
+function isSuccessfulTerminalState(state: string | undefined): boolean {
 	return (state ?? "").toUpperCase() === "DONE";
 }
 
-function sleep(ms: number,): Promise<void> {
-	return new Promise((resolve,) => setTimeout(resolve, ms,),);
+function sleep(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 const DEFAULT_TARGET_PARTITION = "NP";
@@ -151,7 +151,7 @@ function jobBuildOutput(
 	const targetType = target.type ?? defaultTargetType ?? "DATASET";
 	const projectKey = target.projectKey ?? defaultProjectKey;
 	const partition = target.partition ?? defaultPartition;
-	const output: Record<string, unknown> = { projectKey, id: target.id, type: targetType, };
+	const output: Record<string, unknown> = { projectKey, id: target.id, type: targetType };
 	if (targetType === "DATASET" || targetType === "MODEL_EVALUATION_STORE") {
 		// MES targets follow the plain {projectKey, id, type} shape (official
 		// JobDefinition.with_output sends the name/id plus object type, with no
@@ -171,29 +171,29 @@ function jobBuildDefinition(
 	opts: JobBuildOptions | undefined,
 ): Record<string, unknown> {
 	if (targets.length === 0) {
-		throw new ClientValidationError("At least one build target is required.", "validation_failed",);
+		throw new ClientValidationError("At least one build target is required.", "validation_failed");
 	}
 	const payload: Record<string, unknown> = {
-		outputs: targets.map((target,) =>
-			jobBuildOutput(target, defaultProjectKey, opts?.partition, opts?.targetType,),
+		outputs: targets.map((target) =>
+			jobBuildOutput(target, defaultProjectKey, opts?.partition, opts?.targetType),
 		),
 		type: opts?.buildMode ?? "NON_RECURSIVE_FORCED_BUILD",
 	};
 	if (
-		opts?.autoUpdateSchema
-		&& targets.every((target,) => (target.type ?? opts?.targetType ?? "DATASET") === "DATASET",)
+		opts?.autoUpdateSchema &&
+		targets.every((target) => (target.type ?? opts?.targetType ?? "DATASET") === "DATASET")
 	) {
 		payload.autoUpdateSchemaBeforeEachRecipeRun = true;
 	}
 	return payload;
 }
 
-function jobLogLines(log: string,): string[] {
-	return log.split(/\r?\n/,).map((line,) => line.trimEnd(),);
+function jobLogLines(log: string): string[] {
+	return log.split(/\r?\n/).map((line) => line.trimEnd());
 }
-function countLogLines(log: string,): number {
+function countLogLines(log: string): number {
 	if (!log) return 0;
-	const lines = jobLogLines(log,);
+	const lines = jobLogLines(log);
 	return lines[lines.length - 1] === "" ? lines.length - 1 : lines.length;
 }
 
@@ -237,14 +237,14 @@ const JVM_MORE_FRAMES = /^\s*\.\.\. \d+ more\b/;
  * `[thread] [LEVEL] [logger] -` prefix stripped, so continuation logic can be
  * shared between timestamped records and raw log lines.
  */
-function dssRecordMessage(line: string,): string {
+function dssRecordMessage(line: string): string {
 	return line
-		.replace(/^\[\d{4}\/\d{2}\/\d{2}-\d{2}:\d{2}:\d{2}\.\d{3}\]\s?/, "",)
-		.replace(/^\[[^\]]*\] \[[^\]]*\] \[[^\]]*\]\s+-\s?/, "",);
+		.replace(/^\[\d{4}\/\d{2}\/\d{2}-\d{2}:\d{2}:\d{2}\.\d{3}\]\s?/, "")
+		.replace(/^\[[^\]]*\] \[[^\]]*\] \[[^\]]*\]\s+-\s?/, "");
 }
 
-function isErrorContent(line: string,): boolean {
-	return ERROR_KEYWORDS.test(line,) || ERROR_CLASS_NAME.test(line,) || PY_FILE_FRAME.test(line,);
+function isErrorContent(line: string): boolean {
+	return ERROR_KEYWORDS.test(line) || ERROR_CLASS_NAME.test(line) || PY_FILE_FRAME.test(line);
 }
 
 /**
@@ -253,11 +253,11 @@ function isErrorContent(line: string,): boolean {
  * carry level/class words as data, not as a failure of the record itself.
  * An unbalanced payload (truncated line) is dropped to the end of the line.
  */
-function stripJsonPayloads(line: string,): string {
+function stripJsonPayloads(line: string): string {
 	let out = "";
 	let from = 0;
-	for (let start = line.indexOf('{"',); start !== -1; start = line.indexOf('{"', from,)) {
-		out += line.slice(from, start,);
+	for (let start = line.indexOf('{"'); start !== -1; start = line.indexOf('{"', from)) {
+		out += line.slice(from, start);
 		let depth = 0;
 		let inString = false;
 		let end = line.length;
@@ -275,23 +275,28 @@ function stripJsonPayloads(line: string,): string {
 		}
 		from = end;
 	}
-	return out + line.slice(from,);
+	return out + line.slice(from);
 }
 
-function lineMatchesLogFilter(line: string, filter: JobLogFilter,): boolean {
+function lineMatchesLogFilter(line: string, filter: JobLogFilter): boolean {
 	const normalized = line.toLowerCase();
 	switch (filter) {
 		case "stdout":
-			return normalized.includes("[null-out-",) || LEGACY_STDOUT_RECORD.test(line,)
-				|| line.startsWith(">>> ",);
+			return (
+				normalized.includes("[null-out-") ||
+				LEGACY_STDOUT_RECORD.test(line) ||
+				line.startsWith(">>> ")
+			);
 		case "stderr":
-			return normalized.includes("[null-err-",) || LEGACY_STDERR_RECORD.test(line,);
+			return normalized.includes("[null-err-") || LEGACY_STDERR_RECORD.test(line);
 		case "errors":
-			return isErrorContent(line,) || JOB_OUTCOME_LINE.test(line,);
+			return isErrorContent(line) || JOB_OUTCOME_LINE.test(line);
 		case "user":
-			return !/^\d{4}[-/]\d{2}[-/]\d{2}/.test(line,)
-				&& !normalized.includes("backend-log",)
-				&& !normalized.includes("debug",);
+			return (
+				!/^\d{4}[-/]\d{2}[-/]\d{2}/.test(line) &&
+				!normalized.includes("backend-log") &&
+				!normalized.includes("debug")
+			);
 	}
 }
 
@@ -306,57 +311,58 @@ function lineMatchesLogFilter(line: string, filter: JobLogFilter,): boolean {
  * carry no error keyword — including when DSS re-logs each child-stderr line as
  * its own timestamped record.
  */
-function filterJobLogToErrors(lines: string[],): string {
+function filterJobLogToErrors(lines: string[]): string {
 	const kept: string[] = [];
 	let recordMatches = false;
 	let pyTraceback = false;
 	for (const line of lines) {
-		const isHeader = DSS_RECORD_HEADER.test(line,);
-		const message = dssRecordMessage(line,);
+		const isHeader = DSS_RECORD_HEADER.test(line);
+		const message = dssRecordMessage(line);
 		if (pyTraceback) {
-			if (JVM_STACK_FRAME.test(line,) || JVM_MORE_FRAMES.test(line,)) {
+			if (JVM_STACK_FRAME.test(line) || JVM_MORE_FRAMES.test(line)) {
 				if (isHeader) recordMatches = false;
 				continue;
 			}
-			if (/^\s+\S/.test(message,)) {
-				kept.push(line,); // `File "..."` frame or user-code source line
+			if (/^\s+\S/.test(message)) {
+				kept.push(line); // `File "..."` frame or user-code source line
 				if (isHeader) recordMatches = false;
 				continue;
 			}
-			if (ERROR_CLASS_NAME.test(message,)) {
-				kept.push(line,); // terminating exception line
+			if (ERROR_CLASS_NAME.test(message)) {
+				kept.push(line); // terminating exception line
 				pyTraceback = false;
 				if (isHeader) recordMatches = false;
 				continue;
 			}
 			pyTraceback = false;
 		}
-		if (JOB_OUTCOME_LINE.test(line,)) {
-			kept.push(line,);
+		if (JOB_OUTCOME_LINE.test(line)) {
+			kept.push(line);
 			recordMatches = false;
 			continue;
 		}
 		if (isHeader) {
-			recordMatches = isErrorContent(stripJsonPayloads(line,),) || PY_FILE_FRAME.test(message,);
-			if (recordMatches && (PY_TRACEBACK_HEAD.test(message,) || PY_FILE_FRAME.test(message,))) {
+			recordMatches = isErrorContent(stripJsonPayloads(line)) || PY_FILE_FRAME.test(message);
+			if (recordMatches && (PY_TRACEBACK_HEAD.test(message) || PY_FILE_FRAME.test(message))) {
 				pyTraceback = true;
 			}
-			if (recordMatches) kept.push(line,);
+			if (recordMatches) kept.push(line);
 			continue;
 		}
-		if (PY_TRACEBACK_HEAD.test(message,)) {
-			kept.push(line,);
+		if (PY_TRACEBACK_HEAD.test(message)) {
+			kept.push(line);
 			pyTraceback = true;
 			continue;
 		}
 		if (
-			recordMatches
-			&& !JVM_STACK_FRAME.test(line,)
-			&& !JVM_MORE_FRAMES.test(line,)
-			&& isErrorContent(stripJsonPayloads(line,),)
-		) kept.push(line,);
+			recordMatches &&
+			!JVM_STACK_FRAME.test(line) &&
+			!JVM_MORE_FRAMES.test(line) &&
+			isErrorContent(stripJsonPayloads(line))
+		)
+			kept.push(line);
 	}
-	return kept.join("\n",);
+	return kept.join("\n");
 }
 
 /**
@@ -364,57 +370,55 @@ function filterJobLogToErrors(lines: string[],): string {
  * errors pass; untimestamped (non-DSS) logs keep the per-line behaviour, since
  * no record structure can be inferred.
  */
-function filterJobLog(log: string, filter: JobLogFilter | undefined,): string {
+function filterJobLog(log: string, filter: JobLogFilter | undefined): string {
 	if (!filter) return log;
-	const lines = jobLogLines(log,);
-	if (filter !== "errors" || !lines.some((line,) => DSS_RECORD_HEADER.test(line,),)) {
-		return lines.filter((line,) => lineMatchesLogFilter(line, filter,),).join("\n",);
+	const lines = jobLogLines(log);
+	if (filter !== "errors" || !lines.some((line) => DSS_RECORD_HEADER.test(line))) {
+		return lines.filter((line) => lineMatchesLogFilter(line, filter)).join("\n");
 	}
-	return filterJobLogToErrors(lines,);
+	return filterJobLogToErrors(lines);
 }
 
-function limitJobLog(log: string, maxLines: number | undefined,): string {
+function limitJobLog(log: string, maxLines: number | undefined): string {
 	if (!log) return "";
 	const limit = maxLines ?? DEFAULT_MAX_LOG_LINES;
 	if (limit === 0 || limit === -1) return log;
 
-	const lines = log.split(/\r?\n/,);
+	const lines = log.split(/\r?\n/);
 	const hasTrailingLineBreak = lines.length > 0 && lines[lines.length - 1] === "";
 	if (hasTrailingLineBreak) lines.pop();
 	if (lines.length <= limit) return log;
 
-	const tail = lines.slice(-Math.max(1, limit,),).join("\n",);
+	const tail = lines.slice(-Math.max(1, limit)).join("\n");
 	return hasTrailingLineBreak ? `${tail}\n` : tail;
 }
 
-function parsedCounterValue(value: string,): number {
-	return Number(value.replace(/,/g, "",),);
+function parsedCounterValue(value: string): number {
+	return Number(value.replace(/,/g, ""));
 }
 
-export function parseJobLogProgress(log: string, elapsedMs?: number,): JobLogProgress | undefined {
+export function parseJobLogProgress(log: string, elapsedMs?: number): JobLogProgress | undefined {
 	const counters: Record<string, number> = {};
 	let lastProgressLine: string | undefined;
 	let doneLine: string | undefined;
-	for (const line of jobLogLines(log,)) {
+	for (const line of jobLogLines(log)) {
 		const normalized = line.trim();
 		if (!normalized) continue;
 		const lower = normalized.toLowerCase();
 		let matched = false;
-		for (
-			const match of normalized.matchAll(
-				/\b(scanned|matched|joined|written|emitted)\s+([0-9][0-9,]*)/gi,
-			)
-		) {
-			counters[match[1].toLowerCase()] = parsedCounterValue(match[2],);
+		for (const match of normalized.matchAll(
+			/\b(scanned|matched|joined|written|emitted)\s+([0-9][0-9,]*)/gi,
+		)) {
+			counters[match[1].toLowerCase()] = parsedCounterValue(match[2]);
 			matched = true;
 		}
-		const written = normalized.match(/\b([0-9][0-9,]*)\s+rows\s+successfully\s+written\b/i,);
+		const written = normalized.match(/\b([0-9][0-9,]*)\s+rows\s+successfully\s+written\b/i);
 		if (written) {
-			counters.written = parsedCounterValue(written[1],);
+			counters.written = parsedCounterValue(written[1]);
 			doneLine = normalized;
 			matched = true;
 		}
-		if (lower.includes("done!",)) {
+		if (lower.includes("done!")) {
 			doneLine = normalized;
 			matched = true;
 		}
@@ -422,14 +426,15 @@ export function parseJobLogProgress(log: string, elapsedMs?: number,): JobLogPro
 	}
 	if (lastProgressLine === undefined && doneLine === undefined) return undefined;
 	const writtenRows = counters.written ?? counters.emitted;
-	const rowsPerMinute = writtenRows !== undefined && elapsedMs !== undefined && elapsedMs > 0
-		? writtenRows / (elapsedMs / 60_000)
-		: undefined;
+	const rowsPerMinute =
+		writtenRows !== undefined && elapsedMs !== undefined && elapsedMs > 0
+			? writtenRows / (elapsedMs / 60_000)
+			: undefined;
 	return {
-		...(lastProgressLine ? { lastProgressLine, } : {}),
-		...(doneLine ? { doneLine, } : {}),
+		...(lastProgressLine ? { lastProgressLine } : {}),
+		...(doneLine ? { doneLine } : {}),
 		counters,
-		...(rowsPerMinute !== undefined ? { rowsPerMinute, } : {}),
+		...(rowsPerMinute !== undefined ? { rowsPerMinute } : {}),
 	};
 }
 
@@ -439,21 +444,23 @@ function summarizeJobLog(
 	maxLines: number,
 	elapsedMs?: number,
 ): JobLogSummary {
-	const lines = jobLogLines(log,).map((line,) => line.trim(),).filter((line,) => line.length > 0,);
-	const summaryLines = lines.slice(-Math.max(1, maxLines,),);
-	const progress = parseJobLogProgress(log, elapsedMs,);
+	const lines = jobLogLines(log)
+		.map((line) => line.trim())
+		.filter((line) => line.length > 0);
+	const summaryLines = lines.slice(-Math.max(1, maxLines));
+	const progress = parseJobLogProgress(log, elapsedMs);
 	return {
 		state,
 		lineCount: lines.length,
 		lines: summaryLines,
-		...(progress ? { progress, } : {}),
+		...(progress ? { progress } : {}),
 	};
 }
 
 /** Shape of the job status payload returned by the jobs status endpoint. */
 interface JobStatusPayload {
 	baseStatus?: {
-		def?: { id?: string; type?: string; projectKey?: string; outputs?: unknown; };
+		def?: { id?: string; type?: string; projectKey?: string; outputs?: unknown };
 		state?: string;
 	};
 	globalState?: {
@@ -464,8 +471,8 @@ interface JobStatusPayload {
 	};
 }
 
-function nothingToBuildMessage(targets: JobUnbuildableTarget[],): string {
-	const names = targets.map((target,) => `${target.projectKey}.${target.id}`,).join(", ",);
+function nothingToBuildMessage(targets: JobUnbuildableTarget[]): string {
+	const names = targets.map((target) => `${target.projectKey}.${target.id}`).join(", ");
 	return `The job ran no activity: ${names} ${
 		targets.length === 1 ? "is a managed dataset" : "are managed datasets"
 	} that no recipe produces, so nothing was built. Create a recipe that writes ${
@@ -475,19 +482,17 @@ function nothingToBuildMessage(targets: JobUnbuildableTarget[],): string {
 
 export class JobsResource extends BaseResource {
 	/** List jobs in a project. */
-	async list(projectKey?: string,): Promise<JobSummary[]> {
-		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/jobs/`,
-		);
-		return this.client.safeParse(JobSummaryArraySchema, raw, "jobs.list",);
+	async list(projectKey?: string): Promise<JobSummary[]> {
+		const raw = await this.client.get(`/public/api/projects/${this.enc(projectKey)}/jobs/`);
+		return this.client.safeParse(JobSummaryArraySchema, raw, "jobs.list");
 	}
 
 	/** Get full details for a single job. */
-	async get(jobId: string, projectKey?: string,): Promise<Record<string, unknown>> {
-		const jobEnc = encodeURIComponent(jobId,);
+	async get(jobId: string, projectKey?: string): Promise<Record<string, unknown>> {
+		const jobEnc = encodeURIComponent(jobId);
 		// Trailing slash required — DSS Cloud proxy misroutes URLs ending in .NNN (job ID timestamps)
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/jobs/${jobEnc}/`,
+			`/public/api/projects/${this.enc(projectKey)}/jobs/${jobEnc}/`,
 		);
 	}
 
@@ -517,7 +522,7 @@ export class JobsResource extends BaseResource {
 			projectKey?: string;
 		},
 	): Promise<string> {
-		return (await this.logDetails(jobId, opts,)).text;
+		return (await this.logDetails(jobId, opts)).text;
 	}
 
 	/**
@@ -536,31 +541,31 @@ export class JobsResource extends BaseResource {
 			projectKey?: string;
 		},
 	): Promise<JobLogDetails> {
-		const jobEnc = encodeURIComponent(jobId,);
-		const query = opts?.activity ? `?activity=${encodeURIComponent(opts.activity,)}` : "";
+		const jobEnc = encodeURIComponent(jobId);
+		const query = opts?.activity ? `?activity=${encodeURIComponent(opts.activity)}` : "";
 		// DSS cat-activity-log URLs require a browser session; API-key callers must use the public log endpoint.
-		const path = `/public/api/projects/${this.enc(opts?.projectKey,)}/jobs/${jobEnc}/log/${query}`;
-		const maxLogBytes = Math.max(1, opts?.maxLogBytes ?? DEFAULT_MAX_LOG_BYTES,);
-		const { text, truncated, } = await this.client.getTextTailLimited(path, maxLogBytes,);
+		const path = `/public/api/projects/${this.enc(opts?.projectKey)}/jobs/${jobEnc}/log/${query}`;
+		const maxLogBytes = Math.max(1, opts?.maxLogBytes ?? DEFAULT_MAX_LOG_BYTES);
+		const { text, truncated } = await this.client.getTextTailLimited(path, maxLogBytes);
 		// Single download choke point (logFromUrl and wait/summary go through here):
 		// DSS logs embed the job ticket secret in start_session JSON.
-		const redacted = redactCredentialPairs(text,);
+		const redacted = redactCredentialPairs(text);
 		return {
-			text: limitJobLog(filterJobLog(redacted, opts?.logFilter,), opts?.maxLogLines,),
+			text: limitJobLog(filterJobLog(redacted, opts?.logFilter), opts?.maxLogLines),
 			truncated,
-			scannedLines: countLogLines(redacted,),
+			scannedLines: countLogLines(redacted),
 			maxLogBytes,
 		};
 	}
 
 	async logFromUrl(
 		logUrl: string,
-		opts?: { maxLogLines?: number; maxLogBytes?: number; },
+		opts?: { maxLogLines?: number; maxLogBytes?: number },
 	): Promise<string> {
-		const parsed = new URL(logUrl, "http://dss.local",);
-		const projectKey = parsed.searchParams.get("projectKey",) ?? undefined;
-		const jobId = parsed.searchParams.get("jobId",) ?? undefined;
-		const activity = parsed.searchParams.get("activityId",) ?? undefined;
+		const parsed = new URL(logUrl, "http://dss.local");
+		const projectKey = parsed.searchParams.get("projectKey") ?? undefined;
+		const jobId = parsed.searchParams.get("jobId") ?? undefined;
+		const activity = parsed.searchParams.get("activityId") ?? undefined;
 		if (!projectKey || !jobId || !activity) {
 			throw new ClientValidationError(
 				"Log URL must include projectKey, jobId, and activityId query parameters.",
@@ -572,7 +577,7 @@ export class JobsResource extends BaseResource {
 			projectKey,
 			maxLogLines: opts?.maxLogLines,
 			maxLogBytes: opts?.maxLogBytes,
-		},);
+		});
 	}
 
 	/**
@@ -582,27 +587,29 @@ export class JobsResource extends BaseResource {
 	async buildOutputs(
 		targets: JobBuildTarget[],
 		opts?: JobBuildOptions,
-	): Promise<{ jobId: string; }> {
-		const pk = this.resolveProjectKey(opts?.projectKey,);
-		const enc = encodeURIComponent(pk,);
-		const jobDef = jobBuildDefinition(targets, pk, opts,);
-		const job = await this.client.post<{ id: string; }>(`/public/api/projects/${enc}/jobs/`, jobDef,);
-		return { jobId: job.id, };
+	): Promise<{ jobId: string }> {
+		const pk = this.resolveProjectKey(opts?.projectKey);
+		const enc = encodeURIComponent(pk);
+		const jobDef = jobBuildDefinition(targets, pk, opts);
+		const job = await this.client.post<{ id: string }>(`/public/api/projects/${enc}/jobs/`, jobDef);
+		return { jobId: job.id };
 	}
 
 	/**
 	 * Start a build job for a single dataset or managed folder.
 	 * Returns the new job's ID.
 	 */
-	async build(
-		targetId: string,
-		opts?: JobBuildOptions,
-	): Promise<{ jobId: string; }> {
-		return this.buildOutputs([{
-			id: targetId,
-			type: opts?.targetType,
-			partition: opts?.partition,
-		},], opts,);
+	async build(targetId: string, opts?: JobBuildOptions): Promise<{ jobId: string }> {
+		return this.buildOutputs(
+			[
+				{
+					id: targetId,
+					type: opts?.targetType,
+					partition: opts?.partition,
+				},
+			],
+			opts,
+		);
 	}
 
 	/**
@@ -613,8 +620,8 @@ export class JobsResource extends BaseResource {
 		targets: JobBuildTarget[],
 		opts?: JobBuildAndWaitOptions,
 	): Promise<JobWaitOutcome> {
-		validateWaitBudgetMs(opts?.timeoutMs,);
-		const { jobId, } = await this.buildOutputs(targets, opts,);
+		validateWaitBudgetMs(opts?.timeoutMs);
+		const { jobId } = await this.buildOutputs(targets, opts);
 		return this.wait(jobId, {
 			activity: opts?.activity,
 			includeLogs: opts?.includeLogs,
@@ -625,22 +632,24 @@ export class JobsResource extends BaseResource {
 			summary: opts?.summary,
 			timeoutMs: opts?.timeoutMs,
 			projectKey: opts?.projectKey,
-		},);
+		});
 	}
 
 	/**
 	 * Build a dataset or managed folder and wait for the job to reach a terminal state.
 	 * Combines {@link build} then {@link wait}.
 	 */
-	async buildAndWait(
-		targetId: string,
-		opts?: JobBuildAndWaitOptions,
-	): Promise<JobWaitOutcome> {
-		return this.buildAndWaitOutputs([{
-			id: targetId,
-			type: opts?.targetType,
-			partition: opts?.partition,
-		},], opts,);
+	async buildAndWait(targetId: string, opts?: JobBuildAndWaitOptions): Promise<JobWaitOutcome> {
+		return this.buildAndWaitOutputs(
+			[
+				{
+					id: targetId,
+					type: opts?.targetType,
+					partition: opts?.partition,
+				},
+			],
+			opts,
+		);
 	}
 
 	/**
@@ -679,13 +688,13 @@ export class JobsResource extends BaseResource {
 			projectKey?: string;
 		},
 	): Promise<JobWaitOutcome> {
-		const projectEnc = this.enc(opts?.projectKey,);
-		const jobEnc = encodeURIComponent(jobId,);
-		const baseIntervalMs = Math.max(1, opts?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,);
+		const projectEnc = this.enc(opts?.projectKey);
+		const jobEnc = encodeURIComponent(jobId);
+		const baseIntervalMs = Math.max(1, opts?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS);
 		const adaptivePolling = opts?.pollIntervalMs === undefined;
 		// Pre-existing contract: the effective budget is never below one poll
 		// interval, so a single observation always fits inside it.
-		const timeout = Math.max(baseIntervalMs, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS,);
+		const timeout = Math.max(baseIntervalMs, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 		const startedAt = Date.now();
 		let pollCount = 0;
 		let lastJ: JobStatusPayload | undefined;
@@ -722,7 +731,7 @@ export class JobsResource extends BaseResource {
 			// the loop reports the structured timeout from the last observed
 			// state instead of issuing a request the budget cannot cover.
 			if (lastJ !== undefined && elapsedBeforeMs >= timeout) {
-				return timedOutResult(lastJ, elapsedBeforeMs,);
+				return timedOutResult(lastJ, elapsedBeforeMs);
 			}
 			pollCount += 1;
 
@@ -735,15 +744,15 @@ export class JobsResource extends BaseResource {
 			try {
 				j = await this.client.get(
 					`/public/api/projects/${projectEnc}/jobs/${jobEnc}/`,
-					pollRequestOptions(remainingMs,),
+					pollRequestOptions(remainingMs),
 				);
 			} catch (error) {
 				// The poll budget ran out mid-request: report the documented
 				// structured timeout instead of letting the transport deadline
 				// error escape the loop.
-				if (!isRequestDeadlineError(error, startedAt + timeout,)) throw error;
+				if (!isRequestDeadlineError(error, startedAt + timeout)) throw error;
 				// A deadline mid-poll keeps the last state a previous poll observed.
-				return timedOutResult(lastJ, Date.now() - startedAt,);
+				return timedOutResult(lastJ, Date.now() - startedAt);
 			}
 
 			lastJ = j;
@@ -753,8 +762,8 @@ export class JobsResource extends BaseResource {
 			const state = bs.state ?? "unknown";
 			const elapsedMs = Date.now() - startedAt;
 
-			if (isTerminalState(state,)) {
-				const success = isSuccessfulTerminalState(state,);
+			if (isTerminalState(state)) {
+				const success = isSuccessfulTerminalState(state);
 
 				let log: string | undefined;
 				let logSummary: JobLogSummary | undefined;
@@ -771,16 +780,11 @@ export class JobsResource extends BaseResource {
 							maxLogLines: 0,
 							logId: opts.logId,
 							projectKey: opts.projectKey,
-						},);
-						const filteredLog = filterJobLog(rawLog, opts.logFilter,);
-						if (opts.includeLogs) log = limitJobLog(filteredLog, opts.maxLogLines,);
+						});
+						const filteredLog = filterJobLog(rawLog, opts.logFilter);
+						if (opts.includeLogs) log = limitJobLog(filteredLog, opts.maxLogLines);
 						if (opts.summary) {
-							logSummary = summarizeJobLog(
-								state,
-								filteredLog,
-								opts.maxLogLines ?? 20,
-								elapsedMs,
-							);
+							logSummary = summarizeJobLog(state, filteredLog, opts.maxLogLines ?? 20, elapsedMs);
 						}
 					} catch (error) {
 						if (error instanceof DataikuError) {
@@ -788,7 +792,7 @@ export class JobsResource extends BaseResource {
 							// authoritative; failed log retrieval must not fail the wait.
 							logUnavailable = error.category === "not_found" ? "not_found" : "error";
 							if (logUnavailable === "not_found") {
-								removed = await this.probeJobRemoved(projectEnc, jobEnc,);
+								removed = await this.probeJobRemoved(projectEnc, jobEnc);
 							}
 						} else {
 							throw error;
@@ -796,16 +800,18 @@ export class JobsResource extends BaseResource {
 					}
 				}
 
-				const unbuildable = success && gs.total === 0
-					? await this.unbuildableTargets(def.outputs, def.projectKey ?? opts?.projectKey,)
-					: [];
-				const failure: JobNothingToBuildFailure | undefined = unbuildable.length > 0
-					? {
-						code: "nothing_to_build",
-						message: nothingToBuildMessage(unbuildable,),
-						targets: unbuildable,
-					}
-					: undefined;
+				const unbuildable =
+					success && gs.total === 0
+						? await this.unbuildableTargets(def.outputs, def.projectKey ?? opts?.projectKey)
+						: [];
+				const failure: JobNothingToBuildFailure | undefined =
+					unbuildable.length > 0
+						? {
+								code: "nothing_to_build",
+								message: nothingToBuildMessage(unbuildable),
+								targets: unbuildable,
+							}
+						: undefined;
 
 				const succeeded = success && failure === undefined;
 				if (succeeded) delete logSummary?.lines;
@@ -822,11 +828,11 @@ export class JobsResource extends BaseResource {
 						running: gs.running ?? 0,
 						total: gs.total ?? null,
 					},
-					...(failure !== undefined ? { failure, } : {}),
-					...(log !== undefined ? { log, } : {}),
-					...(logSummary !== undefined ? { logSummary, } : {}),
-					...(logUnavailable !== undefined ? { logUnavailable, } : {}),
-					...(removed !== undefined ? { removed, } : {}),
+					...(failure !== undefined ? { failure } : {}),
+					...(log !== undefined ? { log } : {}),
+					...(logSummary !== undefined ? { logSummary } : {}),
+					...(logUnavailable !== undefined ? { logUnavailable } : {}),
+					...(removed !== undefined ? { removed } : {}),
 				};
 			}
 
@@ -838,8 +844,8 @@ export class JobsResource extends BaseResource {
 				pollCount,
 				baseIntervalMs,
 				adaptiveEnabled: adaptivePolling,
-			},);
-			await sleep(Math.min(nextDelayMs, timeout - elapsedMs,),);
+			});
+			await sleep(Math.min(nextDelayMs, timeout - elapsedMs));
 		}
 	}
 
@@ -856,38 +862,39 @@ export class JobsResource extends BaseResource {
 		outputs: unknown,
 		fallbackProjectKey: string | undefined,
 	): Promise<JobUnbuildableTarget[]> {
-		if (!Array.isArray(outputs,)) return [];
+		if (!Array.isArray(outputs)) return [];
 		const writtenByProject = new Map<string, Set<string>>();
 		// Partitions of one dataset arrive as separate outputs: one lookup each dataset.
-		const detailsByDataset = new Map<string, Promise<{ managed?: boolean; }>>();
+		const detailsByDataset = new Map<string, Promise<{ managed?: boolean }>>();
 		const unbuildable: JobUnbuildableTarget[] = [];
 		for (const output of outputs) {
-			const record = asRecord(output,);
+			const record = asRecord(output);
 			if (record?.type !== "DATASET" || typeof record.targetDataset !== "string") continue;
 			const id = record.targetDataset;
-			const projectKey = typeof record.targetDatasetProjectKey === "string"
-				? record.targetDatasetProjectKey
-				: fallbackProjectKey;
+			const projectKey =
+				typeof record.targetDatasetProjectKey === "string"
+					? record.targetDatasetProjectKey
+					: fallbackProjectKey;
 			if (projectKey === undefined) continue;
 			try {
-				const datasetKey = JSON.stringify([projectKey, id,],);
-				let lookup = detailsByDataset.get(datasetKey,);
+				const datasetKey = JSON.stringify([projectKey, id]);
+				let lookup = detailsByDataset.get(datasetKey);
 				if (lookup === undefined) {
-					lookup = this.client.datasets.get(id, projectKey,);
-					detailsByDataset.set(datasetKey, lookup,);
+					lookup = this.client.datasets.get(id, projectKey);
+					detailsByDataset.set(datasetKey, lookup);
 				}
 				const details = await lookup;
 				if (details.managed !== true) continue;
-				let written = writtenByProject.get(projectKey,);
+				let written = writtenByProject.get(projectKey);
 				if (written === undefined) {
-					const { graph, } = await this.client.projects.flowTopology(projectKey,);
+					const { graph } = await this.client.projects.flowTopology(projectKey);
 					written = new Set(
-						graph.edges.filter((edge,) => edge.relation === "writes",).map((edge,) => edge.to,),
+						graph.edges.filter((edge) => edge.relation === "writes").map((edge) => edge.to),
 					);
-					writtenByProject.set(projectKey, written,);
+					writtenByProject.set(projectKey, written);
 				}
-				if (!written.has(id,)) {
-					unbuildable.push({ type: "DATASET", id, projectKey, reason: "no_producing_recipe", },);
+				if (!written.has(id)) {
+					unbuildable.push({ type: "DATASET", id, projectKey, reason: "no_producing_recipe" });
 				}
 			} catch (error) {
 				if (!(error instanceof DataikuError || error instanceof ClientValidationError)) throw error;
@@ -901,9 +908,9 @@ export class JobsResource extends BaseResource {
 	 * it as not found, `false` when it is still visible, and `undefined` when
 	 * the probe outcome is ambiguous.
 	 */
-	private async probeJobRemoved(projectEnc: string, jobEnc: string,): Promise<boolean | undefined> {
+	private async probeJobRemoved(projectEnc: string, jobEnc: string): Promise<boolean | undefined> {
 		try {
-			await this.client.get(`/public/api/projects/${projectEnc}/jobs/${jobEnc}/`,);
+			await this.client.get(`/public/api/projects/${projectEnc}/jobs/${jobEnc}/`);
 			return false;
 		} catch (error) {
 			if (error instanceof DataikuError && error.category === "not_found") return true;
@@ -912,8 +919,8 @@ export class JobsResource extends BaseResource {
 	}
 
 	/** Request a job abort. */
-	async abort(jobId: string, projectKey?: string,): Promise<void> {
-		const jobEnc = encodeURIComponent(jobId,);
-		await this.client.post(`/public/api/projects/${this.enc(projectKey,)}/jobs/${jobEnc}/abort/`,);
+	async abort(jobId: string, projectKey?: string): Promise<void> {
+		const jobEnc = encodeURIComponent(jobId);
+		await this.client.post(`/public/api/projects/${this.enc(projectKey)}/jobs/${jobEnc}/abort/`);
 	}
 }

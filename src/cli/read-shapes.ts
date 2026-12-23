@@ -25,21 +25,21 @@ export const PROJECT_GET_DROPPED_KEYS = [
 	"imgPattern",
 ] as const;
 
-const STRING = { type: "string", };
-const NUMBER = { type: "number", };
-const BOOLEAN = { type: "boolean", };
+const STRING = { type: "string" };
+const NUMBER = { type: "number" };
+const BOOLEAN = { type: "boolean" };
 
 /** Discovery output schemas of the `job get` and `dataset info` compact defaults. */
 export function compactReadOutputSchemas(): Record<string, Record<string, unknown>> {
 	const errorSchema = {
 		type: "object",
 		additionalProperties: false,
-		properties: { type: STRING, message: STRING, },
+		properties: { type: STRING, message: STRING },
 	};
 	const triggerSchema = {
 		type: "object",
 		additionalProperties: false,
-		properties: { type: STRING, name: STRING, },
+		properties: { type: STRING, name: STRING },
 	};
 	const failureSchema = {
 		type: "object",
@@ -50,7 +50,7 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 			dataset: STRING,
 			datasetProjectKey: STRING,
 			recipe: STRING,
-			inputs: { type: "array", items: { type: "string", }, },
+			inputs: { type: "array", items: { type: "string" } },
 			message: STRING,
 			errorType: STRING,
 			notebook: STRING,
@@ -58,18 +58,18 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 			childRun: {
 				type: "object",
 				additionalProperties: false,
-				required: ["scenarioId",],
+				required: ["scenarioId"],
 				properties: {
 					scenarioId: STRING,
 					projectKey: STRING,
 					runId: STRING,
-					failure: { type: "object", },
+					failure: { type: "object" },
 				},
 			},
 			payload: {
 				description:
 					"The failed recipe's payload: code as a string, a visual recipe's JSON as an object. Absent when unreadable or large; `next` then has the command.",
-				type: ["string", "object", "array",],
+				type: ["string", "object", "array"],
 			},
 			inputSchemas: {
 				type: "object",
@@ -79,8 +79,8 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 					items: {
 						type: "object",
 						additionalProperties: false,
-						required: ["name", "type",],
-						properties: { name: STRING, type: STRING, },
+						required: ["name", "type"],
+						properties: { name: STRING, type: STRING },
 					},
 				},
 			},
@@ -89,18 +89,18 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 	const nextSchema = {
 		type: "array",
 		description: "Next commands to run, each as an argv array.",
-		items: { type: "array", items: STRING, },
+		items: { type: "array", items: STRING },
 	};
 	const optionalNextSchema = {
 		...nextSchema,
 		description:
 			"Optional investigation only; these commands are not needed before acting on the evidence.",
 	};
-	const accessSchema = { enum: ["granted", "denied", "unknown",], };
-	const evidenceSection = (properties: Record<string, unknown>,) => ({
+	const accessSchema = { enum: ["granted", "denied", "unknown"] };
+	const evidenceSection = (properties: Record<string, unknown>) => ({
 		type: "object",
-		required: ["status",],
-		properties: { status: STRING, ...properties, },
+		required: ["status"],
+		properties: { status: STRING, ...properties },
 	});
 	const schemas = {
 		"project.diagnose": {
@@ -119,12 +119,16 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 			],
 			properties: {
 				projectKey: STRING,
-				readOnly: { const: true, },
-				status: { enum: ["ok", "issues", "partial", "unavailable",], },
+				readOnly: { const: true },
+				status: { enum: ["ok", "issues", "partial", "unavailable"] },
 				hint: STRING,
 				summary: {
 					type: "object",
-					properties: { failedScenarios: NUMBER, diagnosedFailures: NUMBER, omittedFailures: NUMBER, },
+					properties: {
+						failedScenarios: NUMBER,
+						diagnosedFailures: NUMBER,
+						omittedFailures: NUMBER,
+					},
 				},
 				checks: {
 					type: "array",
@@ -134,17 +138,17 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 						issueCount: NUMBER,
 						unverified: {
 							type: "array",
-							items: { type: "object", properties: { reason: STRING, httpStatus: NUMBER, }, },
+							items: { type: "object", properties: { reason: STRING, httpStatus: NUMBER } },
 						},
 						omittedUnverified: NUMBER,
-					},),
+					}),
 				},
 				failures: {
 					type: "array",
 					items: evidenceSection({
 						scenarioId: STRING,
 						runId: STRING,
-						outcome: { const: "FAILED", },
+						outcome: { const: "FAILED" },
 						start: NUMBER,
 						end: NUMBER,
 						failure: {
@@ -160,19 +164,26 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 							type: "array",
 							items: {
 								type: "object",
-								required: ["fact", "reason",],
+								required: ["fact", "reason"],
 								properties: {
 									fact: STRING,
 									name: STRING,
 									reason: {
-										enum: ["denied", "not_found", "limit", "not_reported", "out_of_scope", "unknown",],
+										enum: [
+											"denied",
+											"not_found",
+											"limit",
+											"not_reported",
+											"out_of_scope",
+											"unknown",
+										],
 									},
 								},
 							},
 						},
 						next: nextSchema,
 						hint: STRING,
-					},),
+					}),
 				},
 				storage: evidenceSection({
 					inventoryAccess: STRING,
@@ -184,51 +195,51 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 							type: STRING,
 							managed: BOOLEAN,
 							connection: STRING,
-							connectionEvidence: { type: "object", },
-						},),
+							connectionEvidence: { type: "object" },
+						}),
 					},
-				},),
+				}),
 				environment: {
 					type: "object",
 					properties: {
 						version: evidenceSection({
 							dssVersion: STRING,
 							dssApiVersion: STRING,
-							observedVersions: { type: "array", },
-						},),
+							observedVersions: { type: "array" },
+						}),
 						compute: evidenceSection({
 							access: accessSchema,
-							container: { type: "object", },
-							spark: { type: "object", },
-							projectDefault: { type: "object", },
-						},),
+							container: { type: "object" },
+							spark: { type: "object" },
+							projectDefault: { type: "object" },
+						}),
 						license: evidenceSection({
 							access: accessSchema,
-							flags: { type: "object", },
-							base: { type: "object", },
-							features: { type: "object", },
-							profile: { type: "object", },
-						},),
+							flags: { type: "object" },
+							base: { type: "object" },
+							features: { type: "object" },
+							profile: { type: "object" },
+						}),
 						capabilities: {
 							type: "object",
 							properties: {
 								userProfile: STRING,
-								readAccess: { type: "object", additionalProperties: accessSchema, },
-								codeEnvs: evidenceSection({ reportedCount: NUMBER, },),
-								projectDefaults: { type: "object", },
+								readAccess: { type: "object", additionalProperties: accessSchema },
+								codeEnvs: evidenceSection({ reportedCount: NUMBER }),
+								projectDefaults: { type: "object" },
 								connectionAccess: STRING,
 							},
 						},
 					},
 				},
-				limits: { type: "object", additionalProperties: NUMBER, },
+				limits: { type: "object", additionalProperties: NUMBER },
 				optionalNext: optionalNextSchema,
 			},
 		},
 		"job.get": {
 			type: "object",
 			additionalProperties: false,
-			required: ["id", "state",],
+			required: ["id", "state"],
 			properties: {
 				id: STRING,
 				name: STRING,
@@ -243,10 +254,10 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 					items: {
 						type: "object",
 						additionalProperties: false,
-						properties: { type: STRING, id: STRING, projectKey: STRING, partition: STRING, },
+						properties: { type: STRING, id: STRING, projectKey: STRING, partition: STRING },
 					},
 				},
-				progress: { type: "object", additionalProperties: NUMBER, },
+				progress: { type: "object", additionalProperties: NUMBER },
 				error: errorSchema,
 				activities: {
 					type: "array",
@@ -270,7 +281,7 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 		"dataset.info": {
 			type: "object",
 			additionalProperties: false,
-			required: ["name",],
+			required: ["name"],
 			properties: {
 				name: STRING,
 				type: STRING,
@@ -283,20 +294,20 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 					items: {
 						type: "object",
 						additionalProperties: false,
-						required: ["name", "type",],
-						properties: { name: STRING, type: STRING, meaning: STRING, comment: STRING, },
+						required: ["name", "type"],
+						properties: { name: STRING, type: STRING, meaning: STRING, comment: STRING },
 					},
 				},
-				recipes: { type: "array", items: STRING, },
+				recipes: { type: "array", items: STRING },
 				buildable: BOOLEAN,
 				upstreamBuildable: BOOLEAN,
 				downstreamBuildable: BOOLEAN,
-				tags: { type: "array", items: STRING, },
-				dataQuality: { type: "object", additionalProperties: true, },
+				tags: { type: "array", items: STRING },
+				dataQuality: { type: "object", additionalProperties: true },
 				lastBuild: {
 					type: "object",
 					additionalProperties: false,
-					properties: { jobId: STRING, success: BOOLEAN, startTime: NUMBER, endTime: NUMBER, },
+					properties: { jobId: STRING, success: BOOLEAN, startTime: NUMBER, endTime: NUMBER },
 				},
 				lastModifiedOn: NUMBER,
 				lastModifiedBy: STRING,
@@ -305,7 +316,7 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 		"scenario.get-run": {
 			type: "object",
 			additionalProperties: false,
-			required: ["runId", "steps",],
+			required: ["runId", "steps"],
 			properties: {
 				runId: STRING,
 				scenarioId: STRING,
@@ -331,7 +342,12 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 								items: {
 									type: "object",
 									additionalProperties: false,
-									properties: { dataset: STRING, projectKey: STRING, partition: STRING, outcome: STRING, },
+									properties: {
+										dataset: STRING,
+										projectKey: STRING,
+										partition: STRING,
+										outcome: STRING,
+									},
 								},
 							},
 							jobs: {
@@ -339,7 +355,7 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 								items: {
 									type: "object",
 									additionalProperties: false,
-									properties: { jobId: STRING, outcome: STRING, message: STRING, },
+									properties: { jobId: STRING, outcome: STRING, message: STRING },
 								},
 							},
 						},
@@ -359,18 +375,18 @@ export function compactReadOutputSchemas(): Record<string, Record<string, unknow
 			items: {
 				type: "object",
 				additionalProperties: false,
-				required: ["runId",],
+				required: ["runId"],
 				properties: {
 					runId: STRING,
 					outcome: STRING,
 					start: NUMBER,
 					end: NUMBER,
 					trigger: triggerSchema,
-					failure: { type: "object", additionalProperties: false, properties: { message: STRING, }, },
+					failure: { type: "object", additionalProperties: false, properties: { message: STRING } },
 					next: nextSchema,
 				},
 			},
 		},
 	};
-	return { ...schemas, "scenario.runs-by-date": schemas["scenario.last-runs"], };
+	return { ...schemas, "scenario.runs-by-date": schemas["scenario.last-runs"] };
 }

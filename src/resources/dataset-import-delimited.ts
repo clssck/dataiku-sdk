@@ -1,5 +1,5 @@
 import * as fs from "node:fs";
-import { isRecord, } from "../utils/records.js";
+import { isRecord } from "../utils/records.js";
 import {
 	cellMatchesType,
 	COLUMN_TYPES,
@@ -21,61 +21,58 @@ export function parseImportSchema(
 	datasetName: string,
 	source = "schema",
 ): ImportColumn[] {
-	const columns: unknown = Array.isArray(input,)
+	const columns: unknown = Array.isArray(input)
 		? input
-		: isRecord(input,)
-		? input.columns
-		: undefined;
-	if (!Array.isArray(columns,)) {
+		: isRecord(input)
+			? input.columns
+			: undefined;
+	if (!Array.isArray(columns)) {
 		throw invalidInput(
 			`${source} must be a JSON array of columns or an object with a "columns" array.`,
 			datasetName,
 		);
 	}
-	return columns.map((column: unknown, index,): ImportColumn => {
-		if (!isRecord(column,)) {
-			throw invalidInput(`${source} column ${index + 1} must be an object.`, datasetName,);
+	return columns.map((column: unknown, index): ImportColumn => {
+		if (!isRecord(column)) {
+			throw invalidInput(`${source} column ${index + 1} must be an object.`, datasetName);
 		}
-		const { name, type, comment, } = column;
+		const { name, type, comment } = column;
 		if (typeof name !== "string" || name.trim() === "") {
 			throw invalidInput(
 				`${source} column ${index + 1} needs a non-empty string "name".`,
 				datasetName,
 			);
 		}
-		if (typeof type !== "string" || !COLUMN_TYPES.has(type,)) {
+		if (typeof type !== "string" || !COLUMN_TYPES.has(type)) {
 			throw invalidInput(
-				`${source} column ${index + 1} has a missing or unsupported "type"; expected one of ${
-					IMPORT_COLUMN_TYPES.join(", ",)
-				}.`,
+				`${source} column ${index + 1} has a missing or unsupported "type"; expected one of ${IMPORT_COLUMN_TYPES.join(
+					", ",
+				)}.`,
 				datasetName,
 			);
 		}
 		if (comment !== undefined && typeof comment !== "string") {
-			throw invalidInput(`${source} column ${index + 1} has a non-string "comment".`, datasetName,);
+			throw invalidInput(`${source} column ${index + 1} has a non-string "comment".`, datasetName);
 		}
-		return { ...column, name, type, };
-	},);
+		return { ...column, name, type };
+	});
 }
 
 /** Read and parse a `--schema-file`; the file content is never echoed. */
-export function readImportSchemaFile(schemaPath: string, datasetName: string,): ImportColumn[] {
+export function readImportSchemaFile(schemaPath: string, datasetName: string): ImportColumn[] {
 	let text: string;
 	try {
-		text = fs.readFileSync(schemaPath, "utf-8",);
+		text = fs.readFileSync(schemaPath, "utf-8");
 	} catch (error) {
-		throw invalidInput(
-			`Cannot read schema file ${schemaPath}: ${errnoCode(error,)}.`,
-			datasetName,
-		);
+		throw invalidInput(`Cannot read schema file ${schemaPath}: ${errnoCode(error)}.`, datasetName);
 	}
 	let parsed: unknown;
 	try {
-		parsed = JSON.parse(text,);
+		parsed = JSON.parse(text);
 	} catch {
-		throw invalidInput(`Schema file ${schemaPath} is not valid JSON.`, datasetName,);
+		throw invalidInput(`Schema file ${schemaPath} is not valid JSON.`, datasetName);
 	}
-	return parseImportSchema(parsed, datasetName, `Schema file ${schemaPath}`,);
+	return parseImportSchema(parsed, datasetName, `Schema file ${schemaPath}`);
 }
 
 /** Separator characters of the delimited-text formats, by character code. */
@@ -99,11 +96,11 @@ interface CellIssue {
 	expectedType: string;
 }
 
-function countNewlines(text: string, start: number, end: number,): number {
+function countNewlines(text: string, start: number, end: number): number {
 	let count = 0;
-	for (let index = text.indexOf("\n", start,); index !== -1 && index < end;) {
+	for (let index = text.indexOf("\n", start); index !== -1 && index < end;) {
 		count++;
-		index = text.indexOf("\n", index + 1,);
+		index = text.indexOf("\n", index + 1);
 	}
 	return count;
 }
@@ -119,7 +116,7 @@ function forEachRecord(
 	separator: number,
 	label: string,
 	datasetName: string,
-	onRecord: (fields: string[], line: number,) => void,
+	onRecord: (fields: string[], line: number) => void,
 ): void {
 	const length = text.length;
 	let index = 0;
@@ -128,23 +125,23 @@ function forEachRecord(
 	let fields: string[] = [];
 	let fieldPending = false;
 	while (index < length) {
-		const code = text.charCodeAt(index,);
+		const code = text.charCodeAt(index);
 		if (code === 34 && !fieldPending) {
 			// Quoted field: collect up to the closing quote, unescaping "".
 			const startLine = line;
 			let value = "";
 			let cursor = index + 1;
 			for (;;) {
-				const close = text.indexOf('"', cursor,);
+				const close = text.indexOf('"', cursor);
 				if (close === -1) {
 					throw invalidInput(
 						`${label} has an unterminated quoted field starting on line ${startLine}.`,
 						datasetName,
 					);
 				}
-				line += countNewlines(text, cursor, close,);
-				value += text.slice(cursor, close,);
-				if (text.charCodeAt(close + 1,) === 34) {
+				line += countNewlines(text, cursor, close);
+				value += text.slice(cursor, close);
+				if (text.charCodeAt(close + 1) === 34) {
 					value += '"';
 					cursor = close + 2;
 					continue;
@@ -152,26 +149,26 @@ function forEachRecord(
 				index = close + 1;
 				break;
 			}
-			const next = text.charCodeAt(index,);
+			const next = text.charCodeAt(index);
 			if (index < length && next !== separator && next !== 10 && next !== 13) {
 				throw invalidInput(
 					`${label} line ${line} has characters after a closing quote; quote the whole field and double inner quotes.`,
 					datasetName,
 				);
 			}
-			fields.push(value,);
+			fields.push(value);
 			fieldPending = true;
 			continue;
 		}
 		if (code === separator) {
-			if (!fieldPending) fields.push("",);
+			if (!fieldPending) fields.push("");
 			fieldPending = false;
 			index++;
 			continue;
 		}
 		if (code === 10 || code === 13) {
 			if (code === 13) {
-				if (text.charCodeAt(index + 1,) !== 10) {
+				if (text.charCodeAt(index + 1) !== 10) {
 					throw invalidInput(
 						`${label} line ${line} ends with a bare carriage return; use LF or CRLF line endings.`,
 						datasetName,
@@ -180,8 +177,8 @@ function forEachRecord(
 				index++;
 			}
 			index++;
-			if (!fieldPending) fields.push("",);
-			onRecord(fields, recordLine,);
+			if (!fieldPending) fields.push("");
+			onRecord(fields, recordLine);
 			fields = [];
 			fieldPending = false;
 			line++;
@@ -190,17 +187,17 @@ function forEachRecord(
 		}
 		let end = index;
 		while (end < length) {
-			const c = text.charCodeAt(end,);
+			const c = text.charCodeAt(end);
 			if (c === separator || c === 10 || c === 13) break;
 			end++;
 		}
-		fields.push(text.slice(index, end,),);
+		fields.push(text.slice(index, end));
 		fieldPending = true;
 		index = end;
 	}
 	if (fields.length > 0 || fieldPending) {
-		if (!fieldPending) fields.push("",);
-		onRecord(fields, recordLine,);
+		if (!fieldPending) fields.push("");
+		onRecord(fields, recordLine);
 	}
 }
 
@@ -211,16 +208,16 @@ function validateHeader(
 	explicitColumns: readonly ImportColumn[] | undefined,
 ): readonly ImportColumn[] {
 	const seen = new Set<string>();
-	header.forEach((name, index,) => {
+	header.forEach((name, index) => {
 		if (name.trim() === "") {
-			throw invalidInput(`${label} header column ${index + 1} is empty.`, datasetName,);
+			throw invalidInput(`${label} header column ${index + 1} is empty.`, datasetName);
 		}
-		if (seen.has(name,)) {
-			throw invalidInput(`${label} header repeats column "${name}".`, datasetName,);
+		if (seen.has(name)) {
+			throw invalidInput(`${label} header repeats column "${name}".`, datasetName);
 		}
-		seen.add(name,);
-	},);
-	if (!explicitColumns) return header.map((name,) => ({ name, type: "string", }),);
+		seen.add(name);
+	});
+	if (!explicitColumns) return header.map((name) => ({ name, type: "string" }));
 	if (explicitColumns.length !== header.length) {
 		throw invalidInput(
 			`Schema has ${explicitColumns.length} column(s); the ${label} header has ${header.length}.`,
@@ -228,7 +225,7 @@ function validateHeader(
 			"List every header column, in header order.",
 		);
 	}
-	explicitColumns.forEach((column, index,) => {
+	explicitColumns.forEach((column, index) => {
 		if (column.name !== header[index]) {
 			throw invalidInput(
 				`Schema column ${index + 1} is "${column.name}" but the ${label} header has "${
@@ -238,7 +235,7 @@ function validateHeader(
 				"List every header column, in header order.",
 			);
 		}
-	},);
+	});
 	return explicitColumns;
 }
 
@@ -268,12 +265,12 @@ export function analyzeDelimited(
 	inferred = false,
 ): DelimitedAnalysis {
 	const label = LABELS[format];
-	const bomRemoved = bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB
-		&& bytes[2] === 0xBF;
-	const payload = bomRemoved ? bytes.subarray(3,) : bytes;
+	const bomRemoved =
+		bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+	const payload = bomRemoved ? bytes.subarray(3) : bytes;
 	let text: string;
 	try {
-		text = new TextDecoder("utf-8", { fatal: true, },).decode(payload,);
+		text = new TextDecoder("utf-8", { fatal: true }).decode(payload);
 	} catch {
 		throw invalidInput(
 			`${label} file is not valid UTF-8.`,
@@ -286,12 +283,12 @@ export function analyzeDelimited(
 	let rows = 0;
 	const issues: CellIssue[] = [];
 	let issueCount = 0;
-	forEachRecord(text, DELIMITED_SEPARATORS[format], label, datasetName, (fields, line,) => {
+	forEachRecord(text, DELIMITED_SEPARATORS[format], label, datasetName, (fields, line) => {
 		if (!header) {
 			header = fields;
-			columns = validateHeader(fields, label, datasetName, explicitColumns,);
+			columns = validateHeader(fields, label, datasetName, explicitColumns);
 			if (inferred && format === "csv" && fields.length === 1) {
-				const other = /\t/.test(fields[0],) ? "tsv" : /;/.test(fields[0],) ? "csv-semicolon" : "";
+				const other = /\t/.test(fields[0]) ? "tsv" : /;/.test(fields[0]) ? "csv-semicolon" : "";
 				if (other !== "") {
 					throw invalidInput(
 						`The header of this .csv file has one column but contains a ${
@@ -317,15 +314,15 @@ export function analyzeDelimited(
 		for (let index = 0; index < fields.length; index++) {
 			const value = fields[index];
 			const column = columns[index];
-			if (value === "" || cellMatchesType(value, column.type,)) continue;
+			if (value === "" || cellMatchesType(value, column.type)) continue;
 			issueCount++;
 			if (issues.length < MAX_REPORTED_ISSUES) {
-				issues.push({ line, column: column.name, expectedType: column.type, },);
+				issues.push({ line, column: column.name, expectedType: column.type });
 			}
 		}
-	},);
+	});
 	if (!header) {
-		throw invalidInput(`${label} file is empty; a header row is required.`, datasetName,);
+		throw invalidInput(`${label} file is empty; a header row is required.`, datasetName);
 	}
 	if (issueCount > 0) {
 		const first = issues[0];
@@ -333,11 +330,11 @@ export function analyzeDelimited(
 			`${issueCount} ${label} cell(s) do not parse as their schema type; first: line ${first.line}, column "${first.column}" (${first.expectedType}).`,
 			datasetName,
 			"Fix the cells or declare those columns as string in the schema file. Empty cells are allowed (null). Dates: date is ISO 8601 with Z or +hhmm, datetimenotz is 'YYYY-MM-DD HH:MM:SS[.fff]', dateonly is YYYY-MM-DD.",
-			{ invalidCells: issues, invalidCellCount: issueCount, },
+			{ invalidCells: issues, invalidCellCount: issueCount },
 		);
 	}
 	return {
-		columns: columns.map((column,) => ({ ...column, }),),
+		columns: columns.map((column) => ({ ...column })),
 		schemaSource: explicitColumns ? "explicit" : "header",
 		rows,
 		payload,

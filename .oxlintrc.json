@@ -29,16 +29,21 @@
 				"dss/no-usage-literals": "error",
 				"dss/no-direct-process-env": "error",
 				"dss/no-chmod-after-write": "error",
-				"no-restricted-globals": ["error", {
-					"name": "fetch",
-					"message": "Every HTTP call goes through DataikuClient (retry, redirect policy, deadline, redaction live there)."
-				}, {
-					"name": "XMLHttpRequest",
-					"message": "Every HTTP call goes through DataikuClient (retry, redirect policy, deadline, redaction live there)."
-				}, {
-					"name": "WebSocket",
-					"message": "Network access goes through DataikuClient, not a raw WebSocket."
-				}]
+				"no-restricted-globals": [
+					"error",
+					{
+						"name": "fetch",
+						"message": "Every HTTP call goes through DataikuClient (retry, redirect policy, deadline, redaction live there)."
+					},
+					{
+						"name": "XMLHttpRequest",
+						"message": "Every HTTP call goes through DataikuClient (retry, redirect policy, deadline, redaction live there)."
+					},
+					{
+						"name": "WebSocket",
+						"message": "Network access goes through DataikuClient, not a raw WebSocket."
+					}
+				]
 			}
 		},
 		{
@@ -86,28 +91,31 @@
 	"rules": {
 		"oxc/no-map-spread": "off",
 		"oxc/no-accumulating-spread": "error",
-		"no-restricted-imports": ["error", {
-			"paths": [
-				{
-					"name": "node:crypto",
-					"importNames": ["createHash"],
-					"message": "Use sha256Hex from src/utils/stable-hash.ts or Bun.CryptoHasher."
-				},
-				{
-					"name": "node:string_decoder",
-					"message": "Use a streaming TextDecoder (decode(chunk, { stream: true }))."
-				},
-				{
-					"name": "node:child_process",
-					"message": "Use Bun.spawn / Bun.spawnSync."
-				},
-				{
-					"name": "node:url",
-					"importNames": ["fileURLToPath"],
-					"message": "Use import.meta.dir / import.meta.path, or Bun.fileURLToPath."
-				}
-			]
-		}],
+		"no-restricted-imports": [
+			"error",
+			{
+				"paths": [
+					{
+						"name": "node:crypto",
+						"importNames": ["createHash"],
+						"message": "Use sha256Hex from src/utils/stable-hash.ts or Bun.CryptoHasher."
+					},
+					{
+						"name": "node:string_decoder",
+						"message": "Use a streaming TextDecoder (decode(chunk, { stream: true }))."
+					},
+					{
+						"name": "node:child_process",
+						"message": "Use Bun.spawn / Bun.spawnSync."
+					},
+					{
+						"name": "node:url",
+						"importNames": ["fileURLToPath"],
+						"message": "Use import.meta.dir / import.meta.path, or Bun.fileURLToPath."
+					}
+				]
+			}
+		],
 		"no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
 		"no-var": "error",
 		"prefer-const": "error",

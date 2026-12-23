@@ -1,6 +1,6 @@
-import { basename, } from "node:path";
-import type { UploadFormPart, } from "../client.js";
-import { ClientValidationError, } from "../errors.js";
+import { basename } from "node:path";
+import type { UploadFormPart } from "../client.js";
+import { ClientValidationError } from "../errors.js";
 import {
 	BaseResource,
 	requireArrayResponse,
@@ -9,7 +9,7 @@ import {
 	requireObject,
 	requirePathSegment,
 } from "./base.js";
-import { type ScoringJarOptions, TrainedModel, } from "./trained-model.js";
+import { type ScoringJarOptions, TrainedModel } from "./trained-model.js";
 
 export interface SavedModelListItem extends Record<string, unknown> {
 	id?: string;
@@ -97,19 +97,19 @@ const VERSION_COUNT_CONCURRENCY = 4;
  * timestamps (seen on DSS 15). Placeholder timestamps are dropped; the
  * creation and modification times are in `get`'s creationTag and versionTag.
  */
-function withoutPlaceholderTimestamps(item: SavedModelListItem,): SavedModelListItem {
-	const listed = { ...item, };
+function withoutPlaceholderTimestamps(item: SavedModelListItem): SavedModelListItem {
+	const listed = { ...item };
 	if (listed.createdOn === 0) delete listed.createdOn;
 	if (listed.lastModifiedOn === 0) delete listed.lastModifiedOn;
 	return listed;
 }
 
-function boolQuery(value: boolean | undefined,): string {
-	return value === undefined ? "true" : String(value,);
+function boolQuery(value: boolean | undefined): string {
+	return value === undefined ? "true" : String(value);
 }
 
-function numberQuery(value: number | undefined, fallback: number,): string {
-	return String(value ?? fallback,);
+function numberQuery(value: number | undefined, fallback: number): string {
+	return String(value ?? fallback);
 }
 
 export class SavedModelsResource extends BaseResource {
@@ -119,21 +119,21 @@ export class SavedModelsResource extends BaseResource {
 	 * the model's versions list; placeholder `createdOn`/`lastModifiedOn` zeros
 	 * are omitted (see `get`'s creationTag and versionTag).
 	 */
-	async list(projectKey?: string,): Promise<SavedModelListItem[]> {
+	async list(projectKey?: string): Promise<SavedModelListItem[]> {
 		const listed = requireArrayResponse<SavedModelListItem>(
-			await this.client.get(`/public/api/projects/${this.enc(projectKey,)}/savedmodels/`,),
+			await this.client.get(`/public/api/projects/${this.enc(projectKey)}/savedmodels/`),
 			"saved model list",
-		).map(withoutPlaceholderTimestamps,);
+		).map(withoutPlaceholderTimestamps);
 		for (let offset = 0; offset < listed.length; offset += VERSION_COUNT_CONCURRENCY) {
 			await Promise.all(
-				listed.slice(offset, offset + VERSION_COUNT_CONCURRENCY,).map(async (item,) => {
+				listed.slice(offset, offset + VERSION_COUNT_CONCURRENCY).map(async (item) => {
 					if (item.versionsCount !== 0 || typeof item.id !== "string") return;
 					const versions = await this.listVersions(
 						item.id,
 						typeof item.projectKey === "string" ? item.projectKey : projectKey,
 					);
-					item.versionsCount = requireArrayResponse(versions, "saved model versions",).length;
-				},),
+					item.versionsCount = requireArrayResponse(versions, "saved model versions").length;
+				}),
 			);
 		}
 		return listed;
@@ -144,11 +144,8 @@ export class SavedModelsResource extends BaseResource {
 	 * (proxy) models. POST /projects/{pkey}/savedmodels/ (the official Python
 	 * client's collection-root creation endpoint; `/create-external` 405s).
 	 */
-	async createExternal(
-		request: SavedModelCreateRequest,
-		projectKey?: string,
-	): Promise<SavedModel> {
-		const body = requireObject(request, "request",);
+	async createExternal(request: SavedModelCreateRequest, projectKey?: string): Promise<SavedModel> {
+		const body = requireObject(request, "request");
 		if (typeof body.name !== "string" || body.name.trim().length === 0) {
 			throw new ClientValidationError(
 				"request.name must be a non-empty string.",
@@ -162,7 +159,7 @@ export class SavedModelsResource extends BaseResource {
 			);
 		}
 		return this.client.post<SavedModel>(
-			`/public/api/projects/${this.enc(projectKey,)}/savedmodels/`,
+			`/public/api/projects/${this.enc(projectKey)}/savedmodels/`,
 			body,
 		);
 	}
@@ -171,8 +168,8 @@ export class SavedModelsResource extends BaseResource {
 	 * Get saved-model settings and metadata.
 	 * GET /projects/{pkey}/savedmodels/{savedModelId}
 	 */
-	async get(savedModelId: string, projectKey?: string,): Promise<SavedModel> {
-		return this.client.get<SavedModel>(this.savedModelPath(savedModelId, projectKey,),);
+	async get(savedModelId: string, projectKey?: string): Promise<SavedModel> {
+		return this.client.get<SavedModel>(this.savedModelPath(savedModelId, projectKey));
 	}
 
 	/**
@@ -185,8 +182,8 @@ export class SavedModelsResource extends BaseResource {
 		settings: SavedModelSettings,
 		projectKey?: string,
 	): Promise<void> {
-		requireObject(settings, "settings",);
-		await this.client.putVoid(this.savedModelPath(savedModelId, projectKey,), settings,);
+		requireObject(settings, "settings");
+		await this.client.putVoid(this.savedModelPath(savedModelId, projectKey), settings);
 	}
 
 	/** List all versions of a saved model. */
@@ -195,7 +192,7 @@ export class SavedModelsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<SavedModelVersionListItem[]> {
 		return this.client.get<SavedModelVersionListItem[]>(
-			`${this.savedModelPath(savedModelId, projectKey,)}/versions`,
+			`${this.savedModelPath(savedModelId, projectKey)}/versions`,
 		);
 	}
 
@@ -205,9 +202,9 @@ export class SavedModelsResource extends BaseResource {
 		versionId: string,
 		projectKey?: string,
 	): Promise<SavedModelVersionDetails> {
-		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId",),);
+		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId"));
 		return this.client.get<SavedModelVersionDetails>(
-			`${this.savedModelPath(savedModelId, projectKey,)}/versions/${version}/details`,
+			`${this.savedModelPath(savedModelId, projectKey)}/versions/${version}/details`,
 		);
 	}
 
@@ -217,9 +214,9 @@ export class SavedModelsResource extends BaseResource {
 		versionId: string,
 		projectKey?: string,
 	): Promise<Record<string, unknown>> {
-		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId",),);
+		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId"));
 		return this.client.get<Record<string, unknown>>(
-			`${this.savedModelPath(savedModelId, projectKey,)}/versions/${version}/snippet`,
+			`${this.savedModelPath(savedModelId, projectKey)}/versions/${version}/snippet`,
 		);
 	}
 
@@ -229,9 +226,9 @@ export class SavedModelsResource extends BaseResource {
 		versionId: string,
 		projectKey?: string,
 	): Promise<SavedModelActionResult | undefined> {
-		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId",),);
+		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId"));
 		return this.client.post<SavedModelActionResult | undefined>(
-			`${this.savedModelPath(savedModelId, projectKey,)}/versions/${version}/actions/setActive`,
+			`${this.savedModelPath(savedModelId, projectKey)}/versions/${version}/actions/setActive`,
 			{},
 		);
 	}
@@ -251,23 +248,23 @@ export class SavedModelsResource extends BaseResource {
 	 */
 	async deleteVersions(
 		versions: string[],
-		options?: { removeIntermediate?: boolean; },
+		options?: { removeIntermediate?: boolean },
 		savedModelId?: string,
 		projectKey?: string,
 	): Promise<void> {
-		const id = requireNonEmpty(savedModelId ?? "", "savedModelId",);
-		const versionList = requireNonEmptyArray(versions, "versions",);
-		for (const version of versionList) requireNonEmpty(version, "versions[]",);
+		const id = requireNonEmpty(savedModelId ?? "", "savedModelId");
+		const versionList = requireNonEmptyArray(versions, "versions");
+		for (const version of versionList) requireNonEmpty(version, "versions[]");
 		const body: SavedModelDeleteVersionsRequest = {
 			versions: versionList,
 			removeIntermediate: options?.removeIntermediate ?? true,
 		};
 		await this.client.post<SavedModelActionResult | undefined>(
-			`${this.savedModelPath(id, projectKey,)}/actions/delete-versions`,
+			`${this.savedModelPath(id, projectKey)}/actions/delete-versions`,
 			body,
 			// Mutating action: a retried attempt could double-delete after a lost
 			// response. One attempt only, explicitly overriding any future default.
-			{ retryMaxAttempts: 1, },
+			{ retryMaxAttempts: 1 },
 		);
 	}
 
@@ -285,22 +282,22 @@ export class SavedModelsResource extends BaseResource {
 		savedModelId?: string,
 		projectKey?: string,
 	): Promise<Record<string, unknown> | undefined> {
-		const id = requireNonEmpty(savedModelId ?? "", "savedModelId",);
-		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId",),);
-		const archive = requireNonEmpty(archivePath, "archivePath",);
-		const exists = await Bun.file(archive,).exists();
+		const id = requireNonEmpty(savedModelId ?? "", "savedModelId");
+		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId"));
+		const archive = requireNonEmpty(archivePath, "archivePath");
+		const exists = await Bun.file(archive).exists();
 		if (!exists) {
 			throw new ClientValidationError(
 				`MLflow archive file not found: ${archive}.`,
 				"validation_failed",
 			);
 		}
-		const query = this.mlflowImportQuery(options,);
+		const query = this.mlflowImportQuery(options);
 		const parts: UploadFormPart[] = [
-			{ name: "file", blob: Bun.file(archive,), fileName: basename(archive,), },
+			{ name: "file", blob: Bun.file(archive), fileName: basename(archive) },
 		];
 		return this.client.uploadForm<Record<string, unknown>>(
-			`${this.savedModelPath(id, projectKey,)}/versions/${version}`,
+			`${this.savedModelPath(id, projectKey)}/versions/${version}`,
 			parts,
 			query,
 		);
@@ -322,19 +319,19 @@ export class SavedModelsResource extends BaseResource {
 		savedModelId?: string,
 		projectKey?: string,
 	): Promise<Record<string, unknown> | undefined> {
-		const id = requireNonEmpty(savedModelId ?? "", "savedModelId",);
-		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId",),);
-		const ref = requireNonEmpty(folderRef, "folderRef",);
-		const path = requireNonEmpty(folderPath, "folderPath",);
-		const query = this.mlflowImportQuery(options,);
-		query.set("folderRef", ref,);
-		query.set("path", path,);
+		const id = requireNonEmpty(savedModelId ?? "", "savedModelId");
+		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId"));
+		const ref = requireNonEmpty(folderRef, "folderRef");
+		const path = requireNonEmpty(folderPath, "folderPath");
+		const query = this.mlflowImportQuery(options);
+		query.set("folderRef", ref);
+		query.set("path", path);
 		// Match the official client exactly: files={"file": (None, None)} — a
 		// filename-less, zero-length field part (a Blob part would carry a
 		// `filename=` parameter, which the endpoint rejects).
-		const parts: UploadFormPart[] = [{ name: "file", },];
+		const parts: UploadFormPart[] = [{ name: "file" }];
 		return this.client.uploadForm<Record<string, unknown>>(
-			`${this.savedModelPath(id, projectKey,)}/versions/${version}`,
+			`${this.savedModelPath(id, projectKey)}/versions/${version}`,
 			parts,
 			query,
 		);
@@ -349,9 +346,9 @@ export class SavedModelsResource extends BaseResource {
 		versionId: string,
 		projectKey?: string,
 	): Promise<Record<string, unknown>> {
-		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId",),);
+		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId"));
 		return this.client.get<Record<string, unknown>>(
-			`${this.savedModelPath(savedModelId, projectKey,)}/versions/${version}/external-ml/metadata`,
+			`${this.savedModelPath(savedModelId, projectKey)}/versions/${version}/external-ml/metadata`,
 		);
 	}
 
@@ -368,17 +365,18 @@ export class SavedModelsResource extends BaseResource {
 		savedModelId: string,
 		versionId: string,
 		metadata: Record<string, unknown>,
-		options?: { containerExecConfigName?: string; },
+		options?: { containerExecConfigName?: string },
 		projectKey?: string,
 	): Promise<void> {
-		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId",),);
-		requireObject(metadata, "metadata",);
+		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId"));
+		requireObject(metadata, "metadata");
 		const containerExecConfigName = options?.containerExecConfigName ?? "NONE";
-		const suffix = `?containerExecConfigName=${encodeURIComponent(containerExecConfigName,)}`;
+		const suffix = `?containerExecConfigName=${encodeURIComponent(containerExecConfigName)}`;
 		await this.client.putVoid(
-			`${
-				this.savedModelPath(savedModelId, projectKey,)
-			}/versions/${version}/external-ml/metadata${suffix}`,
+			`${this.savedModelPath(
+				savedModelId,
+				projectKey,
+			)}/versions/${version}/external-ml/metadata${suffix}`,
 			metadata,
 		);
 	}
@@ -396,9 +394,9 @@ export class SavedModelsResource extends BaseResource {
 		versionId?: string,
 		projectKey?: string,
 	): Promise<void> {
-		const id = requireNonEmpty(savedModelId ?? "", "savedModelId",);
-		const version = encodeURIComponent(requireNonEmpty(versionId ?? "", "versionId",),);
-		const requestBody = requireObject(request, "request",);
+		const id = requireNonEmpty(savedModelId ?? "", "savedModelId");
+		const version = encodeURIComponent(requireNonEmpty(versionId ?? "", "versionId"));
+		const requestBody = requireObject(request, "request");
 		if (typeof requestBody.datasetRef !== "string" || requestBody.datasetRef.trim().length === 0) {
 			throw new ClientValidationError(
 				"request.datasetRef must be a non-empty string.",
@@ -414,11 +412,11 @@ export class SavedModelsResource extends BaseResource {
 			...requestBody,
 			containerExecConfigName: requestBody.containerExecConfigName ?? "NONE",
 		};
-		const useOptimal = boolQuery(options?.useOptimalThreshold,);
-		const skipExpensive = boolQuery(options?.skipExpensiveReports,);
+		const useOptimal = boolQuery(options?.useOptimalThreshold);
+		const skipExpensive = boolQuery(options?.skipExpensiveReports);
 		await this.client.post<SavedModelActionResult | undefined>(
-			`${this.savedModelPath(id, projectKey,)}/versions/${version}/external-ml/actions/evaluate`
-				+ `?useOptimalThreshold=${useOptimal}&skipExpensiveReports=${skipExpensive}`,
+			`${this.savedModelPath(id, projectKey)}/versions/${version}/external-ml/actions/evaluate` +
+				`?useOptimalThreshold=${useOptimal}&skipExpensiveReports=${skipExpensive}`,
 			body,
 		);
 	}
@@ -434,7 +432,7 @@ export class SavedModelsResource extends BaseResource {
 		versionId: string,
 		projectKey?: string,
 	): Promise<Response> {
-		return this.version(savedModelId, versionId, projectKey,).downloadScoringJar(options,);
+		return this.version(savedModelId, versionId, projectKey).downloadScoringJar(options);
 	}
 
 	/** GET the scoring PMML of a version as a binary/XML stream. */
@@ -443,7 +441,7 @@ export class SavedModelsResource extends BaseResource {
 		versionId: string,
 		projectKey?: string,
 	): Promise<Response> {
-		return this.version(savedModelId, versionId, projectKey,).downloadScoringPmml();
+		return this.version(savedModelId, versionId, projectKey).downloadScoringPmml();
 	}
 
 	/**
@@ -456,7 +454,7 @@ export class SavedModelsResource extends BaseResource {
 		userMeta: Record<string, unknown>,
 		projectKey?: string,
 	): Promise<void> {
-		await this.version(savedModelId, versionId, projectKey,).setUserMeta(userMeta,);
+		await this.version(savedModelId, versionId, projectKey).setUserMeta(userMeta);
 	}
 
 	/**
@@ -464,54 +462,49 @@ export class SavedModelsResource extends BaseResource {
 	 * (subpopulation analyses, partial dependencies, timeseries residuals and
 	 * per-series results), documentation, scoring exports, user metadata.
 	 */
-	version(savedModelId: string, versionId: string, projectKey?: string,): TrainedModel {
-		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId",),);
+	version(savedModelId: string, versionId: string, projectKey?: string): TrainedModel {
+		const version = encodeURIComponent(requireNonEmpty(versionId, "versionId"));
 		return new TrainedModel(
 			this.client,
-			`${this.savedModelPath(savedModelId, projectKey,)}/versions/${version}`,
+			`${this.savedModelPath(savedModelId, projectKey)}/versions/${version}`,
 		);
 	}
 
 	/** GET a generated saved-model version documentation (docx) by the `exportId` of its finished future. */
-	async downloadDocumentation(exportId: string, projectKey?: string,): Promise<Response> {
+	async downloadDocumentation(exportId: string, projectKey?: string): Promise<Response> {
 		return this.client.stream(
-			`/public/api/projects/${this.enc(projectKey,)}/savedmodels/documentations/${
-				encodeURIComponent(requireNonEmpty(exportId, "exportId",),)
-			}`,
+			`/public/api/projects/${this.enc(projectKey)}/savedmodels/documentations/${encodeURIComponent(
+				requireNonEmpty(exportId, "exportId"),
+			)}`,
 		);
 	}
 
 	/** Delete a saved model and all of its versions. */
-	async delete(savedModelId: string, projectKey?: string,): Promise<void> {
-		await this.client.del(this.savedModelPath(savedModelId, projectKey,),);
+	async delete(savedModelId: string, projectKey?: string): Promise<void> {
+		await this.client.del(this.savedModelPath(savedModelId, projectKey));
 	}
 
-	private mlflowImportQuery(
-		options: SavedModelVersionImportOptions | undefined,
-	): URLSearchParams {
+	private mlflowImportQuery(options: SavedModelVersionImportOptions | undefined): URLSearchParams {
 		// DSS 15 official semantics: both import endpoints resolve the
 		// container exec config as LOCAL-CONFIG, i.e. NONE for an external
 		// caller, and DSS validates the parameter's presence (400 when
 		// omitted) — so an omitted option sends NONE. An explicit option
 		// (including INHERIT) passes through unchanged.
 		const query = new URLSearchParams();
-		query.set("codeEnvName", options?.codeEnvName ?? "INHERIT",);
-		query.set(
-			"containerExecConfigName",
-			options?.containerExecConfigName ?? "NONE",
-		);
-		query.set("setActive", boolQuery(options?.setActive,),);
+		query.set("codeEnvName", options?.codeEnvName ?? "INHERIT");
+		query.set("containerExecConfigName", options?.containerExecConfigName ?? "NONE");
+		query.set("setActive", boolQuery(options?.setActive));
 		query.set(
 			"binaryClassificationThreshold",
-			numberQuery(options?.binaryClassificationThreshold, 0.5,),
+			numberQuery(options?.binaryClassificationThreshold, 0.5),
 		);
 		return query;
 	}
 
-	private savedModelPath(savedModelId: string, projectKey?: string,): string {
-		const id = encodeURIComponent(requirePathSegment(savedModelId, "savedModelId",),);
+	private savedModelPath(savedModelId: string, projectKey?: string): string {
+		const id = encodeURIComponent(requirePathSegment(savedModelId, "savedModelId"));
 		const project = encodeURIComponent(
-			requirePathSegment(this.resolveProjectKey(projectKey,), "projectKey",),
+			requirePathSegment(this.resolveProjectKey(projectKey), "projectKey"),
 		);
 		return `/public/api/projects/${project}/savedmodels/${id}`;
 	}

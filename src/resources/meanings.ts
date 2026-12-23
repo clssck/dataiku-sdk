@@ -1,11 +1,7 @@
-import { BaseResource, } from "./base.js";
+import { BaseResource } from "./base.js";
 
 export type MeaningType =
-	| "DECLARATIVE"
-	| "VALUES_LIST"
-	| "VALUES_MAPPING"
-	| "PATTERN"
-	| (string & {});
+	"DECLARATIVE" | "VALUES_LIST" | "VALUES_MAPPING" | "PATTERN" | (string & {});
 
 export type MeaningNormalizationMode = "EXACT" | "LOWERCASE" | "NORMALIZED" | (string & {});
 
@@ -43,12 +39,12 @@ export interface MeaningCreateBody extends Record<string, unknown> {
 export class MeaningsResource extends BaseResource {
 	/** List all user-defined meanings on the DSS instance. */
 	async list(): Promise<MeaningDefinition[]> {
-		return this.client.get<MeaningDefinition[]>("/public/api/meanings/",);
+		return this.client.get<MeaningDefinition[]>("/public/api/meanings/");
 	}
 
 	/** Get a user-defined meaning definition. */
-	async get(meaningId: string,): Promise<MeaningDefinition> {
-		return this.client.get<MeaningDefinition>(this.meaningPath(meaningId,),);
+	async get(meaningId: string): Promise<MeaningDefinition> {
+		return this.client.get<MeaningDefinition>(this.meaningPath(meaningId));
 	}
 
 	/** Create a user-defined meaning. DSS returns a text confirmation. */
@@ -69,20 +65,20 @@ export class MeaningsResource extends BaseResource {
 			pattern: body.pattern ?? null,
 			normalizationMode: body.normalizationMode ?? null,
 			detectable: body.detectable ?? false,
-		},);
+		});
 	}
 
 	/** Replace a user-defined meaning definition. */
-	async update(meaningId: string, body: MeaningDefinition,): Promise<MeaningDefinition> {
-		return this.client.put<MeaningDefinition>(this.meaningPath(meaningId,), body,);
+	async update(meaningId: string, body: MeaningDefinition): Promise<MeaningDefinition> {
+		return this.client.put<MeaningDefinition>(this.meaningPath(meaningId), body);
 	}
 
 	/** Delete a user-defined meaning definition. */
-	async delete(meaningId: string,): Promise<void> {
-		await this.client.del(this.meaningPath(meaningId,),);
+	async delete(meaningId: string): Promise<void> {
+		await this.client.del(this.meaningPath(meaningId));
 	}
 
-	private meaningPath(meaningId: string,): string {
-		return `/public/api/meanings/${encodeURIComponent(meaningId,)}`;
+	private meaningPath(meaningId: string): string {
+		return `/public/api/meanings/${encodeURIComponent(meaningId)}`;
 	}
 }

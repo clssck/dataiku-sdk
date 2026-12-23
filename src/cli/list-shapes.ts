@@ -11,16 +11,16 @@ export interface CompactListField {
 	/** Flatten recipe roles (`{main:{items:[{ref}]}}`) to the dataset refs. */
 	roleRefs?: true;
 	/** Value when `path` is absent and the item's `when` path equals `equals`. */
-	fallback?: { when: string; equals: unknown; value: unknown; };
+	fallback?: { when: string; equals: unknown; value: unknown };
 	schema: Record<string, unknown>;
 }
 
-const STRING = { type: ["string", "null",], };
-const BOOLEAN = { type: ["boolean", "null",], };
-const NUMBER = { type: ["number", "null",], };
-const STRINGS = { type: "array", items: { type: "string", }, };
+const STRING = { type: ["string", "null"] };
+const BOOLEAN = { type: ["boolean", "null"] };
+const NUMBER = { type: ["number", "null"] };
+const STRINGS = { type: "array", items: { type: "string" } };
 
-const field = (path: string, schema: Record<string, unknown>,): CompactListField => ({
+const field = (path: string, schema: Record<string, unknown>): CompactListField => ({
 	path,
 	schema,
 });
@@ -32,99 +32,99 @@ const field = (path: string, schema: Record<string, unknown>,): CompactListField
  */
 export const COMPACT_LIST_FIELDS: Record<string, Record<string, CompactListField>> = {
 	project: {
-		projectKey: field("projectKey", STRING,),
-		name: field("name", STRING,),
-		ownerLogin: field("ownerLogin", STRING,),
+		projectKey: field("projectKey", STRING),
+		name: field("name", STRING),
+		ownerLogin: field("ownerLogin", STRING),
 	},
 	dataset: {
-		name: field("name", STRING,),
-		type: field("type", STRING,),
-		managed: field("managed", BOOLEAN,),
-		connection: field("params.connection", STRING,),
+		name: field("name", STRING),
+		type: field("type", STRING),
+		managed: field("managed", BOOLEAN),
+		connection: field("params.connection", STRING),
 	},
 	recipe: {
-		name: field("name", STRING,),
-		type: field("type", STRING,),
-		inputs: { path: "inputs", roleRefs: true, schema: STRINGS, },
-		outputs: { path: "outputs", roleRefs: true, schema: STRINGS, },
+		name: field("name", STRING),
+		type: field("type", STRING),
+		inputs: { path: "inputs", roleRefs: true, schema: STRINGS },
+		outputs: { path: "outputs", roleRefs: true, schema: STRINGS },
 	},
 	scenario: {
-		id: field("id", STRING,),
-		name: field("name", STRING,),
-		type: field("type", STRING,),
-		active: field("active", BOOLEAN,),
-		running: field("running", BOOLEAN,),
+		id: field("id", STRING),
+		name: field("name", STRING),
+		type: field("type", STRING),
+		active: field("active", BOOLEAN),
+		running: field("running", BOOLEAN),
 	},
 	folder: {
-		id: field("id", STRING,),
-		name: field("name", STRING,),
-		type: field("type", STRING,),
-		connection: field("params.connection", STRING,),
+		id: field("id", STRING),
+		name: field("name", STRING),
+		type: field("type", STRING),
+		connection: field("params.connection", STRING),
 	},
 	job: {
-		id: field("def.id", STRING,),
-		name: field("def.name", STRING,),
-		type: field("def.type", STRING,),
+		id: field("def.id", STRING),
+		name: field("def.name", STRING),
+		type: field("def.type", STRING),
 		// DSS lists in-progress jobs with `stableState: false` and no `state`
 		// (COMPUTING_DEPS or RUNNING); `job get` reports the exact phase.
 		state: {
-			...field("state", STRING,),
-			fallback: { when: "stableState", equals: false, value: "RUNNING", },
+			...field("state", STRING),
+			fallback: { when: "stableState", equals: false, value: "RUNNING" },
 		},
-		startTime: field("startTime", NUMBER,),
-		endTime: field("endTime", NUMBER,),
+		startTime: field("startTime", NUMBER),
+		endTime: field("endTime", NUMBER),
 	},
 	"code-env": {
-		envName: field("envName", STRING,),
-		envLang: field("envLang", STRING,),
-		deploymentMode: field("deploymentMode", STRING,),
+		envName: field("envName", STRING),
+		envLang: field("envLang", STRING),
+		deploymentMode: field("deploymentMode", STRING),
 	},
 	future: {
-		jobId: field("jobId", STRING,),
-		owner: field("owner", STRING,),
-		alive: field("alive", BOOLEAN,),
-		hasResult: field("hasResult", BOOLEAN,),
-		runningTime: field("runningTime", NUMBER,),
+		jobId: field("jobId", STRING),
+		owner: field("owner", STRING),
+		alive: field("alive", BOOLEAN),
+		hasResult: field("hasResult", BOOLEAN),
+		runningTime: field("runningTime", NUMBER),
 	},
 	user: {
-		login: field("login", STRING,),
-		displayName: field("displayName", STRING,),
-		userProfile: field("userProfile", STRING,),
-		groups: field("groups", STRINGS,),
-		enabled: field("enabled", BOOLEAN,),
+		login: field("login", STRING),
+		displayName: field("displayName", STRING),
+		userProfile: field("userProfile", STRING),
+		groups: field("groups", STRINGS),
+		enabled: field("enabled", BOOLEAN),
 	},
 	group: {
-		name: field("name", STRING,),
-		description: field("description", STRING,),
-		admin: field("admin", BOOLEAN,),
+		name: field("name", STRING),
+		description: field("description", STRING),
+		admin: field("admin", BOOLEAN),
 	},
 	plugin: {
-		id: field("id", STRING,),
-		version: field("version", STRING,),
-		label: field("meta.label", STRING,),
-		isDev: field("isDev", BOOLEAN,),
+		id: field("id", STRING),
+		version: field("version", STRING),
+		label: field("meta.label", STRING),
+		isDev: field("isDev", BOOLEAN),
 	},
 	macro: {
-		runnableType: field("runnableType", STRING,),
-		ownerPluginId: field("ownerPluginId", STRING,),
-		label: field("meta.label", STRING,),
+		runnableType: field("runnableType", STRING),
+		ownerPluginId: field("ownerPluginId", STRING),
+		label: field("meta.label", STRING),
 	},
 	meaning: {
-		id: field("id", STRING,),
-		label: field("label", STRING,),
-		type: field("type", STRING,),
+		id: field("id", STRING),
+		label: field("label", STRING),
+		type: field("type", STRING),
 	},
 	"messaging-channel": {
-		id: field("id", STRING,),
-		type: field("type", STRING,),
-		family: field("family", STRING,),
+		id: field("id", STRING),
+		type: field("type", STRING),
+		family: field("family", STRING),
 	},
 };
 
 /** Discovery output schemas of the compact `RESOURCE.list` defaults. */
 export function compactListOutputSchemas(): Record<string, Record<string, unknown>> {
 	return Object.fromEntries(
-		Object.entries(COMPACT_LIST_FIELDS,).map(([resource, fields,],) => [
+		Object.entries(COMPACT_LIST_FIELDS).map(([resource, fields]) => [
 			`${resource}.list`,
 			{
 				type: "array",
@@ -132,10 +132,10 @@ export function compactListOutputSchemas(): Record<string, Record<string, unknow
 					type: "object",
 					additionalProperties: false,
 					properties: Object.fromEntries(
-						Object.entries(fields,).map(([name, spec,],) => [name, spec.schema,],),
+						Object.entries(fields).map(([name, spec]) => [name, spec.schema]),
 					),
 				},
 			},
-		],),
+		]),
 	);
 }

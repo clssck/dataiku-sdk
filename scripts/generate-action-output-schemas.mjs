@@ -17,47 +17,41 @@
 // preserved from the schema objects themselves. Two runs over the same
 // checkout produce byte-identical files.
 //
-// Formatting contract: the emitted JSON is dprint-clean under this repo's
-// config (tab indent, same plugin set), so `dprint format:check` leaves the
-// committed file untouched and the two gates cannot fight: if a formatter ever
-// rewrote it, `--check` and the discovery tests fail loudly instead of the
-// build shipping silently stale bytes. `bun run build` regenerates before
+// Formatting contract: this script owns the emitted JSON (tab indent), and the
+// `format` scripts skip `src/generated/`, so the two gates cannot fight. If a
+// formatter ever rewrote it, `--check` and the discovery tests fail loudly
+// instead of the build shipping silently stale bytes. `bun run build` regenerates before
 // compiling and `prepack`/`prepublishOnly` run `--check`, so a stale committed
 // file can neither be compiled nor published.
-import { join, resolve, } from "node:path";
+import { join, resolve } from "node:path";
 
-const root = resolve(import.meta.dir, "..",);
-const outputPath = join(root, "src", "generated", "action-output-schemas.json",);
+const root = resolve(import.meta.dir, "..");
+const outputPath = join(root, "src", "generated", "action-output-schemas.json");
 
-const { typeBoxCommandOutputSchemas, } = await import(
-	new URL("../src/cli/output-schemas.ts", import.meta.url,).href
+const { typeBoxCommandOutputSchemas } = await import(
+	new URL("../src/cli/output-schemas.ts", import.meta.url).href
 );
 
 const schemas = typeBoxCommandOutputSchemas();
 const metadata = {
 	format: 1,
 	schemas: Object.fromEntries(
-		Object.entries(schemas,).sort((
-			[left,],
-			[right,],
-		) => (left < right ? -1 : left > right ? 1 : 0),),
+		Object.entries(schemas).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
 	),
 };
-const serialized = `${JSON.stringify(metadata, null, "\t",)}\n`;
+const serialized = `${JSON.stringify(metadata, null, "\t")}\n`;
 
-if (process.argv.includes("--check",)) {
-	const existing = Bun.file(outputPath,);
-	if (!(await existing.exists()) || await existing.text() !== serialized) {
+if (process.argv.includes("--check")) {
+	const existing = Bun.file(outputPath);
+	if (!(await existing.exists()) || (await existing.text()) !== serialized) {
 		process.stderr.write(
 			"src/generated/action-output-schemas.json is stale. Run `bun scripts/generate-action-output-schemas.mjs` and commit the result.\n",
 		);
 		process.exitCode = 1;
 	} else {
-		process.stdout.write("action-output-schemas.json is up to date\n",);
+		process.stdout.write("action-output-schemas.json is up to date\n");
 	}
 } else {
-	await Bun.write(outputPath, serialized,);
-	process.stdout.write(
-		`Wrote ${outputPath} (${Object.keys(metadata.schemas,).length} actions)\n`,
-	);
+	await Bun.write(outputPath, serialized);
+	process.stdout.write(`Wrote ${outputPath} (${Object.keys(metadata.schemas).length} actions)\n`);
 }

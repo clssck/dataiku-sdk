@@ -5,8 +5,5 @@
 		"allowJs": true,
 		"target": "ES2023"
 	},
-	"include": [
-		"tests/**/*.ts",
-		"scripts/**/*.ts"
-	]
+	"include": ["tests/**/*.ts", "scripts/**/*.ts"]
 }

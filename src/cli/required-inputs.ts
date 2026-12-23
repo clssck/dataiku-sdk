@@ -1,5 +1,5 @@
-import type { CommandRegistryEntry, } from "./contract.js";
-import { UsageError, } from "./usage.js";
+import type { CommandRegistryEntry } from "./contract.js";
+import { UsageError } from "./usage.js";
 
 function flagIsProvided(
 	flags: Record<string, string | boolean>,
@@ -29,7 +29,7 @@ export function requireEntryFlags(
 		if (flag.allowEmptyValue === true) allowEmptyFlags[flag.name] = true;
 	}
 	for (const flagName of entry.requiredFlags) {
-		if (!flagIsProvided(flags, flagName, allowEmptyFlags[flagName] === true,)) {
+		if (!flagIsProvided(flags, flagName, allowEmptyFlags[flagName] === true)) {
 			throw new UsageError(
 				`--${flagName} is required. Usage: ${entry.usage}`,
 				"missing_required_flag",
@@ -37,15 +37,15 @@ export function requireEntryFlags(
 		}
 	}
 	for (const choice of entry.requiredOneOf ?? []) {
-		const satisfied = choice.oneOf.some((alternative,) =>
-			alternative.every((flagName,) =>
-				flagIsProvided(flags, flagName, allowEmptyFlags[flagName] === true,),
+		const satisfied = choice.oneOf.some((alternative) =>
+			alternative.every((flagName) =>
+				flagIsProvided(flags, flagName, allowEmptyFlags[flagName] === true),
 			),
 		);
 		if (!satisfied) {
-			const alternatives = choice.oneOf.map((alternative,) =>
-				alternative.map((flagName,) => `--${flagName}`,).join(" and ",),
-			).join(" or ",);
+			const alternatives = choice.oneOf
+				.map((alternative) => alternative.map((flagName) => `--${flagName}`).join(" and "))
+				.join(" or ");
 			throw new UsageError(
 				`One of ${alternatives} is required for ${resource} ${action}. Usage: ${entry.usage}`,
 				"missing_required_flag",

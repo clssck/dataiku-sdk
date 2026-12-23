@@ -1,4 +1,4 @@
-import type { DataikuClient, } from "../client.js";
+import type { DataikuClient } from "../client.js";
 
 export type CommandHandler = (
 	client: DataikuClient,
@@ -44,7 +44,7 @@ export interface CommandMeta extends CommandRegistryOverride {
 	 * so a bad flag value is reported as its own usage error even when no
 	 * credentials are configured, instead of being masked by a missing-URL error.
 	 */
-	validate?: (args: string[], flags: Record<string, string | boolean>,) => void;
+	validate?: (args: string[], flags: Record<string, string | boolean>) => void;
 	/** Rendered from the command's syntax tree in `src/cli/command-syntax.json`; never hand-written. */
 	usage: string;
 	description?: string;

@@ -1,8 +1,8 @@
-import { readFile, } from "node:fs/promises";
-import { basename, } from "node:path";
-import type { UploadFormPart, } from "../client.js";
-import { ClientValidationError, } from "../errors.js";
-import { BaseResource, requireArrayResponse, requireNonEmpty, requireObject, } from "./base.js";
+import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
+import type { UploadFormPart } from "../client.js";
+import { ClientValidationError } from "../errors.js";
+import { BaseResource, requireArrayResponse, requireNonEmpty, requireObject } from "./base.js";
 
 /** One entry of a channel's permission list: a group or a user, and whether it may use the channel. */
 export interface MessagingChannelPermission extends Record<string, unknown> {
@@ -63,7 +63,7 @@ export interface MailSendOptions {
 }
 
 /** The JSON `message` part of the send request, shaped like the official Python client's payload. */
-export function mailMessagePayload(message: MailMessageRequest,): Record<string, unknown> {
+export function mailMessagePayload(message: MailMessageRequest): Record<string, unknown> {
 	return {
 		from: message.from ?? null,
 		to: message.to,
@@ -82,8 +82,8 @@ export function mailSendQuery(
 ): URLSearchParams {
 	return new URLSearchParams({
 		projectKey,
-		sendAsSingleMessage: String(sendAsSingleMessage ?? false,),
-	},);
+		sendAsSingleMessage: String(sendAsSingleMessage ?? false),
+	});
 }
 
 /** The POST body of a channel creation, as the official Python client sends it. */
@@ -91,57 +91,56 @@ export function messagingChannelCreateBody(
 	request: MessagingChannelCreateRequest,
 ): Record<string, unknown> {
 	return {
-		id: request.id ? requireNonEmpty(request.id, "channelId",) : "",
-		type: requireNonEmpty(request.type, "type",),
-		configuration: request.configuration === undefined
-			? {}
-			: requireObject(request.configuration, "configuration",),
+		id: request.id ? requireNonEmpty(request.id, "channelId") : "",
+		type: requireNonEmpty(request.type, "type"),
+		configuration:
+			request.configuration === undefined
+				? {}
+				: requireObject(request.configuration, "configuration"),
 		permissions: request.permissions ?? null,
 	};
 }
 
 export class MessagingChannelsResource extends BaseResource {
 	/** List messaging channels visible to the caller, optionally filtered by type or family. */
-	async list(options: MessagingChannelListOptions = {},): Promise<MessagingChannel[]> {
+	async list(options: MessagingChannelListOptions = {}): Promise<MessagingChannel[]> {
 		const query = new URLSearchParams();
-		if (options.channelType !== undefined) query.set("channelType", options.channelType,);
-		if (options.channelFamily !== undefined) query.set("channelFamily", options.channelFamily,);
+		if (options.channelType !== undefined) query.set("channelType", options.channelType);
+		if (options.channelFamily !== undefined) query.set("channelFamily", options.channelFamily);
 		const suffix = query.size > 0 ? `?${query.toString()}` : "";
-		const channels = await this.client.get(`/public/api/messaging-channels/${suffix}`,);
-		return requireArrayResponse<MessagingChannel>(channels, "messagingChannels.list",);
+		const channels = await this.client.get(`/public/api/messaging-channels/${suffix}`);
+		return requireArrayResponse<MessagingChannel>(channels, "messagingChannels.list");
 	}
 
 	/** Get one channel (type, family, and for mail channels the sender). */
-	async get(channelId: string,): Promise<MessagingChannel> {
-		return this.client.get<MessagingChannel>(this.channelPath(channelId,),);
+	async get(channelId: string): Promise<MessagingChannel> {
+		return this.client.get<MessagingChannel>(this.channelPath(channelId));
 	}
 
 	/** Create a channel (admin). DSS returns the created channel. */
-	async create(request: MessagingChannelCreateRequest,): Promise<MessagingChannel> {
+	async create(request: MessagingChannelCreateRequest): Promise<MessagingChannel> {
 		return this.client.post<MessagingChannel>(
 			"/public/api/messaging-channels/",
-			messagingChannelCreateBody(request,),
+			messagingChannelCreateBody(request),
 		);
 	}
 
 	/** Get a channel's settings, i.e. its configuration (admin). */
-	async getSettings(channelId: string,): Promise<Record<string, unknown>> {
-		return this.client.get<Record<string, unknown>>(`${this.channelPath(channelId,)}/settings`,);
+	async getSettings(channelId: string): Promise<Record<string, unknown>> {
+		return this.client.get<Record<string, unknown>>(`${this.channelPath(channelId)}/settings`);
 	}
 
 	/** Replace a channel's settings (admin); pass the object obtained from {@link getSettings}. */
-	async saveSettings(channelId: string, settings: Record<string, unknown>,): Promise<void> {
+	async saveSettings(channelId: string, settings: Record<string, unknown>): Promise<void> {
 		await this.client.putVoid(
-			`${this.channelPath(channelId,)}/settings`,
-			requireObject(settings, "settings",),
+			`${this.channelPath(channelId)}/settings`,
+			requireObject(settings, "settings"),
 		);
 	}
 
 	/** Get the users and groups allowed to use a channel. */
-	async getPermissions(channelId: string,): Promise<MessagingChannelPermission[]> {
-		const permissions = await this.client.get(
-			`${this.channelPath(channelId,)}/permissions`,
-		);
+	async getPermissions(channelId: string): Promise<MessagingChannelPermission[]> {
+		const permissions = await this.client.get(`${this.channelPath(channelId)}/permissions`);
 		return requireArrayResponse<MessagingChannelPermission>(
 			permissions,
 			"messagingChannels.getPermissions",
@@ -153,12 +152,12 @@ export class MessagingChannelsResource extends BaseResource {
 		channelId: string,
 		permissions: MessagingChannelPermission[],
 	): Promise<void> {
-		await this.client.putVoid(`${this.channelPath(channelId,)}/permissions`, permissions,);
+		await this.client.putVoid(`${this.channelPath(channelId)}/permissions`, permissions);
 	}
 
 	/** Delete a channel (admin). */
-	async delete(channelId: string,): Promise<void> {
-		await this.client.del(this.channelPath(channelId,),);
+	async delete(channelId: string): Promise<void> {
+		await this.client.del(this.channelPath(channelId));
 	}
 
 	/**
@@ -171,41 +170,43 @@ export class MessagingChannelsResource extends BaseResource {
 		message: MailMessageRequest,
 		options: MailSendOptions = {},
 	): Promise<void> {
-		const parts: UploadFormPart[] = [{
-			name: "message",
-			blob: new Blob([JSON.stringify(mailMessagePayload(message,),),], {
-				type: "application/json",
-			},),
-			fileName: "send-payload.json",
-		},];
+		const parts: UploadFormPart[] = [
+			{
+				name: "message",
+				blob: new Blob([JSON.stringify(mailMessagePayload(message))], {
+					type: "application/json",
+				}),
+				fileName: "send-payload.json",
+			},
+		];
 		for (const attachment of options.attachments ?? []) {
 			let blob: Blob;
 			try {
-				blob = new Blob([await readFile(attachment.path,),],);
+				blob = new Blob([await readFile(attachment.path)]);
 			} catch {
 				throw new ClientValidationError(
 					`Attachment could not be read: ${attachment.path}`,
 					"validation_failed",
 					"Verify that the path names an existing, readable file.",
-					{ path: attachment.path, },
+					{ path: attachment.path },
 				);
 			}
 			parts.push({
 				name: "attachments",
 				blob,
-				fileName: attachment.fileName ?? basename(attachment.path,),
-			},);
+				fileName: attachment.fileName ?? basename(attachment.path),
+			});
 		}
 		await this.client.uploadFormVoid(
-			`${this.channelPath(channelId,)}/actions/send`,
+			`${this.channelPath(channelId)}/actions/send`,
 			parts,
-			mailSendQuery(this.resolveProjectKey(options.projectKey,), options.sendAsSingleMessage,),
+			mailSendQuery(this.resolveProjectKey(options.projectKey), options.sendAsSingleMessage),
 		);
 	}
 
-	private channelPath(channelId: string,): string {
-		return `/public/api/messaging-channels/${
-			encodeURIComponent(requireNonEmpty(channelId, "channelId",),)
-		}`;
+	private channelPath(channelId: string): string {
+		return `/public/api/messaging-channels/${encodeURIComponent(
+			requireNonEmpty(channelId, "channelId"),
+		)}`;
 	}
 }

@@ -17,8 +17,8 @@
 // settings. Never ctx.cleanup (it deletes the persistent root).
 // Case ids were registered by Main; the serialized live-suite dispatcher is
 // the only caller of exerciseDeployers.
-import { join, } from "node:path";
-import { provisionTrainedSavedModel, } from "./live-capabilities.js";
+import { join } from "node:path";
+import { provisionTrainedSavedModel } from "./live-capabilities.js";
 import {
 	LiveCapabilityError,
 	LiveCommandError,
@@ -29,22 +29,22 @@ import {
 
 type JsonRecord = Record<string, unknown>;
 
-function asRecord(value: unknown,): JsonRecord | undefined {
-	return value !== null && typeof value === "object" && !Array.isArray(value,)
-		? value as JsonRecord
+function asRecord(value: unknown): JsonRecord | undefined {
+	return value !== null && typeof value === "object" && !Array.isArray(value)
+		? (value as JsonRecord)
 		: undefined;
 }
 
-function asString(value: unknown,): string | undefined {
+function asString(value: unknown): string | undefined {
 	return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function asArray(value: unknown,): unknown[] {
-	return Array.isArray(value,) ? value : [];
+function asArray(value: unknown): unknown[] {
+	return Array.isArray(value) ? value : [];
 }
 
-function require(condition: boolean, message: string,): asserts condition {
-	if (!condition) throw new Error(message,);
+function require(condition: boolean, message: string): asserts condition {
+	if (!condition) throw new Error(message);
 }
 
 /**
@@ -57,44 +57,44 @@ function require(condition: boolean, message: string,): asserts condition {
  * matching the tolerant receipt parsing the disposable-infrastructure
  * module already uses.
  */
-function deployerId(value: unknown, basicInfo: string,): string | undefined {
-	const record = asRecord(value,);
+function deployerId(value: unknown, basicInfo: string): string | undefined {
+	const record = asRecord(value);
 	if (!record) return undefined;
-	return asString(asRecord(record[basicInfo],)?.["id"],)
-		?? asString(record["id"],)
-		?? asString(record["deploymentId"],)
-		?? asString(record["infraId"],)
-		?? asString(record["publishedServiceId"],)
-		?? asString(record["publishedProjectKey"],);
+	return (
+		asString(asRecord(record[basicInfo])?.["id"]) ??
+		asString(record["id"]) ??
+		asString(record["deploymentId"]) ??
+		asString(record["infraId"]) ??
+		asString(record["publishedServiceId"]) ??
+		asString(record["publishedProjectKey"])
+	);
 }
 
 /** True when a deployer list contains the id (nested under `*BasicInfo.id` or flat). */
-function listHas(list: unknown, basicInfo: string, id: string,): boolean {
-	return asArray(list,).some(item => deployerId(item, basicInfo,) === id,);
+function listHas(list: unknown, basicInfo: string, id: string): boolean {
+	return asArray(list).some((item) => deployerId(item, basicInfo) === id);
 }
 
 /** Ids of the `packages[]` entries of a published service/project light status. */
-function packageIds(status: unknown,): string[] {
-	return asArray(asRecord(status,)?.["packages"],)
-		.map(item => asString(asRecord(item,)?.["id"],),)
-		.filter((id,): id is string => id !== undefined,);
+function packageIds(status: unknown): string[] {
+	return asArray(asRecord(status)?.["packages"])
+		.map((item) => asString(asRecord(item)?.["id"]))
+		.filter((id): id is string => id !== undefined);
 }
 
 /** A create is only real when the ledger holds a bound, identity-matched entry. */
-function requireBound(entry: OwnedGlobal | undefined, kind: string,): OwnedGlobal {
+function requireBound(entry: OwnedGlobal | undefined, kind: string): OwnedGlobal {
 	if (!entry || entry.state !== "bound" || !entry.id) {
-		throw new LiveCapabilityError(
-			`${kind} creation did not produce a bound owned-global receipt`,
-		);
+		throw new LiveCapabilityError(`${kind} creation did not produce a bound owned-global receipt`);
 	}
 	return entry;
 }
 
-function aggregate(errors: unknown[],): never {
+function aggregate(errors: unknown[]): never {
 	if (errors.length === 1) throw errors[0];
 	throw new AggregateError(
 		errors,
-		errors.map(e => e instanceof Error ? e.message : String(e,),).join("; ",),
+		errors.map((e) => (e instanceof Error ? e.message : String(e))).join("; "),
 	);
 }
 
@@ -106,63 +106,63 @@ function aggregate(errors: unknown[],): never {
  * surfaced; a failed teardown never hides a failed body — and never gets
  * swallowed when the body succeeded.
  */
-async function withOwnedGlobal<T,>(
+async function withOwnedGlobal<T>(
 	ctx: LiveContext,
 	kind: OwnedGlobalKind,
 	entry: OwnedGlobal,
-	body: (id: string,) => Promise<T>,
-	beforeDelete?: (id: string,) => Promise<void>,
+	body: (id: string) => Promise<T>,
+	beforeDelete?: (id: string) => Promise<void>,
 ): Promise<T> {
-	const bound = requireBound(entry, kind,);
+	const bound = requireBound(entry, kind);
 	const id = bound.id!;
 	const errors: unknown[] = [];
 	let result: T | undefined;
 	try {
-		result = await body(id,);
+		result = await body(id);
 	} catch (error) {
-		errors.push(error,);
+		errors.push(error);
 	} finally {
 		if (beforeDelete) {
 			try {
-				await beforeDelete(id,);
+				await beforeDelete(id);
 			} catch (error) {
-				errors.push(error,);
+				errors.push(error);
 			}
 		}
 		try {
-			await ctx.deleteGlobal(kind, id,);
+			await ctx.deleteGlobal(kind, id);
 		} catch (error) {
-			errors.push(error,);
+			errors.push(error);
 		}
 	}
-	if (errors.length) aggregate(errors,);
+	if (errors.length) aggregate(errors);
 	return result!;
 }
 
 /** Case-owned disposable project, deleted in finally (never the persistent root). */
-async function withOwnedProject<T,>(
+async function withOwnedProject<T>(
 	ctx: LiveContext,
 	label: string,
-	body: (projectKey: string,) => Promise<T>,
+	body: (projectKey: string) => Promise<T>,
 ): Promise<T> {
 	const errors: unknown[] = [];
 	let key: string | undefined;
 	let result: T | undefined;
 	try {
-		key = await ctx.createProject(label,);
-		result = await body(key,);
+		key = await ctx.createProject(label);
+		result = await body(key);
 	} catch (error) {
-		errors.push(error,);
+		errors.push(error);
 	} finally {
 		if (key) {
 			try {
-				await ctx.deleteProject(key,);
+				await ctx.deleteProject(key);
 			} catch (error) {
-				errors.push(error,);
+				errors.push(error);
 			}
 		}
 	}
-	if (errors.length) aggregate(errors,);
+	if (errors.length) aggregate(errors);
 	return result!;
 }
 
@@ -179,9 +179,11 @@ async function withOwnedProject<T,>(
  * ships both deployers with the same default stage set, and a server
  * rejection of that id is reported as the real result.
  */
-async function apiDeployerStage(ctx: LiveContext,): Promise<string> {
-	const stages = await ctx.run<unknown>(["api-deployer", "list-stages",],);
-	const stage = asArray(stages,).map(item => asString(asRecord(item,)?.["id"],),).find(Boolean,);
+async function apiDeployerStage(ctx: LiveContext): Promise<string> {
+	const stages = await ctx.run<unknown>(["api-deployer", "list-stages"]);
+	const stage = asArray(stages)
+		.map((item) => asString(asRecord(item)?.["id"]))
+		.find(Boolean);
 	if (!stage) {
 		throw new LiveCapabilityError(
 			"api-deployer list-stages returned no stage id; infra creation requires a configured stage.",
@@ -190,35 +192,45 @@ async function apiDeployerStage(ctx: LiveContext,): Promise<string> {
 	return stage;
 }
 
-async function projectDeployerStage(ctx: LiveContext,): Promise<string> {
-	const infras = await ctx.run<unknown>(["project-deployer", "list-infras",],);
-	for (const item of asArray(infras,)) {
-		const stage = asString(asRecord(asRecord(item,)?.["infraBasicInfo"],)?.["stage"],);
+async function projectDeployerStage(ctx: LiveContext): Promise<string> {
+	const infras = await ctx.run<unknown>(["project-deployer", "list-infras"]);
+	for (const item of asArray(infras)) {
+		const stage = asString(asRecord(asRecord(item)?.["infraBasicInfo"])?.["stage"]);
 		if (stage) return stage;
 	}
-	return apiDeployerStage(ctx,);
+	return apiDeployerStage(ctx);
 }
 
 /** Official API Deployer infra body: {id, stage, type, governCheckPolicy}. */
-async function createApiInfra(ctx: LiveContext, label: string,): Promise<OwnedGlobal> {
-	const stage = await apiDeployerStage(ctx,);
-	return ctx.createGlobal("api-deployer-infra", label, name => [
-		"api-deployer",
-		"create-infra",
-		"--data",
-		JSON.stringify({ id: name, stage, type: "STATIC", governCheckPolicy: "NO_CHECK", },),
-	], { id: result => deployerId(result, "infraBasicInfo",), },);
+async function createApiInfra(ctx: LiveContext, label: string): Promise<OwnedGlobal> {
+	const stage = await apiDeployerStage(ctx);
+	return ctx.createGlobal(
+		"api-deployer-infra",
+		label,
+		(name) => [
+			"api-deployer",
+			"create-infra",
+			"--data",
+			JSON.stringify({ id: name, stage, type: "STATIC", governCheckPolicy: "NO_CHECK" }),
+		],
+		{ id: (result) => deployerId(result, "infraBasicInfo") },
+	);
 }
 
 /** Official Project Deployer infra body: {id, stage, governCheckPolicy}. */
-async function createProjectInfra(ctx: LiveContext, label: string,): Promise<OwnedGlobal> {
-	const stage = await projectDeployerStage(ctx,);
-	return ctx.createGlobal("project-deployer-infra", label, name => [
-		"project-deployer",
-		"create-infra",
-		"--data",
-		JSON.stringify({ id: name, stage, governCheckPolicy: "NO_CHECK", },),
-	], { id: result => deployerId(result, "infraBasicInfo",), },);
+async function createProjectInfra(ctx: LiveContext, label: string): Promise<OwnedGlobal> {
+	const stage = await projectDeployerStage(ctx);
+	return ctx.createGlobal(
+		"project-deployer-infra",
+		label,
+		(name) => [
+			"project-deployer",
+			"create-infra",
+			"--data",
+			JSON.stringify({ id: name, stage, governCheckPolicy: "NO_CHECK" }),
+		],
+		{ id: (result) => deployerId(result, "infraBasicInfo") },
+	);
 }
 
 /**
@@ -243,8 +255,8 @@ async function buildApiPackage(
 		`live deployers package ${ctx.iteration}`,
 		"--project-key",
 		projectKey,
-	],);
-	const archive = join(ctx.dir, `deployer-package-${ctx.iteration}-${packageId}.zip`,);
+	]);
+	const archive = join(ctx.dir, `deployer-package-${ctx.iteration}-${packageId}.zip`);
 	const downloaded = await ctx.run<JsonRecord>([
 		"api-service",
 		"download-package",
@@ -254,8 +266,8 @@ async function buildApiPackage(
 		archive,
 		"--project-key",
 		projectKey,
-	],);
-	require(downloaded["path"] === archive, "download-package did not write the requested archive",);
+	]);
+	require(downloaded["path"] === archive, "download-package did not write the requested archive");
 	return archive;
 }
 
@@ -265,9 +277,9 @@ async function createLocalApiService(
 	predictionEndpoint: boolean,
 ): Promise<string> {
 	const serviceId = `live_deployer_svc_i${ctx.iteration}`;
-	await ctx.run(["api-service", "create", serviceId, "--project-key", projectKey,],);
+	await ctx.run(["api-service", "create", serviceId, "--project-key", projectKey]);
 	if (predictionEndpoint) {
-		const model = await provisionTrainedSavedModel(ctx, projectKey,);
+		const model = await provisionTrainedSavedModel(ctx, projectKey);
 		await ctx.run([
 			"api-service",
 			"add-prediction-endpoint",
@@ -276,7 +288,7 @@ async function createLocalApiService(
 			model.savedModelId,
 			"--project-key",
 			projectKey,
-		],);
+		]);
 	}
 	return serviceId;
 }
@@ -292,26 +304,19 @@ async function exportBundle(
 	projectKey: string,
 	bundleId: string,
 ): Promise<string> {
-	const exported = await ctx.run<{ exported?: string; }>([
-		"bundle",
-		"export",
-		bundleId,
-		"--release-notes",
-		`live deployers bundle ${ctx.iteration}`,
-	], { projectKey, },);
-	require(exported.exported === bundleId, `bundle export did not echo ${bundleId}`,);
-	const archive = join(ctx.dir, `deployer-bundle-${ctx.iteration}-${bundleId}.zip`,);
-	const download = await ctx.run<{ path?: string; bytes?: number; }>([
-		"bundle",
-		"download-exported",
-		bundleId,
-		"--output",
-		archive,
-	], { projectKey, },);
-	require(
-		download.path === archive && typeof download.bytes === "number" && download.bytes > 0,
-		"download-exported did not write a non-empty archive",
+	const exported = await ctx.run<{ exported?: string }>(
+		["bundle", "export", bundleId, "--release-notes", `live deployers bundle ${ctx.iteration}`],
+		{ projectKey },
 	);
+	require(exported.exported === bundleId, `bundle export did not echo ${bundleId}`);
+	const archive = join(ctx.dir, `deployer-bundle-${ctx.iteration}-${bundleId}.zip`);
+	const download = await ctx.run<{ path?: string; bytes?: number }>(
+		["bundle", "download-exported", bundleId, "--output", archive],
+		{ projectKey },
+	);
+	require(download.path === archive &&
+		typeof download.bytes === "number" &&
+		download.bytes > 0, "download-exported did not write a non-empty archive");
 	return archive;
 }
 
@@ -341,28 +346,33 @@ interface ApiDeployerStack {
  * metadata case never depends on publish-version. Teardown in reverse:
  * published service, infra, project.
  */
-async function withApiDeployerStack<T,>(
+async function withApiDeployerStack<T>(
 	ctx: LiveContext,
 	label: string,
-	options: { predictionEndpoint: boolean; },
-	body: (stack: ApiDeployerStack,) => Promise<T>,
+	options: { predictionEndpoint: boolean },
+	body: (stack: ApiDeployerStack) => Promise<T>,
 ): Promise<T> {
-	return withOwnedProject(ctx, label, async projectKey => {
-		const localServiceId = await createLocalApiService(ctx, projectKey, options.predictionEndpoint,);
-		const infra = await createApiInfra(ctx, label,);
-		return withOwnedGlobal(ctx, "api-deployer-infra", infra, async infraId => {
-			const service = await ctx.createGlobal("api-deployer-service", label, name => [
-				"api-deployer",
-				"create-service",
-				"--data",
-				JSON.stringify({ publishedServiceId: name, },),
-			], { id: result => deployerId(result, "serviceBasicInfo",), },);
-			return withOwnedGlobal(ctx, "api-deployer-service", service, async serviceId => {
-				const version = ctx.markerFor("api-deployer-service", service.name,);
-				return body({ projectKey, localServiceId, infraId, serviceId, version, },);
-			},);
-		},);
-	},);
+	return withOwnedProject(ctx, label, async (projectKey) => {
+		const localServiceId = await createLocalApiService(ctx, projectKey, options.predictionEndpoint);
+		const infra = await createApiInfra(ctx, label);
+		return withOwnedGlobal(ctx, "api-deployer-infra", infra, async (infraId) => {
+			const service = await ctx.createGlobal(
+				"api-deployer-service",
+				label,
+				(name) => [
+					"api-deployer",
+					"create-service",
+					"--data",
+					JSON.stringify({ publishedServiceId: name }),
+				],
+				{ id: (result) => deployerId(result, "serviceBasicInfo") },
+			);
+			return withOwnedGlobal(ctx, "api-deployer-service", service, async (serviceId) => {
+				const version = ctx.markerFor("api-deployer-service", service.name);
+				return body({ projectKey, localServiceId, infraId, serviceId, version });
+			});
+		});
+	});
 }
 
 /**
@@ -376,19 +386,18 @@ async function publishApiVersion(
 	stack: ApiDeployerStack,
 	version: string,
 ): Promise<void> {
-	const archive = await buildApiPackage(ctx, stack.projectKey, stack.localServiceId, version,);
+	const archive = await buildApiPackage(ctx, stack.projectKey, stack.localServiceId, version);
 	const published = await ctx.run<JsonRecord>([
 		"api-deployer",
 		"publish-version",
 		stack.serviceId,
 		archive,
-	],);
-	require(published["published"] === true, "publish-version did not report published",);
-	const status = await ctx.run<unknown>(["api-deployer", "get-service", stack.serviceId,],);
-	require(
-		packageIds(status,).includes(version,),
-		`published service ${stack.serviceId} does not list version ${version} after publish-version`,
-	);
+	]);
+	require(published["published"] === true, "publish-version did not report published");
+	const status = await ctx.run<unknown>(["api-deployer", "get-service", stack.serviceId]);
+	require(packageIds(status).includes(
+		version,
+	), `published service ${stack.serviceId} does not list version ${version} after publish-version`);
 }
 
 /** Official deployment body: {deploymentId, publishedServiceId, infraId, version}. */
@@ -397,17 +406,22 @@ async function createApiDeployment(
 	label: string,
 	stack: ApiDeployerStack,
 ): Promise<OwnedGlobal> {
-	return ctx.createGlobal("api-deployer-deployment", label, name => [
-		"api-deployer",
-		"create-deployment",
-		"--data",
-		JSON.stringify({
-			deploymentId: name,
-			publishedServiceId: stack.serviceId,
-			infraId: stack.infraId,
-			version: stack.version,
-		},),
-	], { id: result => deployerId(result, "deploymentBasicInfo",), },);
+	return ctx.createGlobal(
+		"api-deployer-deployment",
+		label,
+		(name) => [
+			"api-deployer",
+			"create-deployment",
+			"--data",
+			JSON.stringify({
+				deploymentId: name,
+				publishedServiceId: stack.serviceId,
+				infraId: stack.infraId,
+				version: stack.version,
+			}),
+		],
+		{ id: (result) => deployerId(result, "deploymentBasicInfo") },
+	);
 }
 
 /**
@@ -417,56 +431,43 @@ async function createApiDeployment(
  * deployment), so the saved value is re-read from both the settings document
  * and the light status.
  */
-async function disableApiDeployment(ctx: LiveContext, deploymentId: string,): Promise<void> {
-	const settings = await ctx.run<JsonRecord>([
-		"api-deployer",
-		"deployment-settings",
-		deploymentId,
-	],);
-	require(asRecord(settings,) !== undefined, "deployment-settings returned no document",);
+async function disableApiDeployment(ctx: LiveContext, deploymentId: string): Promise<void> {
+	const settings = await ctx.run<JsonRecord>(["api-deployer", "deployment-settings", deploymentId]);
+	require(asRecord(settings) !== undefined, "deployment-settings returned no document");
 	await ctx.run([
 		"api-deployer",
 		"save-deployment-settings",
 		deploymentId,
 		"--data",
-		JSON.stringify({ ...settings, enabled: false, },),
-	],);
-	const saved = await ctx.run<JsonRecord>(["api-deployer", "deployment-settings", deploymentId,],);
-	require(saved["enabled"] === false, "save-deployment-settings did not persist enabled=false",);
-	const light = await ctx.run<JsonRecord>(["api-deployer", "get-deployment", deploymentId,],);
-	const basic = asRecord(light["deploymentBasicInfo"],);
-	require(
-		basic === undefined || basic["enabled"] === false,
-		"deploymentBasicInfo.enabled still true after saving enabled=false",
-	);
+		JSON.stringify({ ...settings, enabled: false }),
+	]);
+	const saved = await ctx.run<JsonRecord>(["api-deployer", "deployment-settings", deploymentId]);
+	require(saved["enabled"] === false, "save-deployment-settings did not persist enabled=false");
+	const light = await ctx.run<JsonRecord>(["api-deployer", "get-deployment", deploymentId]);
+	const basic = asRecord(light["deploymentBasicInfo"]);
+	require(basic === undefined ||
+		basic["enabled"] ===
+			false, "deploymentBasicInfo.enabled still true after saving enabled=false");
 }
 
-async function apiDeployerMetadata(ctx: LiveContext,): Promise<void> {
-	await withApiDeployerStack(ctx, "apidep", { predictionEndpoint: false, }, async stack => {
-		const infra = await ctx.run<unknown>(["api-deployer", "get-infra", stack.infraId,],);
-		require(asRecord(infra,) !== undefined, "get-infra returned no object",);
-		require(
-			listHas(
-				await ctx.run<unknown>(["api-deployer", "list-infras",],),
-				"infraBasicInfo",
-				stack.infraId,
-			),
-			`infra ${stack.infraId} missing from list-infras`,
-		);
-		const service = await ctx.run<unknown>(["api-deployer", "get-service", stack.serviceId,],);
-		require(
-			deployerId(service, "serviceBasicInfo",) === stack.serviceId,
-			"get-service did not return the owned service",
-		);
-		require(
-			listHas(
-				await ctx.run<unknown>(["api-deployer", "list-services",],),
-				"serviceBasicInfo",
-				stack.serviceId,
-			),
-			`service ${stack.serviceId} missing from list-services`,
-		);
-	},);
+async function apiDeployerMetadata(ctx: LiveContext): Promise<void> {
+	await withApiDeployerStack(ctx, "apidep", { predictionEndpoint: false }, async (stack) => {
+		const infra = await ctx.run<unknown>(["api-deployer", "get-infra", stack.infraId]);
+		require(asRecord(infra) !== undefined, "get-infra returned no object");
+		require(listHas(
+			await ctx.run<unknown>(["api-deployer", "list-infras"]),
+			"infraBasicInfo",
+			stack.infraId,
+		), `infra ${stack.infraId} missing from list-infras`);
+		const service = await ctx.run<unknown>(["api-deployer", "get-service", stack.serviceId]);
+		require(deployerId(service, "serviceBasicInfo") ===
+			stack.serviceId, "get-service did not return the owned service");
+		require(listHas(
+			await ctx.run<unknown>(["api-deployer", "list-services"]),
+			"serviceBasicInfo",
+			stack.serviceId,
+		), `service ${stack.serviceId} missing from list-services`);
+	});
 }
 
 /**
@@ -475,61 +476,61 @@ async function apiDeployerMetadata(ctx: LiveContext,): Promise<void> {
  * locally, published through `publish-version`, seen in `packages[]`, then
  * removed through `delete-version` and seen gone.
  */
-async function apiDeployerPublishVersion(ctx: LiveContext,): Promise<void> {
-	await withApiDeployerStack(ctx, "apipub", { predictionEndpoint: true, }, async stack => {
-		await publishApiVersion(ctx, stack, stack.version,);
+async function apiDeployerPublishVersion(ctx: LiveContext): Promise<void> {
+	await withApiDeployerStack(ctx, "apipub", { predictionEndpoint: true }, async (stack) => {
+		await publishApiVersion(ctx, stack, stack.version);
 		const second = `${stack.version}_2`;
-		await publishApiVersion(ctx, stack, second,);
+		await publishApiVersion(ctx, stack, second);
 		const deleted = await ctx.run<JsonRecord>([
 			"api-deployer",
 			"delete-version",
 			stack.serviceId,
 			second,
-		],);
-		require(deleted["deleted"] === true, "delete-version did not report deleted",);
+		]);
+		require(deleted["deleted"] === true, "delete-version did not report deleted");
 		const remaining = packageIds(
-			await ctx.run<unknown>(["api-deployer", "get-service", stack.serviceId,],),
+			await ctx.run<unknown>(["api-deployer", "get-service", stack.serviceId]),
 		);
-		require(
-			remaining.includes(stack.version,),
-			`version ${stack.version} disappeared after deleting only ${second}`,
-		);
-		require(!remaining.includes(second,), `version ${second} still listed after delete-version`,);
-	},);
+		require(remaining.includes(
+			stack.version,
+		), `version ${stack.version} disappeared after deleting only ${second}`);
+		require(!remaining.includes(second), `version ${second} still listed after delete-version`);
+	});
 }
 
-async function apiDeployerDeploymentLifecycle(ctx: LiveContext,): Promise<void> {
-	await withApiDeployerStack(ctx, "apidepl", { predictionEndpoint: false, }, async stack => {
-		await publishApiVersion(ctx, stack, stack.version,);
-		const deployment = await createApiDeployment(ctx, "apidepl", stack,);
-		await withOwnedGlobal(ctx, "api-deployer-deployment", deployment, async deploymentId => {
-			const light = await ctx.run<JsonRecord>(["api-deployer", "get-deployment", deploymentId,],);
-			const basic = asRecord(light["deploymentBasicInfo"],);
-			require(
-				basic !== undefined && basic["publishedServiceId"] === stack.serviceId
-					&& basic["infraId"] === stack.infraId,
-				"deploymentBasicInfo does not reference the owned service/infra",
-			);
-			require(
-				listHas(
-					await ctx.run<unknown>(["api-deployer", "list-deployments",],),
+async function apiDeployerDeploymentLifecycle(ctx: LiveContext): Promise<void> {
+	await withApiDeployerStack(ctx, "apidepl", { predictionEndpoint: false }, async (stack) => {
+		await publishApiVersion(ctx, stack, stack.version);
+		const deployment = await createApiDeployment(ctx, "apidepl", stack);
+		await withOwnedGlobal(
+			ctx,
+			"api-deployer-deployment",
+			deployment,
+			async (deploymentId) => {
+				const light = await ctx.run<JsonRecord>(["api-deployer", "get-deployment", deploymentId]);
+				const basic = asRecord(light["deploymentBasicInfo"]);
+				require(basic !== undefined &&
+					basic["publishedServiceId"] === stack.serviceId &&
+					basic["infraId"] ===
+						stack.infraId, "deploymentBasicInfo does not reference the owned service/infra");
+				require(listHas(
+					await ctx.run<unknown>(["api-deployer", "list-deployments"]),
 					"deploymentBasicInfo",
 					deploymentId,
-				),
-				`deployment ${deploymentId} missing from list-deployments`,
-			);
-			const settings = await ctx.run<JsonRecord>([
-				"api-deployer",
-				"deployment-settings",
-				deploymentId,
-			],);
-			require(
-				settings["publishedServiceId"] === stack.serviceId && settings["infraId"] === stack.infraId,
-				"deployment settings do not reference the owned service/infra",
-			);
-			await disableApiDeployment(ctx, deploymentId,);
-		}, id => disableApiDeployment(ctx, id,),);
-	},);
+				), `deployment ${deploymentId} missing from list-deployments`);
+				const settings = await ctx.run<JsonRecord>([
+					"api-deployer",
+					"deployment-settings",
+					deploymentId,
+				]);
+				require(settings["publishedServiceId"] === stack.serviceId &&
+					settings["infraId"] ===
+						stack.infraId, "deployment settings do not reference the owned service/infra");
+				await disableApiDeployment(ctx, deploymentId);
+			},
+			(id) => disableApiDeployment(ctx, id),
+		);
+	});
 }
 
 /**
@@ -543,28 +544,34 @@ async function apiDeployerDeploymentLifecycle(ctx: LiveContext,): Promise<void> 
  * as the exact prerequisite (the run's classification comes from actual
  * calls), while success moves on to the explicit deploy blocker.
  */
-async function apiDeployerDeploy(ctx: LiveContext,): Promise<void> {
-	await withApiDeployerStack(ctx, "apinode", { predictionEndpoint: false, }, async stack => {
-		await publishApiVersion(ctx, stack, stack.version,);
-		const deployment = await createApiDeployment(ctx, "apinode", stack,);
-		await withOwnedGlobal(ctx, "api-deployer-deployment", deployment, async deploymentId => {
-			let status: unknown;
-			try {
-				status = await ctx.run<unknown>(["api-deployer", "deployment-status", deploymentId,],);
-			} catch (error) {
-				if (error instanceof LiveCommandError) {
-					throw new LiveCapabilityError(
-						`api-deployer deployment-status ${deploymentId} refused on the node-less owned infra ${stack.infraId}: ${error.message}. Prerequisite: a configured API node (node URL + admin API key) on the infra.`,
-					);
+async function apiDeployerDeploy(ctx: LiveContext): Promise<void> {
+	await withApiDeployerStack(ctx, "apinode", { predictionEndpoint: false }, async (stack) => {
+		await publishApiVersion(ctx, stack, stack.version);
+		const deployment = await createApiDeployment(ctx, "apinode", stack);
+		await withOwnedGlobal(
+			ctx,
+			"api-deployer-deployment",
+			deployment,
+			async (deploymentId) => {
+				let status: unknown;
+				try {
+					status = await ctx.run<unknown>(["api-deployer", "deployment-status", deploymentId]);
+				} catch (error) {
+					if (error instanceof LiveCommandError) {
+						throw new LiveCapabilityError(
+							`api-deployer deployment-status ${deploymentId} refused on the node-less owned infra ${stack.infraId}: ${error.message}. Prerequisite: a configured API node (node URL + admin API key) on the infra.`,
+						);
+					}
+					throw error;
 				}
-				throw error;
-			}
-			require(asRecord(status,) !== undefined, "deployment-status returned no object",);
-			throw new LiveCapabilityError(
-				`api-deployer deploy ${deploymentId} needs an API node on infra ${stack.infraId}: the owned STATIC infra was created with no settings.apiNodes entry (official add_apinode needs a node URL + admin API key the lab does not have, and existing infra settings are never mutated), so the update would target no node.`,
-			);
-		}, id => disableApiDeployment(ctx, id,),);
-	},);
+				require(asRecord(status) !== undefined, "deployment-status returned no object");
+				throw new LiveCapabilityError(
+					`api-deployer deploy ${deploymentId} needs an API node on infra ${stack.infraId}: the owned STATIC infra was created with no settings.apiNodes entry (official add_apinode needs a node URL + admin API key the lab does not have, and existing infra settings are never mutated), so the update would target no node.`,
+				);
+			},
+			(id) => disableApiDeployment(ctx, id),
+		);
+	});
 }
 
 // ---------------------------------------------------------------------------
@@ -591,49 +598,48 @@ interface ProjectDeployerStack {
  * Teardown order: published project (deleteGlobal, raw DELETE), infra, then
  * the Design project (ctx.deleteProject).
  */
-async function withProjectDeployerStack<T,>(
+async function withProjectDeployerStack<T>(
 	ctx: LiveContext,
 	label: string,
-	body: (stack: ProjectDeployerStack,) => Promise<T>,
+	body: (stack: ProjectDeployerStack) => Promise<T>,
 ): Promise<T> {
 	const errors: unknown[] = [];
 	let result: T | undefined;
-	const projectKey = await ctx.createProjectForGlobal(label,);
+	const projectKey = await ctx.createProjectForGlobal(label);
 	try {
-		const infra = await createProjectInfra(ctx, label,);
-		result = await withOwnedGlobal(ctx, "project-deployer-infra", infra, async infraId => {
-			const bundleId = ctx.markerFor("project-deployer-project", projectKey,);
-			const archive = await exportBundle(ctx, projectKey, bundleId,);
-			await ctx.run(["project-deployer", "upload-bundle", archive,],);
-			const published = await ctx.bindGlobal("project-deployer-project", projectKey, projectKey,);
+		const infra = await createProjectInfra(ctx, label);
+		result = await withOwnedGlobal(ctx, "project-deployer-infra", infra, async (infraId) => {
+			const bundleId = ctx.markerFor("project-deployer-project", projectKey);
+			const archive = await exportBundle(ctx, projectKey, bundleId);
+			await ctx.run(["project-deployer", "upload-bundle", archive]);
+			const published = await ctx.bindGlobal("project-deployer-project", projectKey, projectKey);
 			return withOwnedGlobal(
 				ctx,
 				"project-deployer-project",
 				published,
-				async publishedProjectKey => {
+				async (publishedProjectKey) => {
 					const status = await ctx.run<unknown>([
 						"project-deployer",
 						"project-status",
 						publishedProjectKey,
-					],);
-					require(
-						packageIds(status,).includes(bundleId,),
-						`published project ${publishedProjectKey} does not list bundle ${bundleId}`,
-					);
-					return body({ projectKey, infraId, publishedProjectKey, bundleId, },);
+					]);
+					require(packageIds(status).includes(
+						bundleId,
+					), `published project ${publishedProjectKey} does not list bundle ${bundleId}`);
+					return body({ projectKey, infraId, publishedProjectKey, bundleId });
 				},
 			);
-		},);
+		});
 	} catch (error) {
-		errors.push(error,);
+		errors.push(error);
 	} finally {
 		try {
-			await ctx.deleteProject(projectKey,);
+			await ctx.deleteProject(projectKey);
 		} catch (error) {
-			errors.push(error,);
+			errors.push(error);
 		}
 	}
-	if (errors.length) aggregate(errors,);
+	if (errors.length) aggregate(errors);
 	return result!;
 }
 
@@ -642,100 +648,93 @@ async function createProjectDeployment(
 	ctx: LiveContext,
 	label: string,
 	stack: ProjectDeployerStack,
-): Promise<{ entry: OwnedGlobal; }> {
-	const entry = await ctx.createGlobal("project-deployer-deployment", label, name => [
-		"project-deployer",
-		"create-deployment",
-		"--data",
-		JSON.stringify({
-			deploymentId: name,
-			publishedProjectKey: stack.publishedProjectKey,
-			infraId: stack.infraId,
-			bundleId: stack.bundleId,
-		},),
-	], { id: result => deployerId(result, "deploymentBasicInfo",), },);
-	return { entry, };
+): Promise<{ entry: OwnedGlobal }> {
+	const entry = await ctx.createGlobal(
+		"project-deployer-deployment",
+		label,
+		(name) => [
+			"project-deployer",
+			"create-deployment",
+			"--data",
+			JSON.stringify({
+				deploymentId: name,
+				publishedProjectKey: stack.publishedProjectKey,
+				infraId: stack.infraId,
+				bundleId: stack.bundleId,
+			}),
+		],
+		{ id: (result) => deployerId(result, "deploymentBasicInfo") },
+	);
+	return { entry };
 }
 
-async function projectDeployerDeploymentLifecycle(ctx: LiveContext,): Promise<void> {
-	await withProjectDeployerStack(ctx, "pddepl", async stack => {
+async function projectDeployerDeploymentLifecycle(ctx: LiveContext): Promise<void> {
+	await withProjectDeployerStack(ctx, "pddepl", async (stack) => {
 		// A second real bundle gives save-settings an observable change
 		// (bundleId) that the server must echo back.
 		const secondBundle = `${stack.bundleId}_2`;
-		const secondArchive = await exportBundle(ctx, stack.projectKey, secondBundle,);
-		await ctx.run(["project-deployer", "upload-bundle", secondArchive,],);
-		require(
-			packageIds(
-				await ctx.run<unknown>(["project-deployer", "project-status", stack.publishedProjectKey,],),
-			).includes(secondBundle,),
-			`second bundle ${secondBundle} missing from the published project`,
-		);
-		const { entry, } = await createProjectDeployment(ctx, "pddepl", stack,);
-		await withOwnedGlobal(ctx, "project-deployer-deployment", entry, async deploymentId => {
-			const light = await ctx.run<JsonRecord>(["project-deployer", "get-deployment", deploymentId,],);
-			require(
-				deployerId(light, "deploymentBasicInfo",) === deploymentId,
-				"get-deployment did not return the owned deployment",
-			);
-			require(
-				listHas(
-					await ctx.run<unknown>(["project-deployer", "list-deployments",],),
-					"deploymentBasicInfo",
-					deploymentId,
-				),
-				`deployment ${deploymentId} missing from list-deployments`,
-			);
+		const secondArchive = await exportBundle(ctx, stack.projectKey, secondBundle);
+		await ctx.run(["project-deployer", "upload-bundle", secondArchive]);
+		require(packageIds(
+			await ctx.run<unknown>(["project-deployer", "project-status", stack.publishedProjectKey]),
+		).includes(secondBundle), `second bundle ${secondBundle} missing from the published project`);
+		const { entry } = await createProjectDeployment(ctx, "pddepl", stack);
+		await withOwnedGlobal(ctx, "project-deployer-deployment", entry, async (deploymentId) => {
+			const light = await ctx.run<JsonRecord>(["project-deployer", "get-deployment", deploymentId]);
+			require(deployerId(light, "deploymentBasicInfo") ===
+				deploymentId, "get-deployment did not return the owned deployment");
+			require(listHas(
+				await ctx.run<unknown>(["project-deployer", "list-deployments"]),
+				"deploymentBasicInfo",
+				deploymentId,
+			), `deployment ${deploymentId} missing from list-deployments`);
 			// The whole settings document, GET-then-PUT with the second bundle.
 			const settings = await ctx.run<JsonRecord>([
 				"project-deployer",
 				"deployment-settings",
 				deploymentId,
-			],);
-			require(
-				asString(settings["id"],) === deploymentId
-					&& asString(settings["bundleId"],) === stack.bundleId,
-				"deployment-settings did not return the owned deployment on its first bundle",
-			);
+			]);
+			require(asString(settings["id"]) === deploymentId &&
+				asString(settings["bundleId"]) ===
+					stack.bundleId, "deployment-settings did not return the owned deployment on its first bundle");
 			const governance = await ctx.run<JsonRecord>([
 				"project-deployer",
 				"governance-status",
 				deploymentId,
 				"--bundle-id",
 				secondBundle,
-			],);
-			require(Array.isArray(governance["messages"],), "governance-status returned no messages array",);
+			]);
+			require(Array.isArray(
+				governance["messages"],
+			), "governance-status returned no messages array");
 			await ctx.run([
 				"project-deployer",
 				"save-deployment-settings",
 				deploymentId,
 				"--data",
-				JSON.stringify({ ...settings, bundleId: secondBundle, },),
-			],);
+				JSON.stringify({ ...settings, bundleId: secondBundle }),
+			]);
 			const reread = await ctx.run<JsonRecord>([
 				"project-deployer",
 				"deployment-settings",
 				deploymentId,
-			],);
-			require(
-				asString(reread["bundleId"],) === secondBundle,
-				`save-deployment-settings did not persist bundleId ${secondBundle}`,
-			);
+			]);
+			require(asString(reread["bundleId"]) ===
+				secondBundle, `save-deployment-settings did not persist bundleId ${secondBundle}`);
 			// The first bundle is no longer deployed, so DSS lets it be deleted.
 			await ctx.run([
 				"project-deployer",
 				"delete-bundle",
 				stack.publishedProjectKey,
 				stack.bundleId,
-			],);
+			]);
 			const remaining = packageIds(
-				await ctx.run<unknown>(["project-deployer", "project-status", stack.publishedProjectKey,],),
+				await ctx.run<unknown>(["project-deployer", "project-status", stack.publishedProjectKey]),
 			);
-			require(
-				!remaining.includes(stack.bundleId,) && remaining.includes(secondBundle,),
-				`delete-bundle did not remove ${stack.bundleId} alone`,
-			);
-		},);
-	},);
+			require(!remaining.includes(stack.bundleId) &&
+				remaining.includes(secondBundle), `delete-bundle did not remove ${stack.bundleId} alone`);
+		});
+	});
 }
 
 /**
@@ -747,17 +746,13 @@ async function projectDeployerDeploymentLifecycle(ctx: LiveContext,): Promise<vo
  * server's own text as the exact prerequisite, while success moves on to
  * the explicit deploy blocker.
  */
-async function projectDeployerDeploy(ctx: LiveContext,): Promise<void> {
-	await withProjectDeployerStack(ctx, "pdnode", async stack => {
-		const { entry, } = await createProjectDeployment(ctx, "pdnode", stack,);
-		await withOwnedGlobal(ctx, "project-deployer-deployment", entry, async deploymentId => {
+async function projectDeployerDeploy(ctx: LiveContext): Promise<void> {
+	await withProjectDeployerStack(ctx, "pdnode", async (stack) => {
+		const { entry } = await createProjectDeployment(ctx, "pdnode", stack);
+		await withOwnedGlobal(ctx, "project-deployer-deployment", entry, async (deploymentId) => {
 			let status: unknown;
 			try {
-				status = await ctx.run<unknown>([
-					"project-deployer",
-					"deployment-status",
-					deploymentId,
-				],);
+				status = await ctx.run<unknown>(["project-deployer", "deployment-status", deploymentId]);
 			} catch (error) {
 				if (error instanceof LiveCommandError) {
 					throw new LiveCapabilityError(
@@ -766,114 +761,101 @@ async function projectDeployerDeploy(ctx: LiveContext,): Promise<void> {
 				}
 				throw error;
 			}
-			require(asRecord(status,) !== undefined, "deployment-status returned no object",);
+			require(asRecord(status) !== undefined, "deployment-status returned no object");
 			throw new LiveCapabilityError(
 				`project-deployer deploy ${deploymentId} needs an Automation node on infra ${stack.infraId}: the owned infra was created with the official {id, stage, governCheckPolicy} body only, the lab has no Automation node URL/API key, and existing infra settings are never mutated, so the update would target no node.`,
 			);
-		},);
-	},);
+		});
+	});
 }
 
-async function projectDeployerInfraLifecycle(ctx: LiveContext,): Promise<void> {
-	const infra = await createProjectInfra(ctx, "pdinfra",);
-	await withOwnedGlobal(ctx, "project-deployer-infra", infra, async infraId => {
-		require(
-			listHas(
-				await ctx.run<unknown>(["project-deployer", "list-infras",],),
-				"infraBasicInfo",
-				infraId,
-			),
-			`infra ${infraId} missing from list-infras`,
-		);
-		require(
-			deployerId(
-				await ctx.run<unknown>(["project-deployer", "get-infra", infraId,],),
-				"infraBasicInfo",
-			)
-				=== infraId,
-			"get-infra did not return the owned infra",
-		);
+async function projectDeployerInfraLifecycle(ctx: LiveContext): Promise<void> {
+	const infra = await createProjectInfra(ctx, "pdinfra");
+	await withOwnedGlobal(ctx, "project-deployer-infra", infra, async (infraId) => {
+		require(listHas(
+			await ctx.run<unknown>(["project-deployer", "list-infras"]),
+			"infraBasicInfo",
+			infraId,
+		), `infra ${infraId} missing from list-infras`);
+		require(deployerId(
+			await ctx.run<unknown>(["project-deployer", "get-infra", infraId]),
+			"infraBasicInfo",
+		) === infraId, "get-infra did not return the owned infra");
 		// GET-then-PUT with a changed governance policy, then read-back.
-		const settings = await ctx.run<JsonRecord>(["project-deployer", "infra-settings", infraId,],);
-		require(asString(settings["id"],) === infraId, "infra-settings returned another infra",);
-		const policy = asString(settings["governCheckPolicy"],) === "WARN" ? "NO_CHECK" : "WARN";
+		const settings = await ctx.run<JsonRecord>(["project-deployer", "infra-settings", infraId]);
+		require(asString(settings["id"]) === infraId, "infra-settings returned another infra");
+		const policy = asString(settings["governCheckPolicy"]) === "WARN" ? "NO_CHECK" : "WARN";
 		await ctx.run([
 			"project-deployer",
 			"save-infra-settings",
 			infraId,
 			"--data",
-			JSON.stringify({ ...settings, governCheckPolicy: policy, },),
-		],);
-		const reread = await ctx.run<JsonRecord>(["project-deployer", "infra-settings", infraId,],);
-		require(
-			asString(reread["governCheckPolicy"],) === policy,
-			`save-infra-settings did not persist governCheckPolicy ${policy}`,
-		);
-	},);
+			JSON.stringify({ ...settings, governCheckPolicy: policy }),
+		]);
+		const reread = await ctx.run<JsonRecord>(["project-deployer", "infra-settings", infraId]);
+		require(asString(reread["governCheckPolicy"]) ===
+			policy, `save-infra-settings did not persist governCheckPolicy ${policy}`);
+	});
 }
 
-async function projectDeployerUploadBundle(ctx: LiveContext,): Promise<void> {
-	await withProjectDeployerStack(ctx, "pdupload", async stack => {
-		require(
-			listHas(
-				await ctx.run<unknown>(["project-deployer", "list-projects",],),
-				"projectBasicInfo",
-				stack.publishedProjectKey,
-			),
-			`published project ${stack.publishedProjectKey} missing from list-projects`,
-		);
-	},);
+async function projectDeployerUploadBundle(ctx: LiveContext): Promise<void> {
+	await withProjectDeployerStack(ctx, "pdupload", async (stack) => {
+		require(listHas(
+			await ctx.run<unknown>(["project-deployer", "list-projects"]),
+			"projectBasicInfo",
+			stack.publishedProjectKey,
+		), `published project ${stack.publishedProjectKey} missing from list-projects`);
+	});
 }
 
 /** Official create-project body: {publishedProjectKey}; empty project, no bundle. */
-async function projectDeployerCreateProject(ctx: LiveContext,): Promise<void> {
-	const entry = await ctx.createGlobal("project-deployer-project", "pdproj", name => [
-		"project-deployer",
-		"create-project",
-		"--data",
-		JSON.stringify({ publishedProjectKey: name, },),
-	], { id: result => deployerId(result, "projectBasicInfo",), },);
-	await withOwnedGlobal(ctx, "project-deployer-project", entry, async key => {
-		const status = await ctx.run<unknown>(["project-deployer", "project-status", key,],);
-		require(deployerId(status, "projectBasicInfo",) === key, "project-status did not echo the key",);
-		require(
-			listHas(
-				await ctx.run<unknown>(["project-deployer", "list-projects",],),
-				"projectBasicInfo",
-				key,
-			),
-			`published project ${key} missing from list-projects`,
-		);
+async function projectDeployerCreateProject(ctx: LiveContext): Promise<void> {
+	const entry = await ctx.createGlobal(
+		"project-deployer-project",
+		"pdproj",
+		(name) => [
+			"project-deployer",
+			"create-project",
+			"--data",
+			JSON.stringify({ publishedProjectKey: name }),
+		],
+		{ id: (result) => deployerId(result, "projectBasicInfo") },
+	);
+	await withOwnedGlobal(ctx, "project-deployer-project", entry, async (key) => {
+		const status = await ctx.run<unknown>(["project-deployer", "project-status", key]);
+		require(deployerId(status, "projectBasicInfo") === key, "project-status did not echo the key");
+		require(listHas(
+			await ctx.run<unknown>(["project-deployer", "list-projects"]),
+			"projectBasicInfo",
+			key,
+		), `published project ${key} missing from list-projects`);
 		// GET-then-PUT the published project settings with a changed name, then read-back.
-		const settings = await ctx.run<JsonRecord>(["project-deployer", "project-settings", key,],);
-		require(asString(settings["id"],) === key, "project-settings returned another project",);
+		const settings = await ctx.run<JsonRecord>(["project-deployer", "project-settings", key]);
+		require(asString(settings["id"]) === key, "project-settings returned another project");
 		const renamed = `${key} settings`;
 		await ctx.run([
 			"project-deployer",
 			"save-project-settings",
 			key,
 			"--data",
-			JSON.stringify({ ...settings, name: renamed, },),
-		],);
-		const reread = await ctx.run<JsonRecord>(["project-deployer", "project-settings", key,],);
-		require(asString(reread["name"],) === renamed, "save-project-settings did not persist the name",);
-	},);
+			JSON.stringify({ ...settings, name: renamed }),
+		]);
+		const reread = await ctx.run<JsonRecord>(["project-deployer", "project-settings", key]);
+		require(asString(reread["name"]) === renamed, "save-project-settings did not persist the name");
+	});
 }
 
 /** Read-only project-deployer coverage: no mutations, no external infra. */
-async function projectDeployerReads(ctx: LiveContext,): Promise<void> {
-	for (
-		const argv of [
-			["project-deployer", "list-projects",],
-			["project-deployer", "list-deployments",],
-			["project-deployer", "list-infras",],
-			["project-deployer", "list-stages",],
-		]
-	) {
-		require(
-			Array.isArray(await ctx.run<unknown>(argv,),),
-			`${argv.join(" ",)} did not return an array`,
-		);
+async function projectDeployerReads(ctx: LiveContext): Promise<void> {
+	for (const argv of [
+		["project-deployer", "list-projects"],
+		["project-deployer", "list-deployments"],
+		["project-deployer", "list-infras"],
+		["project-deployer", "list-stages"],
+	]) {
+		require(Array.isArray(
+			await ctx.run<unknown>(argv),
+		), `${argv.join(" ")} did not return an array`);
 	}
 }
 
@@ -898,139 +880,110 @@ async function projectDeployerReads(ctx: LiveContext,): Promise<void> {
  * error-aggregating helpers: deployments before services/infra, published
  * projects before the source project.
  */
-export async function exerciseOwnedDeployerDetails(ctx: LiveContext,): Promise<void> {
-	await withApiDeployerStack(ctx, "apidet", { predictionEndpoint: false, }, async stack => {
-		await publishApiVersion(ctx, stack, stack.version,);
-		const deployment = await createApiDeployment(ctx, "apidet", stack,);
-		await withOwnedGlobal(ctx, "api-deployer-deployment", deployment, async deploymentId => {
-			require(
-				listHas(
-					await ctx.run<unknown>(["api-deployer", "list-infras",],),
+export async function exerciseOwnedDeployerDetails(ctx: LiveContext): Promise<void> {
+	await withApiDeployerStack(ctx, "apidet", { predictionEndpoint: false }, async (stack) => {
+		await publishApiVersion(ctx, stack, stack.version);
+		const deployment = await createApiDeployment(ctx, "apidet", stack);
+		await withOwnedGlobal(
+			ctx,
+			"api-deployer-deployment",
+			deployment,
+			async (deploymentId) => {
+				require(listHas(
+					await ctx.run<unknown>(["api-deployer", "list-infras"]),
 					"infraBasicInfo",
 					stack.infraId,
-				),
-				`owned infra ${stack.infraId} missing from api-deployer list-infras`,
-			);
-			require(
-				listHas(
-					await ctx.run<unknown>(["api-deployer", "list-services",],),
+				), `owned infra ${stack.infraId} missing from api-deployer list-infras`);
+				require(listHas(
+					await ctx.run<unknown>(["api-deployer", "list-services"]),
 					"serviceBasicInfo",
 					stack.serviceId,
-				),
-				`owned service ${stack.serviceId} missing from api-deployer list-services`,
-			);
-			require(
-				listHas(
-					await ctx.run<unknown>(["api-deployer", "list-deployments",],),
+				), `owned service ${stack.serviceId} missing from api-deployer list-services`);
+				require(listHas(
+					await ctx.run<unknown>(["api-deployer", "list-deployments"]),
 					"deploymentBasicInfo",
 					deploymentId,
-				),
-				`owned deployment ${deploymentId} missing from api-deployer list-deployments`,
-			);
-			const infra = await ctx.run<JsonRecord>(["api-deployer", "get-infra", stack.infraId,],);
-			require(
-				deployerId(infra, "infraBasicInfo",) === stack.infraId
-					&& asRecord(infra["infraBasicInfo"],)?.["type"] === "STATIC",
-				`api-deployer get-infra did not return the owned STATIC infra ${stack.infraId}`,
-			);
-			const service = await ctx.run<JsonRecord>(["api-deployer", "get-service", stack.serviceId,],);
-			require(
-				deployerId(service, "serviceBasicInfo",) === stack.serviceId,
-				`api-deployer get-service did not return the owned service ${stack.serviceId}`,
-			);
-			require(
-				packageIds(service,).includes(stack.version,),
-				`api-deployer get-service does not list the owned published version ${stack.version}`,
-			);
-			const light = await ctx.run<JsonRecord>(["api-deployer", "get-deployment", deploymentId,],);
-			const basic = asRecord(light["deploymentBasicInfo"],);
-			require(
-				basic !== undefined && basic["publishedServiceId"] === stack.serviceId
-					&& basic["infraId"] === stack.infraId,
-				`api-deployer get-deployment ${deploymentId} does not reference the owned service/infra`,
-			);
-			const settings = await ctx.run<JsonRecord>([
-				"api-deployer",
-				"deployment-settings",
-				deploymentId,
-			],);
-			require(
-				settings["publishedServiceId"] === stack.serviceId && settings["infraId"] === stack.infraId,
-				`api-deployer deployment-settings ${deploymentId} do not reference the owned service/infra`,
-			);
-			const status = await ctx.run<unknown>([
-				"api-deployer",
-				"deployment-status",
-				deploymentId,
-			],);
-			require(asRecord(status,) !== undefined, "api-deployer deployment-status returned no object",);
-		}, id => disableApiDeployment(ctx, id,),);
-	},);
-	await withProjectDeployerStack(ctx, "pddet", async stack => {
-		const { entry, } = await createProjectDeployment(ctx, "pddet", stack,);
-		await withOwnedGlobal(ctx, "project-deployer-deployment", entry, async deploymentId => {
-			require(
-				listHas(
-					await ctx.run<unknown>(["project-deployer", "list-projects",],),
-					"projectBasicInfo",
-					stack.publishedProjectKey,
-				),
-				`owned published project ${stack.publishedProjectKey} missing from project-deployer list-projects`,
-			);
-			require(
-				listHas(
-					await ctx.run<unknown>(["project-deployer", "list-deployments",],),
-					"deploymentBasicInfo",
+				), `owned deployment ${deploymentId} missing from api-deployer list-deployments`);
+				const infra = await ctx.run<JsonRecord>(["api-deployer", "get-infra", stack.infraId]);
+				require(deployerId(infra, "infraBasicInfo") === stack.infraId &&
+					asRecord(infra["infraBasicInfo"])?.["type"] ===
+						"STATIC", `api-deployer get-infra did not return the owned STATIC infra ${stack.infraId}`);
+				const service = await ctx.run<JsonRecord>(["api-deployer", "get-service", stack.serviceId]);
+				require(deployerId(service, "serviceBasicInfo") ===
+					stack.serviceId, `api-deployer get-service did not return the owned service ${stack.serviceId}`);
+				require(packageIds(service).includes(
+					stack.version,
+				), `api-deployer get-service does not list the owned published version ${stack.version}`);
+				const light = await ctx.run<JsonRecord>(["api-deployer", "get-deployment", deploymentId]);
+				const basic = asRecord(light["deploymentBasicInfo"]);
+				require(basic !== undefined &&
+					basic["publishedServiceId"] === stack.serviceId &&
+					basic["infraId"] ===
+						stack.infraId, `api-deployer get-deployment ${deploymentId} does not reference the owned service/infra`);
+				const settings = await ctx.run<JsonRecord>([
+					"api-deployer",
+					"deployment-settings",
 					deploymentId,
-				),
-				`owned deployment ${deploymentId} missing from project-deployer list-deployments`,
-			);
-			const light = await ctx.run<JsonRecord>([
-				"project-deployer",
-				"get-deployment",
+				]);
+				require(settings["publishedServiceId"] === stack.serviceId &&
+					settings["infraId"] ===
+						stack.infraId, `api-deployer deployment-settings ${deploymentId} do not reference the owned service/infra`);
+				const status = await ctx.run<unknown>(["api-deployer", "deployment-status", deploymentId]);
+				require(asRecord(status) !==
+					undefined, "api-deployer deployment-status returned no object");
+			},
+			(id) => disableApiDeployment(ctx, id),
+		);
+	});
+	await withProjectDeployerStack(ctx, "pddet", async (stack) => {
+		const { entry } = await createProjectDeployment(ctx, "pddet", stack);
+		await withOwnedGlobal(ctx, "project-deployer-deployment", entry, async (deploymentId) => {
+			require(listHas(
+				await ctx.run<unknown>(["project-deployer", "list-projects"]),
+				"projectBasicInfo",
+				stack.publishedProjectKey,
+			), `owned published project ${stack.publishedProjectKey} missing from project-deployer list-projects`);
+			require(listHas(
+				await ctx.run<unknown>(["project-deployer", "list-deployments"]),
+				"deploymentBasicInfo",
 				deploymentId,
-			],);
-			require(
-				deployerId(light, "deploymentBasicInfo",) === deploymentId,
-				`project-deployer get-deployment did not return the owned deployment ${deploymentId}`,
-			);
+			), `owned deployment ${deploymentId} missing from project-deployer list-deployments`);
+			const light = await ctx.run<JsonRecord>(["project-deployer", "get-deployment", deploymentId]);
+			require(deployerId(light, "deploymentBasicInfo") ===
+				deploymentId, `project-deployer get-deployment did not return the owned deployment ${deploymentId}`);
 			const publishedStatus = await ctx.run<JsonRecord>([
 				"project-deployer",
 				"project-status",
 				stack.publishedProjectKey,
-			],);
-			require(
-				packageIds(publishedStatus,).includes(stack.bundleId,),
-				`project-deployer project-status ${stack.publishedProjectKey} does not list the owned bundle ${stack.bundleId}`,
-			);
+			]);
+			require(packageIds(publishedStatus).includes(
+				stack.bundleId,
+			), `project-deployer project-status ${stack.publishedProjectKey} does not list the owned bundle ${stack.bundleId}`);
 			const settings = await ctx.run<JsonRecord>([
 				"project-deployer",
 				"deployment-settings",
 				deploymentId,
-			],);
-			require(
-				settings["publishedProjectKey"] === stack.publishedProjectKey
-					&& settings["infraId"] === stack.infraId && settings["bundleId"] === stack.bundleId,
-				`project-deployer deployment-settings of ${deploymentId} do not carry the owned publishedProjectKey/infraId/bundleId`,
-			);
+			]);
+			require(settings["publishedProjectKey"] === stack.publishedProjectKey &&
+				settings["infraId"] === stack.infraId &&
+				settings["bundleId"] ===
+					stack.bundleId, `project-deployer deployment-settings of ${deploymentId} do not carry the owned publishedProjectKey/infraId/bundleId`);
 			const status = await ctx.run<unknown>([
 				"project-deployer",
 				"deployment-status",
 				deploymentId,
-			],);
-			require(
-				asRecord(status,) !== undefined,
-				"project-deployer deployment-status returned no object",
-			);
-		},);
-	},);
+			]);
+			require(asRecord(status) !==
+				undefined, "project-deployer deployment-status returned no object");
+		});
+	});
 }
 
 // ---------------------------------------------------------------------------
 // Dispatcher
 // ---------------------------------------------------------------------------
 
-export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
+export async function exerciseDeployers(ctx: LiveContext): Promise<void> {
 	await ctx.check(
 		"infrastructure.api-deployer",
 		[
@@ -1045,9 +998,9 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"api-deployer.delete-infra",
 		],
 		async () => {
-			await apiDeployerMetadata(ctx,);
+			await apiDeployerMetadata(ctx);
 		},
-		{ capability: "infrastructure.api-deployer-metadata", },
+		{ capability: "infrastructure.api-deployer-metadata" },
 	);
 	await ctx.check(
 		"infrastructure.api-deployer.publish-version",
@@ -1061,9 +1014,9 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"api-deployer.delete-infra",
 		],
 		async () => {
-			await apiDeployerPublishVersion(ctx,);
+			await apiDeployerPublishVersion(ctx);
 		},
-		{ capability: "infrastructure.api-deployer-versions", },
+		{ capability: "infrastructure.api-deployer-versions" },
 	);
 	await ctx.check(
 		"infrastructure.api-deployer.deployment-lifecycle",
@@ -1081,9 +1034,9 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"api-deployer.delete-infra",
 		],
 		async () => {
-			await apiDeployerDeploymentLifecycle(ctx,);
+			await apiDeployerDeploymentLifecycle(ctx);
 		},
-		{ capability: "infrastructure.api-deployer-deployments", },
+		{ capability: "infrastructure.api-deployer-deployments" },
 	);
 	await ctx.check(
 		"infrastructure.api-deployer.deploy",
@@ -1094,9 +1047,9 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"api-deployer.delete-deployment",
 		],
 		async () => {
-			await apiDeployerDeploy(ctx,);
+			await apiDeployerDeploy(ctx);
 		},
-		{ capability: "infrastructure.api-deployer-node", required: false, },
+		{ capability: "infrastructure.api-deployer-node", required: false },
 	);
 	await ctx.check(
 		"infrastructure.project-deployer.reads",
@@ -1107,9 +1060,9 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"project-deployer.list-stages",
 		],
 		async () => {
-			await projectDeployerReads(ctx,);
+			await projectDeployerReads(ctx);
 		},
-		{ capability: "infrastructure.project-deployer-reads", required: false, },
+		{ capability: "infrastructure.project-deployer-reads", required: false },
 	);
 	await ctx.check(
 		"infrastructure.project-deployer.infra-lifecycle",
@@ -1122,9 +1075,9 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"project-deployer.delete-infra",
 		],
 		async () => {
-			await projectDeployerInfraLifecycle(ctx,);
+			await projectDeployerInfraLifecycle(ctx);
 		},
-		{ capability: "infrastructure.project-deployer-infra", required: false, },
+		{ capability: "infrastructure.project-deployer-infra", required: false },
 	);
 	await ctx.check(
 		"infrastructure.project-deployer",
@@ -1137,9 +1090,9 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"project-deployer.delete-project",
 		],
 		async () => {
-			await projectDeployerCreateProject(ctx,);
+			await projectDeployerCreateProject(ctx);
 		},
-		{ capability: "infrastructure.project-deployer-publish", required: false, },
+		{ capability: "infrastructure.project-deployer-publish", required: false },
 	);
 	await ctx.check(
 		"infrastructure.project-deployer.upload-bundle",
@@ -1154,9 +1107,9 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"project-deployer.delete-infra",
 		],
 		async () => {
-			await projectDeployerUploadBundle(ctx,);
+			await projectDeployerUploadBundle(ctx);
 		},
-		{ capability: "infrastructure.project-deployer-publish", required: false, },
+		{ capability: "infrastructure.project-deployer-publish", required: false },
 	);
 	await ctx.check(
 		"infrastructure.project-deployer.deployment-lifecycle",
@@ -1175,9 +1128,9 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"project-deployer.delete-infra",
 		],
 		async () => {
-			await projectDeployerDeploymentLifecycle(ctx,);
+			await projectDeployerDeploymentLifecycle(ctx);
 		},
-		{ capability: "infrastructure.project-deployer-deployments", required: false, },
+		{ capability: "infrastructure.project-deployer-deployments", required: false },
 	);
 	await ctx.check(
 		"infrastructure.project-deployer.deploy",
@@ -1188,8 +1141,8 @@ export async function exerciseDeployers(ctx: LiveContext,): Promise<void> {
 			"project-deployer.delete-deployment",
 		],
 		async () => {
-			await projectDeployerDeploy(ctx,);
+			await projectDeployerDeploy(ctx);
 		},
-		{ capability: "infrastructure.project-deployer-node", required: false, },
+		{ capability: "infrastructure.project-deployer-node", required: false },
 	);
 }

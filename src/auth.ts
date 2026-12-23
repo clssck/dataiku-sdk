@@ -1,4 +1,4 @@
-import { DataikuError, } from "./errors.js";
+import { DataikuError } from "./errors.js";
 
 export interface CredentialValidationResult {
 	valid: boolean;
@@ -17,7 +17,7 @@ export async function validateCredentials(
 	options: CredentialValidationOptions = {},
 ): Promise<CredentialValidationResult> {
 	try {
-		const { DataikuClient, } = await import("./client.js");
+		const { DataikuClient } = await import("./client.js");
 		const client = new DataikuClient({
 			url,
 			apiKey,
@@ -25,13 +25,13 @@ export async function validateCredentials(
 			retryMaxAttempts: 1,
 			tlsRejectUnauthorized: options.tlsRejectUnauthorized,
 			caCertPath: options.caCertPath,
-		},);
+		});
 		await client.projects.list();
-		return { valid: true, };
+		return { valid: true };
 	} catch (err: unknown) {
 		if (err instanceof DataikuError) {
-			return { valid: false, error: err.message, dataikuError: err, };
+			return { valid: false, error: err.message, dataikuError: err };
 		}
-		return { valid: false, error: err instanceof Error ? err.message : String(err,), };
+		return { valid: false, error: err instanceof Error ? err.message : String(err) };
 	}
 }

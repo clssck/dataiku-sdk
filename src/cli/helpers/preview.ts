@@ -1,5 +1,5 @@
-import type { DataikuClient, } from "../../client.js";
-import { requirePathSegment, } from "../../resources/base.js";
+import type { DataikuClient } from "../../client.js";
+import { requirePathSegment } from "../../resources/base.js";
 
 /**
  * Project key a `--dry-run` preview names. The preview must refuse what the SDK
@@ -18,5 +18,5 @@ export function requirePreviewProjectKey(
 			// No project key resolvable: apply reports it.
 		}
 	}
-	if (previewKey !== undefined) requirePathSegment(previewKey, "projectKey",);
+	if (previewKey !== undefined) requirePathSegment(previewKey, "projectKey");
 }

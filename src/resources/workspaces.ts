@@ -1,4 +1,4 @@
-import { BaseResource, } from "./base.js";
+import { BaseResource } from "./base.js";
 
 export type WorkspaceObjectReferenceType = "DATASET" | "ARTICLE" | "DASHBOARD" | (string & {});
 
@@ -54,55 +54,52 @@ export type WorkspaceObjectInput = WorkspaceObject;
 export class WorkspacesResource extends BaseResource {
 	/** List workspaces visible to the API key. */
 	async list(): Promise<WorkspaceListItem[]> {
-		return this.client.get<WorkspaceListItem[]>("/public/api/workspaces/",);
+		return this.client.get<WorkspaceListItem[]>("/public/api/workspaces/");
 	}
 
 	/** Get workspace settings. */
-	async get(workspaceKey: string,): Promise<WorkspaceSettings> {
+	async get(workspaceKey: string): Promise<WorkspaceSettings> {
 		return this.client.get<WorkspaceSettings>(
-			`/public/api/workspaces/${encodeURIComponent(workspaceKey,)}`,
+			`/public/api/workspaces/${encodeURIComponent(workspaceKey)}`,
 		);
 	}
 
 	/** Create a workspace. DSS returns a text confirmation. */
-	async create(body: WorkspaceCreateRequest,): Promise<string> {
-		return this.client.postText("/public/api/workspaces/", body,);
+	async create(body: WorkspaceCreateRequest): Promise<string> {
+		return this.client.postText("/public/api/workspaces/", body);
 	}
 
 	/** Replace workspace settings. */
-	async updateSettings(workspaceKey: string, body: WorkspaceSettings,): Promise<void> {
-		await this.client.putVoid(
-			`/public/api/workspaces/${encodeURIComponent(workspaceKey,)}`,
-			body,
-		);
+	async updateSettings(workspaceKey: string, body: WorkspaceSettings): Promise<void> {
+		await this.client.putVoid(`/public/api/workspaces/${encodeURIComponent(workspaceKey)}`, body);
 	}
 
 	/** Delete a workspace. */
-	async delete(workspaceKey: string,): Promise<void> {
-		await this.client.del(`/public/api/workspaces/${encodeURIComponent(workspaceKey,)}`,);
+	async delete(workspaceKey: string): Promise<void> {
+		await this.client.del(`/public/api/workspaces/${encodeURIComponent(workspaceKey)}`);
 	}
 
 	/** List objects in a workspace. */
-	async listObjects(workspaceKey: string,): Promise<WorkspaceObject[]> {
+	async listObjects(workspaceKey: string): Promise<WorkspaceObject[]> {
 		return this.client.get<WorkspaceObject[]>(
-			`/public/api/workspaces/${encodeURIComponent(workspaceKey,)}/objects`,
+			`/public/api/workspaces/${encodeURIComponent(workspaceKey)}/objects`,
 		);
 	}
 
 	/** Add an object to a workspace. */
-	async addObject(workspaceKey: string, object: WorkspaceObjectInput,): Promise<WorkspaceObject> {
+	async addObject(workspaceKey: string, object: WorkspaceObjectInput): Promise<WorkspaceObject> {
 		return this.client.post<WorkspaceObject>(
-			`/public/api/workspaces/${encodeURIComponent(workspaceKey,)}/objects`,
+			`/public/api/workspaces/${encodeURIComponent(workspaceKey)}/objects`,
 			object,
 		);
 	}
 
 	/** Remove an object from a workspace by its workspace object id (from `listObjects`). */
-	async removeObject(workspaceKey: string, workspaceObjectId: string,): Promise<void> {
+	async removeObject(workspaceKey: string, workspaceObjectId: string): Promise<void> {
 		await this.client.del(
-			`/public/api/workspaces/${encodeURIComponent(workspaceKey,)}/objects/${
-				encodeURIComponent(workspaceObjectId,)
-			}`,
+			`/public/api/workspaces/${encodeURIComponent(workspaceKey)}/objects/${encodeURIComponent(
+				workspaceObjectId,
+			)}`,
 		);
 	}
 }

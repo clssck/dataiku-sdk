@@ -1,4 +1,4 @@
-import { ClientValidationError, DataikuError, nonJsonResponseBody, } from "../errors.js";
+import { ClientValidationError, DataikuError, nonJsonResponseBody } from "../errors.js";
 import type {
 	ProjectGitActionResult,
 	ProjectGitDiffResult,
@@ -21,15 +21,15 @@ import {
 	ProjectGitStatusSchema,
 	ProjectGitTagsSchema,
 } from "../schemas.js";
-import { encodeGitReferencePath, validateGitReferencePath, } from "../utils/git-reference.js";
+import { encodeGitReferencePath, validateGitReferencePath } from "../utils/git-reference.js";
 import {
 	computeNextPollDelayMs,
 	DEFAULT_POLL_INTERVAL_MS,
 	DEFAULT_TIMEOUT_MS,
 	isRequestDeadlineError,
 } from "../utils/polling.js";
-import { sanitizeErrorSecrets, } from "../utils/secret-sanitize.js";
-import { BaseResource, } from "./base.js";
+import { sanitizeErrorSecrets } from "../utils/secret-sanitize.js";
+import { BaseResource } from "./base.js";
 
 /**
  * The per-project Git routes exist only under the dataikuapi base, not under
@@ -145,9 +145,9 @@ export interface ProjectGitFutureWaitOptions {
 
 type QueryValue = string | number | boolean | undefined;
 
-function sleep(ms: number,): Promise<void> {
-	const { promise, resolve, } = Promise.withResolvers<void>();
-	setTimeout(resolve, ms,);
+function sleep(ms: number): Promise<void> {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	setTimeout(resolve, ms);
 	return promise;
 }
 
@@ -157,29 +157,29 @@ function sleep(ms: number,): Promise<void> {
  * later reads. SSH and scp-style remotes (`git@host:org/repo.git`) are the
  * documented way to authenticate and stay allowed.
  */
-function validatedRepository(repository: string, field: string,): string {
+function validatedRepository(repository: string, field: string): string {
 	const candidate = repository.trim();
-	if (candidate === "") throw new ClientValidationError(`${field} is required.`,);
-	if (/[\u0000-\u001f\u007f]/u.test(candidate,)) {
-		throw new ClientValidationError(`${field} must not contain control characters.`,);
+	if (candidate === "") throw new ClientValidationError(`${field} is required.`);
+	if (/[\u0000-\u001f\u007f]/u.test(candidate)) {
+		throw new ClientValidationError(`${field} must not contain control characters.`);
 	}
-	if (/^https?:/i.test(candidate,)) {
-		if (candidate.includes("\\",)) {
-			throw new ClientValidationError(`${field} must be a valid HTTP(S) URL.`,);
+	if (/^https?:/i.test(candidate)) {
+		if (candidate.includes("\\")) {
+			throw new ClientValidationError(`${field} must be a valid HTTP(S) URL.`);
 		}
-		if (!/^https?:\/\//i.test(candidate,)) {
-			throw new ClientValidationError(`${field} must be a valid HTTP(S) URL.`,);
+		if (!/^https?:\/\//i.test(candidate)) {
+			throw new ClientValidationError(`${field} must be a valid HTTP(S) URL.`);
 		}
 		let parsed: URL;
 		try {
-			parsed = new URL(candidate,);
+			parsed = new URL(candidate);
 		} catch {
-			throw new ClientValidationError(`${field} must be a valid HTTP(S) URL.`,);
+			throw new ClientValidationError(`${field} must be a valid HTTP(S) URL.`);
 		}
 		if (parsed.username !== "" || parsed.password !== "") {
 			throw new ClientValidationError(
-				`${field} must not embed credentials (user:password@host). `
-					+ "Use an SSH remote or configure the Git credentials in DSS instead.",
+				`${field} must not embed credentials (user:password@host). ` +
+					"Use an SSH remote or configure the Git credentials in DSS instead.",
 			);
 		}
 	}
@@ -187,24 +187,24 @@ function validatedRepository(repository: string, field: string,): string {
 }
 
 /** Replace every exact occurrence of a secret so echoed errors cannot leak it. */
-function scrubErrorSecrets(error: unknown, secrets: string[],): void {
+function scrubErrorSecrets(error: unknown, secrets: string[]): void {
 	if (secrets.length === 0) return;
-	sanitizeErrorSecrets(error, { sensitiveKeys: {}, secrets, },);
+	sanitizeErrorSecrets(error, { sensitiveKeys: {}, secrets });
 }
 
-function describeFutureFailure(error: unknown,): string | undefined {
+function describeFutureFailure(error: unknown): string | undefined {
 	if (error === undefined || error === null) return undefined;
 	if (typeof error === "string") return error.trim() === "" ? undefined : error;
 	if (typeof error === "object") {
 		const record = error as Record<string, unknown>;
-		for (const key of ["detailedMessage", "message", "errorType",]) {
+		for (const key of ["detailedMessage", "message", "errorType"]) {
 			const value = record[key];
 			if (typeof value === "string" && value.trim() !== "") return value;
 		}
-		return JSON.stringify(error,);
+		return JSON.stringify(error);
 	}
 	// DSS reports a future's `error` as JSON, so only numbers and booleans remain here.
-	return typeof error === "number" || typeof error === "boolean" ? String(error,) : undefined;
+	return typeof error === "number" || typeof error === "boolean" ? String(error) : undefined;
 }
 
 /* ------------------------------------------------------------------ */
@@ -218,18 +218,18 @@ function describeFutureFailure(error: unknown,): string | undefined {
  * entries, preserving each key as the library's `localTargetPath`; a bare
  * array passes through untouched.
  */
-function normalizeLibraryList(raw: unknown,): unknown {
-	if (Array.isArray(raw,) || raw === undefined || raw === null) return raw ?? [];
+function normalizeLibraryList(raw: unknown): unknown {
+	if (Array.isArray(raw) || raw === undefined || raw === null) return raw ?? [];
 	if (typeof raw !== "object") return raw;
 	const record = raw as Record<string, unknown>;
 	const refs = record["gitReferences"];
-	if (refs === undefined || refs === null || typeof refs !== "object" || Array.isArray(refs,)) {
+	if (refs === undefined || refs === null || typeof refs !== "object" || Array.isArray(refs)) {
 		return raw;
 	}
-	return Object.entries(refs,).map(([localTargetPath, spec,],) => ({
+	return Object.entries(refs).map(([localTargetPath, spec]) => ({
 		localTargetPath,
-		...(typeof spec === "object" && spec !== null ? spec as Record<string, unknown> : {}),
-	}),);
+		...(typeof spec === "object" && spec !== null ? (spec as Record<string, unknown>) : {}),
+	}));
 }
 
 /* ------------------------------------------------------------------ */
@@ -240,21 +240,21 @@ export class ProjectGitResource extends BaseResource {
 	/* ---- status & remotes ---- */
 
 	/** Working-copy status: current branch, remotes, tracking counts, changes. */
-	async status(projectKey: string,): Promise<ProjectGitStatus> {
-		const raw = await this.request("GET", `${this.gitPath(projectKey,)}/status`,);
-		return this.client.safeParse(ProjectGitStatusSchema, raw ?? {}, "projectGit.status",);
+	async status(projectKey: string): Promise<ProjectGitStatus> {
+		const raw = await this.request("GET", `${this.gitPath(projectKey)}/status`);
+		return this.client.safeParse(ProjectGitStatusSchema, raw ?? {}, "projectGit.status");
 	}
 
 	/**
 	 * Read a Git remote. DSS answers `{}` when the remote is not configured.
 	 * The remote name defaults to `origin` like the Python client.
 	 */
-	async getRemote(projectKey: string, name: string = DEFAULT_REMOTE,): Promise<ProjectGitRemote> {
+	async getRemote(projectKey: string, name: string = DEFAULT_REMOTE): Promise<ProjectGitRemote> {
 		const raw = await this.request(
 			"GET",
-			`${this.gitPath(projectKey,)}/remotes/${encodeURIComponent(name,)}`,
+			`${this.gitPath(projectKey)}/remotes/${encodeURIComponent(name)}`,
 		);
-		return this.client.safeParse(ProjectGitRemoteSchema, raw ?? {}, "projectGit.getRemote",);
+		return this.client.safeParse(ProjectGitRemoteSchema, raw ?? {}, "projectGit.getRemote");
 	}
 
 	/** Create or replace a Git remote. */
@@ -262,30 +262,27 @@ export class ProjectGitResource extends BaseResource {
 		projectKey: string,
 		options: ProjectGitSetRemoteOptions,
 	): Promise<ProjectGitActionResult> {
-		const repository = validatedRepository(options.url, "Git remote URL",);
+		const repository = validatedRepository(options.url, "Git remote URL");
 		const raw = await this.request(
 			"POST",
-			`${this.gitPath(projectKey,)}/remotes/${encodeURIComponent(options.name ?? DEFAULT_REMOTE,)}`,
-			{ url: repository, },
+			`${this.gitPath(projectKey)}/remotes/${encodeURIComponent(options.name ?? DEFAULT_REMOTE)}`,
+			{ url: repository },
 		);
-		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.setRemote",);
+		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.setRemote");
 	}
 
 	/** Delete a Git remote. */
-	async removeRemote(projectKey: string, name: string = DEFAULT_REMOTE,): Promise<void> {
-		await this.request(
-			"DELETE",
-			`${this.gitPath(projectKey,)}/remotes/${encodeURIComponent(name,)}`,
-		);
+	async removeRemote(projectKey: string, name: string = DEFAULT_REMOTE): Promise<void> {
+		await this.request("DELETE", `${this.gitPath(projectKey)}/remotes/${encodeURIComponent(name)}`);
 	}
 
 	/* ---- branches ---- */
 
 	/** Plain list of branch names, local by default. */
-	async listBranches(projectKey: string, remote: boolean = false,): Promise<string[]> {
+	async listBranches(projectKey: string, remote: boolean = false): Promise<string[]> {
 		const raw = await this.request(
 			"GET",
-			`${this.gitPath(projectKey,)}/branches${this.query({ remote, },)}`,
+			`${this.gitPath(projectKey)}/branches${this.query({ remote })}`,
 		);
 		return (raw ?? []) as string[];
 	}
@@ -300,13 +297,13 @@ export class ProjectGitResource extends BaseResource {
 		options: ProjectGitCreateBranchOptions = {},
 	): Promise<ProjectGitActionResult> {
 		// DSS consumes the full key set, so absent values travel as nulls.
-		const raw = await this.request("POST", `${this.gitPath(projectKey,)}/branches/`, {
+		const raw = await this.request("POST", `${this.gitPath(projectKey)}/branches/`, {
 			name,
 			commit: options.commit ?? null,
 			duplicateProject: options.duplicateProject ?? false,
 			targetProjectKey: options.targetProjectKey ?? null,
 			targetProjectFolderId: options.targetProjectFolderId ?? null,
-		},);
+		});
 		return this.client.safeParse(
 			ProjectGitActionResultSchema,
 			raw ?? {},
@@ -320,12 +317,12 @@ export class ProjectGitResource extends BaseResource {
 		name: string,
 		options: ProjectGitDeleteBranchOptions = {},
 	): Promise<ProjectGitActionResult> {
-		const raw = await this.request("POST", `${this.actionPath(projectKey,)}/deleteBranch`, {
+		const raw = await this.request("POST", `${this.actionPath(projectKey)}/deleteBranch`, {
 			name,
 			remote: options.remote ?? false,
 			deleteRemotely: options.deleteRemotely ?? false,
 			forceDelete: options.forceDelete ?? false,
-		},);
+		});
 		return this.client.safeParse(
 			ProjectGitActionResultSchema,
 			raw ?? {},
@@ -334,17 +331,17 @@ export class ProjectGitResource extends BaseResource {
 	}
 
 	/** Current branch name, or null when DSS reports none. */
-	async currentBranch(projectKey: string,): Promise<string | null> {
-		const raw = await this.request("GET", `${this.gitPath(projectKey,)}/current-branch`,);
-		const name = (raw as { name?: unknown; } | undefined)?.name;
+	async currentBranch(projectKey: string): Promise<string | null> {
+		const raw = await this.request("GET", `${this.gitPath(projectKey)}/current-branch`);
+		const name = (raw as { name?: unknown } | undefined)?.name;
 		return typeof name === "string" && name !== "" ? name : null;
 	}
 
 	/** Switch the project to another branch. */
-	async switchBranch(projectKey: string, branchName: string,): Promise<ProjectGitActionResult> {
+	async switchBranch(projectKey: string, branchName: string): Promise<ProjectGitActionResult> {
 		const raw = await this.request(
 			"POST",
-			`${this.actionPath(projectKey,)}/switchBranch${this.query({ branchName, },)}`,
+			`${this.actionPath(projectKey)}/switchBranch${this.query({ branchName })}`,
 		);
 		return this.client.safeParse(
 			ProjectGitActionResultSchema,
@@ -355,9 +352,9 @@ export class ProjectGitResource extends BaseResource {
 
 	/* ---- tags ---- */
 
-	async listTags(projectKey: string,): Promise<ProjectGitTags> {
-		const raw = await this.request("GET", `${this.gitPath(projectKey,)}/tags`,);
-		return this.client.safeParse(ProjectGitTagsSchema, raw ?? [], "projectGit.listTags",);
+	async listTags(projectKey: string): Promise<ProjectGitTags> {
+		const raw = await this.request("GET", `${this.gitPath(projectKey)}/tags`);
+		return this.client.safeParse(ProjectGitTagsSchema, raw ?? [], "projectGit.listTags");
 	}
 
 	async createTag(
@@ -365,27 +362,27 @@ export class ProjectGitResource extends BaseResource {
 		name: string,
 		options: ProjectGitCreateTagOptions = {},
 	): Promise<ProjectGitActionResult> {
-		const raw = await this.request("POST", `${this.gitPath(projectKey,)}/tags/`, {
+		const raw = await this.request("POST", `${this.gitPath(projectKey)}/tags/`, {
 			name,
 			reference: options.reference ?? DEFAULT_TAG_REFERENCE,
 			message: options.message ?? "",
-		},);
-		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.createTag",);
+		});
+		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.createTag");
 	}
 
-	async deleteTag(projectKey: string, name: string,): Promise<ProjectGitActionResult> {
-		const raw = await this.request("POST", `${this.actionPath(projectKey,)}/deleteTag`, {
+	async deleteTag(projectKey: string, name: string): Promise<ProjectGitActionResult> {
+		const raw = await this.request("POST", `${this.actionPath(projectKey)}/deleteTag`, {
 			name,
-		},);
-		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.deleteTag",);
+		});
+		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.deleteTag");
 	}
 
 	/* ---- synchronous Git actions ---- */
 
 	/** Fetch from the remote. Failures arrive as `{success: false}` with HTTP 200. */
-	async fetch(projectKey: string,): Promise<ProjectGitActionResult> {
-		const raw = await this.request("POST", `${this.actionPath(projectKey,)}/fetch`,);
-		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.fetch",);
+	async fetch(projectKey: string): Promise<ProjectGitActionResult> {
+		const raw = await this.request("POST", `${this.actionPath(projectKey)}/fetch`);
+		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.fetch");
 	}
 
 	/** Pull. DSS only ever exposes a rebase pull; there is no merge variant. */
@@ -395,9 +392,9 @@ export class ProjectGitResource extends BaseResource {
 	): Promise<ProjectGitActionResult> {
 		const raw = await this.request(
 			"POST",
-			`${this.actionPath(projectKey,)}/pullRebase${this.query({ branchName: options.branchName, },)}`,
+			`${this.actionPath(projectKey)}/pullRebase${this.query({ branchName: options.branchName })}`,
 		);
-		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.pull",);
+		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.pull");
 	}
 
 	async push(
@@ -406,26 +403,24 @@ export class ProjectGitResource extends BaseResource {
 	): Promise<ProjectGitActionResult> {
 		const raw = await this.request(
 			"POST",
-			`${this.actionPath(projectKey,)}/push${this.query({ branchName: options.branchName, },)}`,
+			`${this.actionPath(projectKey)}/push${this.query({ branchName: options.branchName })}`,
 		);
-		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.push",);
+		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.push");
 	}
 
 	/** Commit log page. Paginate by passing the previous `nextCommit` as `startCommit`. */
-	async log(projectKey: string, options: ProjectGitLogOptions = {},): Promise<ProjectGitLogResult> {
+	async log(projectKey: string, options: ProjectGitLogOptions = {}): Promise<ProjectGitLogResult> {
 		const raw = await this.request(
 			"GET",
-			`${this.actionPath(projectKey,)}/log${
-				this.query({
-					path: options.path,
-					startCommit: options.startCommit,
-					count: options.count ?? DEFAULT_LOG_COUNT,
-				},)
-			}`,
+			`${this.actionPath(projectKey)}/log${this.query({
+				path: options.path,
+				startCommit: options.startCommit,
+				count: options.count ?? DEFAULT_LOG_COUNT,
+			})}`,
 		);
 		return this.client.safeParse(
 			ProjectGitLogResultSchema,
-			raw ?? { entries: [], },
+			raw ?? { entries: [] },
 			"projectGit.log",
 		);
 	}
@@ -436,11 +431,12 @@ export class ProjectGitResource extends BaseResource {
 	): Promise<ProjectGitDiffResult> {
 		const raw = await this.request(
 			"GET",
-			`${this.actionPath(projectKey,)}/diff${
-				this.query({ commitFrom: options.commitFrom, commitTo: options.commitTo, },)
-			}`,
+			`${this.actionPath(projectKey)}/diff${this.query({
+				commitFrom: options.commitFrom,
+				commitTo: options.commitTo,
+			})}`,
 		);
-		return this.client.safeParse(ProjectGitDiffResultSchema, raw ?? {}, "projectGit.diff",);
+		return this.client.safeParse(ProjectGitDiffResultSchema, raw ?? {}, "projectGit.diff");
 	}
 
 	/** Commit the project. DSS stages untracked files before committing. */
@@ -448,20 +444,17 @@ export class ProjectGitResource extends BaseResource {
 		projectKey: string,
 		options: ProjectGitCommitOptions,
 	): Promise<ProjectGitActionResult> {
-		const raw = await this.request("POST", `${this.actionPath(projectKey,)}/commit`, {
+		const raw = await this.request("POST", `${this.actionPath(projectKey)}/commit`, {
 			message: options.message,
-		},);
-		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.commit",);
+		});
+		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.commit");
 	}
 
 	/** Restore the project to the state of a past commit. */
-	async revertToRevision(
-		projectKey: string,
-		commit: string,
-	): Promise<ProjectGitActionResult> {
+	async revertToRevision(projectKey: string, commit: string): Promise<ProjectGitActionResult> {
 		const raw = await this.request(
 			"POST",
-			`${this.actionPath(projectKey,)}/revertToRevision${this.query({ commit, },)}`,
+			`${this.actionPath(projectKey)}/revertToRevision${this.query({ commit })}`,
 		);
 		return this.client.safeParse(
 			ProjectGitActionResultSchema,
@@ -471,10 +464,10 @@ export class ProjectGitResource extends BaseResource {
 	}
 
 	/** Revert one commit, keeping later history. */
-	async revertCommit(projectKey: string, commit: string,): Promise<ProjectGitActionResult> {
+	async revertCommit(projectKey: string, commit: string): Promise<ProjectGitActionResult> {
 		const raw = await this.request(
 			"POST",
-			`${this.actionPath(projectKey,)}/revertCommit${this.query({ commit, },)}`,
+			`${this.actionPath(projectKey)}/revertCommit${this.query({ commit })}`,
 		);
 		return this.client.safeParse(
 			ProjectGitActionResultSchema,
@@ -484,24 +477,14 @@ export class ProjectGitResource extends BaseResource {
 	}
 
 	/** Hard reset to local HEAD, dropping uncommitted changes. */
-	async resetToHead(projectKey: string,): Promise<ProjectGitActionResult> {
-		const raw = await this.request(
-			"POST",
-			`${this.actionPath(projectKey,)}/resetToLocalHeadState`,
-		);
-		return this.client.safeParse(
-			ProjectGitActionResultSchema,
-			raw ?? {},
-			"projectGit.resetToHead",
-		);
+	async resetToHead(projectKey: string): Promise<ProjectGitActionResult> {
+		const raw = await this.request("POST", `${this.actionPath(projectKey)}/resetToLocalHeadState`);
+		return this.client.safeParse(ProjectGitActionResultSchema, raw ?? {}, "projectGit.resetToHead");
 	}
 
 	/** Hard reset to the tracked upstream branch, dropping local commits. */
-	async resetToUpstream(projectKey: string,): Promise<ProjectGitActionResult> {
-		const raw = await this.request(
-			"POST",
-			`${this.actionPath(projectKey,)}/resetToRemoteHeadState`,
-		);
+	async resetToUpstream(projectKey: string): Promise<ProjectGitActionResult> {
+		const raw = await this.request("POST", `${this.actionPath(projectKey)}/resetToRemoteHeadState`);
 		return this.client.safeParse(
 			ProjectGitActionResultSchema,
 			raw ?? {},
@@ -519,13 +502,13 @@ export class ProjectGitResource extends BaseResource {
 	): Promise<ProjectGitActionResult> {
 		if (options.confirmed !== true) {
 			throw new ClientValidationError(
-				"projectGit.dropAndRebuild permanently destroys the project's Git history. "
-					+ "Pass { confirmed: true } to acknowledge before calling it.",
+				"projectGit.dropAndRebuild permanently destroys the project's Git history. " +
+					"Pass { confirmed: true } to acknowledge before calling it.",
 			);
 		}
 		const raw = await this.request(
 			"POST",
-			`${this.actionPath(projectKey,)}/dropAndRebuild${this.query({ iKnowWhatIAmDoing: true, },)}`,
+			`${this.actionPath(projectKey)}/dropAndRebuild${this.query({ iKnowWhatIAmDoing: true })}`,
 		);
 		return this.client.safeParse(
 			ProjectGitActionResultSchema,
@@ -536,11 +519,11 @@ export class ProjectGitResource extends BaseResource {
 
 	/* ---- external libraries (async futures) ---- */
 
-	async listLibraries(projectKey: string,): Promise<ProjectGitLibraries> {
-		const raw = await this.request("GET", `${this.libraryPath(projectKey,)}/`,);
+	async listLibraries(projectKey: string): Promise<ProjectGitLibraries> {
+		const raw = await this.request("GET", `${this.libraryPath(projectKey)}/`);
 		return this.client.safeParse(
 			ProjectGitLibrariesSchema,
-			normalizeLibraryList(raw,),
+			normalizeLibraryList(raw),
 			"projectGit.listLibraries",
 		);
 	}
@@ -550,19 +533,24 @@ export class ProjectGitResource extends BaseResource {
 		projectKey: string,
 		options: ProjectGitAddLibraryOptions,
 	): Promise<ProjectGitFutureResponse> {
-		const repository = validatedRepository(options.repository, "Git library repository URL",);
-		const secrets = [options.password,].filter(
-			(secret,): secret is string => secret !== undefined && secret !== "",
+		const repository = validatedRepository(options.repository, "Git library repository URL");
+		const secrets = [options.password].filter(
+			(secret): secret is string => secret !== undefined && secret !== "",
 		);
-		const raw = await this.request("POST", `${this.libraryPath(projectKey,)}/`, {
-			repository,
-			login: options.login ?? null,
-			password: options.password ?? null,
-			pathInGitRepository: options.pathInGitRepository ?? "",
-			localTargetPath: options.localTargetPath,
-			checkout: options.checkout,
-			addToPythonPath: options.addToPythonPath ?? true,
-		}, secrets,);
+		const raw = await this.request(
+			"POST",
+			`${this.libraryPath(projectKey)}/`,
+			{
+				repository,
+				login: options.login ?? null,
+				password: options.password ?? null,
+				pathInGitRepository: options.pathInGitRepository ?? "",
+				localTargetPath: options.localTargetPath,
+				checkout: options.checkout,
+				addToPythonPath: options.addToPythonPath ?? true,
+			},
+			secrets,
+		);
 		return this.client.safeParse(
 			ProjectGitFutureResponseSchema,
 			raw ?? {},
@@ -576,14 +564,14 @@ export class ProjectGitResource extends BaseResource {
 		gitReferencePath: string,
 		options: ProjectGitSetLibraryOptions,
 	): Promise<string> {
-		const repository = validatedRepository(options.repository, "Git library repository URL",);
-		const secrets = [options.password,].filter(
-			(secret,): secret is string => secret !== undefined && secret !== "",
+		const repository = validatedRepository(options.repository, "Git library repository URL");
+		const secrets = [options.password].filter(
+			(secret): secret is string => secret !== undefined && secret !== "",
 		);
-		const encodedPath = encodeGitReferencePath(gitReferencePath,);
+		const encodedPath = encodeGitReferencePath(gitReferencePath);
 		const raw = await this.request(
 			"PUT",
-			`${this.libraryPath(projectKey,)}/${encodedPath}`,
+			`${this.libraryPath(projectKey)}/${encodedPath}`,
 			{
 				repository,
 				login: options.login ?? null,
@@ -604,9 +592,9 @@ export class ProjectGitResource extends BaseResource {
 	): Promise<void> {
 		await this.request(
 			"DELETE",
-			`${this.libraryPath(projectKey,)}/${encodeGitReferencePath(gitReferencePath,)}${
-				this.query({ deleteDirectory, },)
-			}`,
+			`${this.libraryPath(projectKey)}/${encodeGitReferencePath(gitReferencePath)}${this.query({
+				deleteDirectory,
+			})}`,
 		);
 	}
 
@@ -615,10 +603,10 @@ export class ProjectGitResource extends BaseResource {
 		projectKey: string,
 		gitReferencePath: string,
 	): Promise<ProjectGitFutureResponse> {
-		const gitRef = validateGitReferencePath(gitReferencePath,);
-		const raw = await this.request("POST", `${this.libraryPath(projectKey,)}/action/reset`, {
+		const gitRef = validateGitReferencePath(gitReferencePath);
+		const raw = await this.request("POST", `${this.libraryPath(projectKey)}/action/reset`, {
 			gitRef,
-		},);
+		});
 		return this.client.safeParse(
 			ProjectGitFutureResponseSchema,
 			raw ?? {},
@@ -632,11 +620,11 @@ export class ProjectGitResource extends BaseResource {
 		gitReferencePath: string,
 		commitMessage: string,
 	): Promise<ProjectGitFutureResponse> {
-		const gitRef = validateGitReferencePath(gitReferencePath,);
-		const raw = await this.request("POST", `${this.libraryPath(projectKey,)}/action/push`, {
+		const gitRef = validateGitReferencePath(gitReferencePath);
+		const raw = await this.request("POST", `${this.libraryPath(projectKey)}/action/push`, {
 			gitRef,
 			commitMessage,
-		},);
+		});
 		return this.client.safeParse(
 			ProjectGitFutureResponseSchema,
 			raw ?? {},
@@ -649,11 +637,9 @@ export class ProjectGitResource extends BaseResource {
 		projectKey: string,
 		commitMessage: string,
 	): Promise<ProjectGitFutureResponse> {
-		const raw = await this.request(
-			"POST",
-			`${this.actionPath(projectKey,)}/git-refs/push-all`,
-			{ commitMessage, },
-		);
+		const raw = await this.request("POST", `${this.actionPath(projectKey)}/git-refs/push-all`, {
+			commitMessage,
+		});
 		return this.client.safeParse(
 			ProjectGitFutureResponseSchema,
 			raw ?? {},
@@ -662,11 +648,8 @@ export class ProjectGitResource extends BaseResource {
 	}
 
 	/** Reset every attached library to its remote state. Runs as a DSS future. */
-	async resetAllLibraries(projectKey: string,): Promise<ProjectGitFutureResponse> {
-		const raw = await this.request(
-			"POST",
-			`${this.actionPath(projectKey,)}/git-refs/reset-all`,
-		);
+	async resetAllLibraries(projectKey: string): Promise<ProjectGitFutureResponse> {
+		const raw = await this.request("POST", `${this.actionPath(projectKey)}/git-refs/reset-all`);
 		return this.client.safeParse(
 			ProjectGitFutureResponseSchema,
 			raw ?? {},
@@ -686,10 +669,10 @@ export class ProjectGitResource extends BaseResource {
 	): Promise<ProjectGitFutureState> {
 		const raw = await this.request(
 			"GET",
-			`/futures/${encodeURIComponent(jobId,)}${this.query({ peek: options.peek === true, },)}`,
+			`/futures/${encodeURIComponent(jobId)}${this.query({ peek: options.peek === true })}`,
 			undefined,
 			[],
-			{ timeoutMs: options.timeoutMs, noRetry: options.noRetry, },
+			{ timeoutMs: options.timeoutMs, noRetry: options.noRetry },
 		);
 		return this.client.safeParse(
 			ProjectGitFutureStateSchema,
@@ -699,8 +682,8 @@ export class ProjectGitResource extends BaseResource {
 	}
 
 	/** Abort a running future. */
-	async abortFuture(jobId: string,): Promise<void> {
-		await this.request("DELETE", `/futures/${encodeURIComponent(jobId,)}`,);
+	async abortFuture(jobId: string): Promise<void> {
+		await this.request("DELETE", `/futures/${encodeURIComponent(jobId)}`);
 	}
 
 	/**
@@ -708,14 +691,14 @@ export class ProjectGitResource extends BaseResource {
 	 * an aborted or failed future and on an exhausted budget, so a caller never
 	 * mistakes an unfinished future for a successful one.
 	 */
-	async waitForFuture(jobId: string, options: ProjectGitFutureWaitOptions = {},): Promise<unknown> {
+	async waitForFuture(jobId: string, options: ProjectGitFutureWaitOptions = {}): Promise<unknown> {
 		const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
 		const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-		if (!Number.isFinite(pollIntervalMs,) || pollIntervalMs <= 0) {
-			throw new ClientValidationError("pollIntervalMs must be a finite positive number.",);
+		if (!Number.isFinite(pollIntervalMs) || pollIntervalMs <= 0) {
+			throw new ClientValidationError("pollIntervalMs must be a finite positive number.");
 		}
-		if (!Number.isFinite(timeoutMs,) || timeoutMs < 0) {
-			throw new ClientValidationError("timeoutMs must be a finite non-negative number.",);
+		if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+			throw new ClientValidationError("timeoutMs must be a finite non-negative number.");
 		}
 		// Adaptive backoff applies only when the caller did not pin an exact
 		// interval; an explicit pollIntervalMs is an exact contract.
@@ -732,7 +715,7 @@ export class ProjectGitResource extends BaseResource {
 			// state instead of issuing a request the budget cannot cover.
 			if (lastState !== undefined && elapsedBeforeMs >= timeoutMs) {
 				throw new ClientValidationError(
-					`Timed out after ${String(elapsedBeforeMs,)}ms waiting for Dataiku future ${jobId}`,
+					`Timed out after ${String(elapsedBeforeMs)}ms waiting for Dataiku future ${jobId}`,
 					"long_running_failure",
 				);
 			}
@@ -749,27 +732,27 @@ export class ProjectGitResource extends BaseResource {
 					jobId,
 					remainingMs > 0
 						? {
-							peek: false,
-							timeoutMs: remainingMs,
-						}
-						: { peek: false, noRetry: true, },
+								peek: false,
+								timeoutMs: remainingMs,
+							}
+						: { peek: false, noRetry: true },
 				);
 			} catch (error) {
 				// The poll budget ran out mid-request: report the documented
 				// timeout failure instead of letting the transport deadline
 				// error escape.
-				if (!isRequestDeadlineError(error, startedAt + timeoutMs,)) throw error;
+				if (!isRequestDeadlineError(error, startedAt + timeoutMs)) throw error;
 				throw new ClientValidationError(
-					`Timed out after ${String(Date.now() - startedAt,)}ms waiting for Dataiku future ${jobId}`,
+					`Timed out after ${String(Date.now() - startedAt)}ms waiting for Dataiku future ${jobId}`,
 					"long_running_failure",
 					undefined,
 					undefined,
-					{ cause: error, },
+					{ cause: error },
 				);
 			}
 
 			lastState = state;
-			const failure = describeFutureFailure(state.error,);
+			const failure = describeFutureFailure(state.error);
 			if (failure !== undefined) {
 				throw new ClientValidationError(
 					`Dataiku future ${jobId} failed: ${failure}`,
@@ -777,7 +760,10 @@ export class ProjectGitResource extends BaseResource {
 				);
 			}
 			if (state.aborted === true) {
-				throw new ClientValidationError(`Dataiku future ${jobId} was aborted`, "long_running_failure",);
+				throw new ClientValidationError(
+					`Dataiku future ${jobId} was aborted`,
+					"long_running_failure",
+				);
 			}
 			if (state.hasResult === true) return state.result;
 			if (state.unknown === true) {
@@ -801,32 +787,32 @@ export class ProjectGitResource extends BaseResource {
 				pollCount,
 				baseIntervalMs: pollIntervalMs,
 				adaptiveEnabled,
-			},);
+			});
 			// Only the remaining budget is slept, so a caller's deadline is never
 			// overshot by a whole interval.
-			await sleep(Math.min(nextDelayMs, timeoutMs - elapsedMs,),);
+			await sleep(Math.min(nextDelayMs, timeoutMs - elapsedMs));
 		}
 	}
 
 	/* ---- private ---- */
 
-	private gitPath(projectKey: string,): string {
-		return `/projects/${this.enc(projectKey,)}/git`;
+	private gitPath(projectKey: string): string {
+		return `/projects/${this.enc(projectKey)}/git`;
 	}
 
-	private actionPath(projectKey: string,): string {
-		return `${this.gitPath(projectKey,)}/actions`;
+	private actionPath(projectKey: string): string {
+		return `${this.gitPath(projectKey)}/actions`;
 	}
 
-	private libraryPath(projectKey: string,): string {
-		return `${this.gitPath(projectKey,)}/lib-git-refs`;
+	private libraryPath(projectKey: string): string {
+		return `${this.gitPath(projectKey)}/lib-git-refs`;
 	}
 
-	private query(params: Record<string, QueryValue>,): string {
+	private query(params: Record<string, QueryValue>): string {
 		const search = new URLSearchParams();
-		for (const [key, value,] of Object.entries(params,)) {
+		for (const [key, value] of Object.entries(params)) {
 			if (value === undefined) continue;
-			search.set(key, String(value,),);
+			search.set(key, String(value));
 		}
 		const queryString = search.toString();
 		return queryString === "" ? "" : `?${queryString}`;
@@ -837,10 +823,10 @@ export class ProjectGitResource extends BaseResource {
 		path: string,
 		body?: unknown,
 		secrets: string[] = [],
-		opts: { timeoutMs?: number; noRetry?: boolean; } = {},
+		opts: { timeoutMs?: number; noRetry?: boolean } = {},
 	): Promise<unknown> {
 		try {
-			const { status, text, } = await this.client.requestGitText(
+			const { status, text } = await this.client.requestGitText(
 				method,
 				`${GIT_API_BASE}${path}`,
 				body,
@@ -849,12 +835,12 @@ export class ProjectGitResource extends BaseResource {
 			);
 			if (text.trim() === "") return undefined;
 			try {
-				return JSON.parse(text,) as unknown;
+				return JSON.parse(text) as unknown;
 			} catch {
-				throw new DataikuError(status, "Invalid JSON response", nonJsonResponseBody(text,),);
+				throw new DataikuError(status, "Invalid JSON response", nonJsonResponseBody(text));
 			}
 		} catch (error) {
-			scrubErrorSecrets(error, secrets,);
+			scrubErrorSecrets(error, secrets);
 			throw error;
 		}
 	}

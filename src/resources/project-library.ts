@@ -1,7 +1,7 @@
-import { ClientValidationError, DataikuError, } from "../errors.js";
-import { SHA256_HEX_PATTERN, sha256Hex, } from "../utils/stable-hash.js";
-import { formatUnifiedDiff, } from "../utils/unified-diff.js";
-import { BaseResource, } from "./base.js";
+import { ClientValidationError, DataikuError } from "../errors.js";
+import { SHA256_HEX_PATTERN, sha256Hex } from "../utils/stable-hash.js";
+import { formatUnifiedDiff } from "../utils/unified-diff.js";
+import { BaseResource } from "./base.js";
 
 export interface ProjectLibraryItem {
 	name: string;
@@ -93,12 +93,12 @@ const BACKSLASH_RE = /\\/;
 const TRAILING_AMBIGUOUS_RE = /[\s.]$/;
 const WHITESPACE_ONLY_RE = /^\s+$/;
 
-function pathValidationError(path: string, message: string,): ClientValidationError {
+function pathValidationError(path: string, message: string): ClientValidationError {
 	return new ClientValidationError(
 		message,
 		"validation_failed",
 		"Use a project library path relative to the library root: folders separated by '/', each segment a simple file or folder name.",
-		{ path, },
+		{ path },
 	);
 }
 
@@ -113,21 +113,21 @@ function pathValidationError(path: string, message: string,): ClientValidationEr
  * Returns the canonical path with any leading '/' prefix stripped (the DSS
  * contents endpoints take paths relative to the library root).
  */
-export function validateLibraryPath(path: string,): string {
+export function validateLibraryPath(path: string): string {
 	if (typeof path !== "string" || path.trim() === "") {
-		throw pathValidationError(path, "Project library path must be a non-empty string.",);
+		throw pathValidationError(path, "Project library path must be a non-empty string.");
 	}
-	if (CONTROL_CHARACTER_RE.test(path,)) {
-		throw pathValidationError(path, "Project library path must not contain control characters.",);
+	if (CONTROL_CHARACTER_RE.test(path)) {
+		throw pathValidationError(path, "Project library path must not contain control characters.");
 	}
-	const normalized = path.replace(/^\/+/, "",);
+	const normalized = path.replace(/^\/+/, "");
 	if (normalized === "") {
 		throw pathValidationError(
 			path,
 			"Project library path must name a file or folder below the library root.",
 		);
 	}
-	const segments = normalized.split("/",);
+	const segments = normalized.split("/");
 	for (const segment of segments) {
 		if (segment === "") {
 			throw pathValidationError(
@@ -141,16 +141,16 @@ export function validateLibraryPath(path: string,): string {
 				"Project library path must not contain '.' or '..' segments.",
 			);
 		}
-		if (BACKSLASH_RE.test(segment,)) {
-			throw pathValidationError(path, "Project library path must not contain backslashes.",);
+		if (BACKSLASH_RE.test(segment)) {
+			throw pathValidationError(path, "Project library path must not contain backslashes.");
 		}
-		if (segment !== segment.trim() || WHITESPACE_ONLY_RE.test(segment,)) {
+		if (segment !== segment.trim() || WHITESPACE_ONLY_RE.test(segment)) {
 			throw pathValidationError(
 				path,
 				"Project library path segments must not be whitespace-only, or start or end with whitespace.",
 			);
 		}
-		if (TRAILING_AMBIGUOUS_RE.test(segment,)) {
+		if (TRAILING_AMBIGUOUS_RE.test(segment)) {
 			throw pathValidationError(
 				path,
 				"Project library path must not contain segments with a trailing space or dot (ambiguous across filesystem normalizations).",
@@ -164,29 +164,29 @@ export function validateLibraryPath(path: string,): string {
  * Validate a rename target: a single library segment (no '/'), with the same
  * character rules as path segments. Returns the validated name unchanged.
  */
-export function validateLibraryName(name: string,): string {
+export function validateLibraryName(name: string): string {
 	if (typeof name !== "string" || name.trim() === "") {
 		throw new ClientValidationError(
 			"Project library rename target must be a non-empty string.",
 			"validation_failed",
 			"Pass the new name as a single file or folder name.",
-			{ newName: name, },
+			{ newName: name },
 		);
 	}
-	if (CONTROL_CHARACTER_RE.test(name,)) {
+	if (CONTROL_CHARACTER_RE.test(name)) {
 		throw new ClientValidationError(
 			"Project library rename target must not contain control characters.",
 			"validation_failed",
 			undefined,
-			{ newName: name, },
+			{ newName: name },
 		);
 	}
-	if (name.includes("/",)) {
+	if (name.includes("/")) {
 		throw new ClientValidationError(
 			"Project library rename target must be a single segment without '/'.",
 			"validation_failed",
 			"Rename within the current parent folder; use the move operation to change folders.",
-			{ newName: name, },
+			{ newName: name },
 		);
 	}
 	if (name === "." || name === "..") {
@@ -194,23 +194,23 @@ export function validateLibraryName(name: string,): string {
 			"Project library rename target must not be '.' or '..'.",
 			"validation_failed",
 			undefined,
-			{ newName: name, },
+			{ newName: name },
 		);
 	}
-	if (BACKSLASH_RE.test(name,)) {
+	if (BACKSLASH_RE.test(name)) {
 		throw new ClientValidationError(
 			"Project library rename target must not contain backslashes.",
 			"validation_failed",
 			undefined,
-			{ newName: name, },
+			{ newName: name },
 		);
 	}
-	if (name !== name.trim() || WHITESPACE_ONLY_RE.test(name,) || TRAILING_AMBIGUOUS_RE.test(name,)) {
+	if (name !== name.trim() || WHITESPACE_ONLY_RE.test(name) || TRAILING_AMBIGUOUS_RE.test(name)) {
 		throw new ClientValidationError(
 			"Project library rename target must not start or end with whitespace or a trailing dot.",
 			"validation_failed",
 			undefined,
-			{ newName: name, },
+			{ newName: name },
 		);
 	}
 	return name;
@@ -221,30 +221,30 @@ export function validateLibraryName(name: string,): string {
  * root) is valid; any other path must pass {@link validateLibraryPath}.
  * Returns the canonical destination ('/' or '/<path>').
  */
-export function validateLibraryDestinationPath(path: string,): string {
+export function validateLibraryDestinationPath(path: string): string {
 	if (path === "/") return "/";
-	return `/${validateLibraryPath(path,)}`;
+	return `/${validateLibraryPath(path)}`;
 }
 
 /** Validate and URL-encode each segment of a library path for endpoint use. */
-export function encodeLibraryPath(path: string,): string {
-	const normalized = validateLibraryPath(path,);
+export function encodeLibraryPath(path: string): string {
+	const normalized = validateLibraryPath(path);
 	return normalized
-		.split("/",)
-		.map((segment,) => encodeURIComponent(segment,),)
-		.join("/",);
+		.split("/")
+		.map((segment) => encodeURIComponent(segment))
+		.join("/");
 }
 
 const DEFAULT_DIFF_MAX_LINES = 200;
 
-function decodeUtf8(bytes: Uint8Array,): { text: string; binary: boolean; } {
-	for (let i = 0; i < Math.min(bytes.length, 8192,); i++) {
-		if (bytes[i] === 0) return { text: "", binary: true, };
+function decodeUtf8(bytes: Uint8Array): { text: string; binary: boolean } {
+	for (let i = 0; i < Math.min(bytes.length, 8192); i++) {
+		if (bytes[i] === 0) return { text: "", binary: true };
 	}
 	try {
-		return { text: new TextDecoder("utf-8", { fatal: true, },).decode(bytes,), binary: false, };
+		return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes), binary: false };
 	} catch {
-		return { text: "", binary: true, };
+		return { text: "", binary: true };
 	}
 }
 
@@ -254,40 +254,40 @@ export class ProjectLibraryResource extends BaseResource {
 	 * observed fields (path, size, mimeType, hasData, lastModified) when the
 	 * server reports them; folders carry children, files do not.
 	 */
-	async listContents(projectKey?: string,): Promise<ProjectLibraryItem[]> {
+	async listContents(projectKey?: string): Promise<ProjectLibraryItem[]> {
 		return this.client.get<ProjectLibraryItem[]>(
-			`/public/api/projects/${this.enc(projectKey,)}/libraries/contents`,
+			`/public/api/projects/${this.enc(projectKey)}/libraries/contents`,
 		);
 	}
 
 	/** Read a project code-library file as text. */
-	async getFile(path: string, projectKey?: string,): Promise<string> {
-		const valid = validateLibraryPath(path,);
+	async getFile(path: string, projectKey?: string): Promise<string> {
+		const valid = validateLibraryPath(path);
 		const res = await this.client.get<ProjectLibraryFileContent>(
-			this.contentsPath(valid, projectKey,),
+			this.contentsPath(valid, projectKey),
 		);
 		return res.data;
 	}
 
 	/** Read a project code-library file as bytes. */
-	async getFileBytes(path: string, projectKey?: string,): Promise<Uint8Array> {
-		const valid = validateLibraryPath(path,);
+	async getFileBytes(path: string, projectKey?: string): Promise<Uint8Array> {
+		const valid = validateLibraryPath(path);
 		const res = await this.client.get<ProjectLibraryFileContent>(
-			`${this.contentsPath(valid, projectKey,)}?dataEncoding=base64`,
+			`${this.contentsPath(valid, projectKey)}?dataEncoding=base64`,
 		);
-		return Buffer.from(res.data, "base64",);
+		return Buffer.from(res.data, "base64");
 	}
 
 	/**
 	 * True when a file or folder exists at the given library path. Existence is
 	 * verified against the live contents tree read from DSS.
 	 */
-	async hasLibraryItem(path: string, projectKey?: string,): Promise<boolean> {
-		const valid = validateLibraryPath(path,);
-		const segments = valid.split("/",);
-		let items = await this.listContents(projectKey,);
+	async hasLibraryItem(path: string, projectKey?: string): Promise<boolean> {
+		const valid = validateLibraryPath(path);
+		const segments = valid.split("/");
+		let items = await this.listContents(projectKey);
 		for (const segment of segments) {
-			const next = items.find((item,) => item.name === segment,);
+			const next = items.find((item) => item.name === segment);
 			if (!next) return false;
 			items = next.children ?? [];
 		}
@@ -295,20 +295,20 @@ export class ProjectLibraryResource extends BaseResource {
 	}
 
 	/** Create an empty project code-library file; refuses to overwrite an existing item. */
-	async addFile(path: string, projectKey?: string,): Promise<void> {
-		const valid = validateLibraryPath(path,);
-		await this.assertLibraryFileAbsent(valid, projectKey,);
-		await this.client.postText(this.contentsPath(valid, projectKey,),);
+	async addFile(path: string, projectKey?: string): Promise<void> {
+		const valid = validateLibraryPath(path);
+		await this.assertLibraryFileAbsent(valid, projectKey);
+		await this.client.postText(this.contentsPath(valid, projectKey));
 	}
 
 	/** Create a project code-library folder; refuses to overwrite an existing item. */
-	async addFolder(path: string, projectKey?: string,): Promise<void> {
-		const valid = validateLibraryPath(path,);
-		if (await this.hasLibraryItem(valid, projectKey,)) {
-			throw this.alreadyExistsError(valid,);
+	async addFolder(path: string, projectKey?: string): Promise<void> {
+		const valid = validateLibraryPath(path);
+		if (await this.hasLibraryItem(valid, projectKey)) {
+			throw this.alreadyExistsError(valid);
 		}
 		await this.client.postText(
-			`/public/api/projects/${this.enc(projectKey,)}/libraries/folders/${encodeLibraryPath(valid,)}`,
+			`/public/api/projects/${this.enc(projectKey)}/libraries/folders/${encodeLibraryPath(valid)}`,
 		);
 	}
 
@@ -328,7 +328,7 @@ export class ProjectLibraryResource extends BaseResource {
 		projectKey?: string,
 		options?: ProjectLibraryWriteOptions,
 	): Promise<ProjectLibraryWriteResult> {
-		const valid = validateLibraryPath(path,);
+		const valid = validateLibraryPath(path);
 		if (typeof content !== "string" && !(content instanceof Uint8Array)) {
 			throw new ClientValidationError(
 				"Project library file content must be a string or raw bytes.",
@@ -337,21 +337,21 @@ export class ProjectLibraryResource extends BaseResource {
 		}
 		const expectSha256 = options?.expectSha256;
 		if (
-			expectSha256 !== undefined
-			&& (typeof expectSha256 !== "string" || !SHA256_HEX_PATTERN.test(expectSha256,))
+			expectSha256 !== undefined &&
+			(typeof expectSha256 !== "string" || !SHA256_HEX_PATTERN.test(expectSha256))
 		) {
 			throw new ClientValidationError(
 				"expectSha256 must be a 64-character SHA-256 hex digest.",
 				"validation_failed",
 				"Use the sha256 value returned by a project library read or diff.",
-				{ path: valid, },
+				{ path: valid },
 			);
 		}
 		let beforeSha256: string | undefined;
 		if (expectSha256 !== undefined) {
 			try {
-				const beforeBytes = await this.getFileBytes(valid, projectKey,);
-				beforeSha256 = sha256Hex(beforeBytes,);
+				const beforeBytes = await this.getFileBytes(valid, projectKey);
+				beforeSha256 = sha256Hex(beforeBytes);
 			} catch (error) {
 				if (error instanceof DataikuError && error.category === "not_found") {
 					beforeSha256 = undefined;
@@ -372,14 +372,14 @@ export class ProjectLibraryResource extends BaseResource {
 				);
 			}
 		}
-		const bytes = typeof content === "string" ? Buffer.from(content, "utf8",) : content;
-		const sha256 = sha256Hex(bytes,);
-		await this.client.postRawBody(this.contentsPath(valid, projectKey,), content,);
+		const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : content;
+		const sha256 = sha256Hex(bytes);
+		await this.client.postRawBody(this.contentsPath(valid, projectKey), content);
 		return {
 			path: valid,
 			bytes: bytes.length,
 			sha256,
-			...(beforeSha256 !== undefined ? { beforeSha256, } : {}),
+			...(beforeSha256 !== undefined ? { beforeSha256 } : {}),
 		};
 	}
 
@@ -395,20 +395,16 @@ export class ProjectLibraryResource extends BaseResource {
 		projectKey?: string,
 		options?: ProjectLibraryDiffOptions,
 	): Promise<ProjectLibraryDiffResult> {
-		const valid = validateLibraryPath(path,);
-		const maxLines = Math.max(
-			1,
-			Math.floor(options?.maxLines ?? DEFAULT_DIFF_MAX_LINES,),
-		);
-		const localBytes = typeof local === "string" ? Buffer.from(local, "utf8",) : local;
-		const localSha256 = sha256Hex(localBytes,);
-		const localDecoded = typeof local === "string"
-			? { text: local, binary: false, }
-			: decodeUtf8(localBytes,);
+		const valid = validateLibraryPath(path);
+		const maxLines = Math.max(1, Math.floor(options?.maxLines ?? DEFAULT_DIFF_MAX_LINES));
+		const localBytes = typeof local === "string" ? Buffer.from(local, "utf8") : local;
+		const localSha256 = sha256Hex(localBytes);
+		const localDecoded =
+			typeof local === "string" ? { text: local, binary: false } : decodeUtf8(localBytes);
 		let remoteBytes: Uint8Array | undefined;
 		let remoteAbsent = false;
 		try {
-			remoteBytes = await this.getFileBytes(valid, projectKey,);
+			remoteBytes = await this.getFileBytes(valid, projectKey);
 		} catch (error) {
 			if (error instanceof DataikuError && error.category === "not_found") {
 				remoteAbsent = true;
@@ -429,8 +425,8 @@ export class ProjectLibraryResource extends BaseResource {
 		};
 		if (remoteAbsent) {
 			const rendered = localDecoded.binary
-				? { added: 0, removed: 0, diff: "", diffTruncated: false, }
-				: formatUnifiedDiff("", localDecoded.text, valid, maxLines,);
+				? { added: 0, removed: 0, diff: "", diffTruncated: false }
+				: formatUnifiedDiff("", localDecoded.text, valid, maxLines);
 			return {
 				...base,
 				unchanged: localBytes.length === 0,
@@ -439,23 +435,23 @@ export class ProjectLibraryResource extends BaseResource {
 				diff: rendered.diff,
 				diffTruncated: rendered.diffTruncated,
 				remoteAbsent: true,
-				...(localDecoded.binary ? { binary: true, } : {}),
+				...(localDecoded.binary ? { binary: true } : {}),
 			};
 		}
-		const remoteSha256 = sha256Hex(remoteBytes!,);
-		const remoteDecoded = decodeUtf8(remoteBytes!,);
+		const remoteSha256 = sha256Hex(remoteBytes!);
+		const remoteDecoded = decodeUtf8(remoteBytes!);
 		const binary = remoteDecoded.binary || localDecoded.binary;
 		const unchanged = remoteSha256 === localSha256;
 		if (binary || unchanged) {
 			return {
 				...base,
 				unchanged,
-				...(binary ? { binary: true, } : {}),
+				...(binary ? { binary: true } : {}),
 				remoteSha256,
 				remoteBytes: remoteBytes!.length,
 			};
 		}
-		const rendered = formatUnifiedDiff(remoteDecoded.text, localDecoded.text, valid, maxLines,);
+		const rendered = formatUnifiedDiff(remoteDecoded.text, localDecoded.text, valid, maxLines);
 		return {
 			...base,
 			unchanged: false,
@@ -469,60 +465,60 @@ export class ProjectLibraryResource extends BaseResource {
 	}
 
 	/** Delete a project code-library file or folder. */
-	async deleteFile(path: string, projectKey?: string,): Promise<void> {
-		const valid = validateLibraryPath(path,);
-		await this.client.del(this.contentsPath(valid, projectKey,),);
+	async deleteFile(path: string, projectKey?: string): Promise<void> {
+		const valid = validateLibraryPath(path);
+		await this.client.del(this.contentsPath(valid, projectKey));
 	}
 
 	/** Rename a project code-library file or folder within its current parent folder. */
-	async rename(path: string, newName: string, projectKey?: string,): Promise<void> {
-		const validPath = validateLibraryPath(path,);
-		const validName = validateLibraryName(newName,);
+	async rename(path: string, newName: string, projectKey?: string): Promise<void> {
+		const validPath = validateLibraryPath(path);
+		const validName = validateLibraryName(newName);
 		const body: ProjectLibraryRenameRequest = {
 			oldPath: `/${validPath}`,
 			newName: validName,
 		};
 		await this.client.postText(
-			`/public/api/projects/${this.enc(projectKey,)}/libraries/contents-actions/rename/`,
+			`/public/api/projects/${this.enc(projectKey)}/libraries/contents-actions/rename/`,
 			body,
 		);
 	}
 
 	/** Move a project code-library file or folder into another library folder. */
-	async move(path: string, destinationFolderPath: string, projectKey?: string,): Promise<void> {
-		const validPath = validateLibraryPath(path,);
-		const destination = validateLibraryDestinationPath(destinationFolderPath,);
+	async move(path: string, destinationFolderPath: string, projectKey?: string): Promise<void> {
+		const validPath = validateLibraryPath(path);
+		const destination = validateLibraryDestinationPath(destinationFolderPath);
 		const body: ProjectLibraryMoveRequest = {
 			oldPath: `/${validPath}`,
 			newPath: destination,
 		};
 		await this.client.postText(
-			`/public/api/projects/${this.enc(projectKey,)}/libraries/contents-actions/move`,
+			`/public/api/projects/${this.enc(projectKey)}/libraries/contents-actions/move`,
 			body,
 		);
 	}
 
-	private contentsPath(path: string, projectKey?: string,): string {
-		const projectKeyPart = this.enc(projectKey,);
-		return `/public/api/projects/${projectKeyPart}/libraries/contents/${encodeLibraryPath(path,)}`;
+	private contentsPath(path: string, projectKey?: string): string {
+		const projectKeyPart = this.enc(projectKey);
+		return `/public/api/projects/${projectKeyPart}/libraries/contents/${encodeLibraryPath(path)}`;
 	}
 
-	private alreadyExistsError(path: string,): ClientValidationError {
+	private alreadyExistsError(path: string): ClientValidationError {
 		return new ClientValidationError(
 			`Project library item "${path}" already exists.`,
 			"validation_failed",
 			"Refuse to overwrite an existing item; delete it first, or use the create-or-replace update to replace an existing file.",
-			{ path, },
+			{ path },
 		);
 	}
 
-	private async assertLibraryFileAbsent(path: string, projectKey?: string,): Promise<void> {
+	private async assertLibraryFileAbsent(path: string, projectKey?: string): Promise<void> {
 		try {
-			await this.client.get<ProjectLibraryFileContent>(this.contentsPath(path, projectKey,),);
+			await this.client.get<ProjectLibraryFileContent>(this.contentsPath(path, projectKey));
 		} catch (error) {
 			if (error instanceof DataikuError && error.category === "not_found") return;
 			throw error;
 		}
-		throw this.alreadyExistsError(path,);
+		throw this.alreadyExistsError(path);
 	}
 }

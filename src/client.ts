@@ -1,10 +1,10 @@
-import { readFileSync, } from "node:fs";
-import { basename, } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 
-import { type Static, type TSchema, } from "@sinclair/typebox";
-import { Value, } from "@sinclair/typebox/value";
-import { assertDataikuUrlHasNoUserinfo, } from "./client-url.js";
-import { type SafeParseResult, safeParseSchema, } from "./schemas.js";
+import { type Static, type TSchema } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
+import { assertDataikuUrlHasNoUserinfo } from "./client-url.js";
+import { type SafeParseResult, safeParseSchema } from "./schemas.js";
 
 import {
 	classifyDataikuError,
@@ -15,62 +15,62 @@ import {
 	redirectNotFollowedError,
 	RESPONSE_TOO_LARGE_STATUS_TEXT,
 } from "./errors.js";
-import { getWithBody, GetWithBodyTimeoutError, } from "./utils/http-get-body.js";
+import { getWithBody, GetWithBodyTimeoutError } from "./utils/http-get-body.js";
 
-import type { AdminResource, } from "./resources/admin.js";
-import type { AnalysesResource, } from "./resources/analyses.js";
-import type { ApiDeployerResource, } from "./resources/api-deployer.js";
-import type { ApiServicesResource, } from "./resources/api-services.js";
-import type { ApplicationsResource, } from "./resources/applications.js";
-import type { BundlesResource, ProjectDeployerResource, } from "./resources/bundles.js";
-import type { CodeEnvsResource, } from "./resources/code-envs.js";
+import type { AdminResource } from "./resources/admin.js";
+import type { AnalysesResource } from "./resources/analyses.js";
+import type { ApiDeployerResource } from "./resources/api-deployer.js";
+import type { ApiServicesResource } from "./resources/api-services.js";
+import type { ApplicationsResource } from "./resources/applications.js";
+import type { BundlesResource, ProjectDeployerResource } from "./resources/bundles.js";
+import type { CodeEnvsResource } from "./resources/code-envs.js";
 import type {
 	EvaluationComparisonsResource,
 	ModelComparisonsResource,
 } from "./resources/comparisons.js";
-import type { ConnectionsResource, } from "./resources/connections.js";
-import type { ContinuousActivitiesResource, } from "./resources/continuous-activities.js";
-import type { DashboardsResource, } from "./resources/dashboards.js";
-import type { DataCollectionsResource, } from "./resources/data-collections.js";
-import type { DataQualityResource, } from "./resources/data-quality.js";
-import type { DatasetsResource, } from "./resources/datasets.js";
-import type { DiscussionsResource, } from "./resources/discussions.js";
-import type { EnvironmentResource, } from "./resources/environment.js";
-import type { FeatureStoreResource, } from "./resources/feature-store.js";
-import type { FlowZonesResource, } from "./resources/flow-zones.js";
-import type { FlowResource, } from "./resources/flow.js";
-import type { FoldersResource, } from "./resources/folders.js";
-import type { FuturesResource, } from "./resources/futures.js";
-import type { GlobalTagsResource, } from "./resources/global-tags.js";
-import type { GroupsResource, } from "./resources/groups.js";
-import type { InsightsResource, } from "./resources/insights.js";
-import type { JobsResource, } from "./resources/jobs.js";
-import type { KnowledgeBanksResource, } from "./resources/knowledge-banks.js";
-import type { LlmsResource, } from "./resources/llms.js";
-import type { MacrosResource, } from "./resources/macros.js";
-import type { MeaningsResource, } from "./resources/meanings.js";
-import type { MessagingChannelsResource, } from "./resources/messaging-channels.js";
-import type { MetricsResource, } from "./resources/metrics.js";
-import type { MlTasksResource, } from "./resources/ml-tasks.js";
-import type { MlflowExtensionResource, } from "./resources/mlflow-extension.js";
-import type { ModelEvaluationStoresResource, } from "./resources/model-evaluation-stores.js";
-import type { NotebooksResource, } from "./resources/notebooks.js";
-import type { PluginsResource, } from "./resources/plugins.js";
-import type { ProjectFoldersResource, } from "./resources/project-folders.js";
-import type { ProjectGitResource, } from "./resources/project-git.js";
-import type { ProjectLibraryResource, } from "./resources/project-library.js";
-import type { ProjectsResource, } from "./resources/projects.js";
-import type { RecipesResource, } from "./resources/recipes.js";
-import type { SavedModelsResource, } from "./resources/saved-models.js";
-import type { ScenariosResource, } from "./resources/scenarios.js";
-import type { SqlResource, } from "./resources/sql.js";
-import type { StatisticsResource, } from "./resources/statistics.js";
-import type { StreamingEndpointsResource, } from "./resources/streaming-endpoints.js";
-import type { UsersResource, } from "./resources/users.js";
-import type { VariablesResource, } from "./resources/variables.js";
-import type { WebappsResource, } from "./resources/webapps.js";
-import type { WikiResource, } from "./resources/wiki.js";
-import type { WorkspacesResource, } from "./resources/workspaces.js";
+import type { ConnectionsResource } from "./resources/connections.js";
+import type { ContinuousActivitiesResource } from "./resources/continuous-activities.js";
+import type { DashboardsResource } from "./resources/dashboards.js";
+import type { DataCollectionsResource } from "./resources/data-collections.js";
+import type { DataQualityResource } from "./resources/data-quality.js";
+import type { DatasetsResource } from "./resources/datasets.js";
+import type { DiscussionsResource } from "./resources/discussions.js";
+import type { EnvironmentResource } from "./resources/environment.js";
+import type { FeatureStoreResource } from "./resources/feature-store.js";
+import type { FlowZonesResource } from "./resources/flow-zones.js";
+import type { FlowResource } from "./resources/flow.js";
+import type { FoldersResource } from "./resources/folders.js";
+import type { FuturesResource } from "./resources/futures.js";
+import type { GlobalTagsResource } from "./resources/global-tags.js";
+import type { GroupsResource } from "./resources/groups.js";
+import type { InsightsResource } from "./resources/insights.js";
+import type { JobsResource } from "./resources/jobs.js";
+import type { KnowledgeBanksResource } from "./resources/knowledge-banks.js";
+import type { LlmsResource } from "./resources/llms.js";
+import type { MacrosResource } from "./resources/macros.js";
+import type { MeaningsResource } from "./resources/meanings.js";
+import type { MessagingChannelsResource } from "./resources/messaging-channels.js";
+import type { MetricsResource } from "./resources/metrics.js";
+import type { MlTasksResource } from "./resources/ml-tasks.js";
+import type { MlflowExtensionResource } from "./resources/mlflow-extension.js";
+import type { ModelEvaluationStoresResource } from "./resources/model-evaluation-stores.js";
+import type { NotebooksResource } from "./resources/notebooks.js";
+import type { PluginsResource } from "./resources/plugins.js";
+import type { ProjectFoldersResource } from "./resources/project-folders.js";
+import type { ProjectGitResource } from "./resources/project-git.js";
+import type { ProjectLibraryResource } from "./resources/project-library.js";
+import type { ProjectsResource } from "./resources/projects.js";
+import type { RecipesResource } from "./resources/recipes.js";
+import type { SavedModelsResource } from "./resources/saved-models.js";
+import type { ScenariosResource } from "./resources/scenarios.js";
+import type { SqlResource } from "./resources/sql.js";
+import type { StatisticsResource } from "./resources/statistics.js";
+import type { StreamingEndpointsResource } from "./resources/streaming-endpoints.js";
+import type { UsersResource } from "./resources/users.js";
+import type { VariablesResource } from "./resources/variables.js";
+import type { WebappsResource } from "./resources/webapps.js";
+import type { WikiResource } from "./resources/wiki.js";
+import type { WorkspacesResource } from "./resources/workspaces.js";
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -135,7 +135,7 @@ export interface DataikuGetOptions {
 	 * Rule out a retry of an HTTP error response that a replay cannot fix, e.g.
 	 * a consuming read whose first attempt already removed the server state.
 	 */
-	isDefiniteFailure?: (error: DataikuError,) => boolean;
+	isDefiniteFailure?: (error: DataikuError) => boolean;
 	/** Extra request headers, e.g. `x-dku-mlflow-project-key` for the MLflow API. */
 	headers?: Record<string, string>;
 }
@@ -191,7 +191,7 @@ export interface DataikuClientConfig {
 	maxResponseBodyBytes?: number;
 	/** Emit HTTP request/response trace events. Defaults to JSONL on stderr when verbose is true. */
 	verbose?: boolean;
-	onTrace?: (event: DataikuClientTraceEvent,) => void;
+	onTrace?: (event: DataikuClientTraceEvent) => void;
 	/** Override TLS certificate verification for HTTPS requests. */
 	tlsRejectUnauthorized?: boolean;
 	/** Extra PEM CA bundle to trust in addition to Bun's default trust store. */
@@ -202,63 +202,62 @@ export interface DataikuClientConfig {
 	 * @param method - resource method that triggered the warning (e.g. "datasets.list")
 	 * @param errors - human-readable validation error strings
 	 */
-	onValidationWarning?: (method: string, errors: string[],) => void;
+	onValidationWarning?: (method: string, errors: string[]) => void;
 }
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-function defaultTrace(event: DataikuClientTraceEvent,): void {
-	process.stderr.write(`${JSON.stringify(event,)}\n`,);
+function defaultTrace(event: DataikuClientTraceEvent): void {
+	process.stderr.write(`${JSON.stringify(event)}\n`);
 }
 
-function defaultValidationWarning(_method: string, _errors: string[],): void {
+function defaultValidationWarning(_method: string, _errors: string[]): void {}
+
+function sleep(ms: number): Promise<void> {
+	return new Promise((r) => setTimeout(r, ms));
 }
 
-function sleep(ms: number,): Promise<void> {
-	return new Promise((r,) => setTimeout(r, ms,),);
-}
-
-function computeBackoffDelayMs(retryNumber: number,): number {
-	const cap = Math.min(MAX_BACKOFF_DELAY_MS, BASE_DELAY_MS * 2 ** Math.max(0, retryNumber - 1,),);
-	return Math.floor(Math.random() * (cap + 1),);
+function computeBackoffDelayMs(retryNumber: number): number {
+	const cap = Math.min(MAX_BACKOFF_DELAY_MS, BASE_DELAY_MS * 2 ** Math.max(0, retryNumber - 1));
+	return Math.floor(Math.random() * (cap + 1));
 }
 
 /** Server-directed waits never bypass the existing automatic backoff cap. */
-function retryAfterDelayMs(value: string | null,): number {
+function retryAfterDelayMs(value: string | null): number {
 	if (value === null) return 0;
 	const text = value.trim();
-	if (/^\d+$/.test(text,)) return Number(text,) * 1_000;
+	if (/^\d+$/.test(text)) return Number(text) * 1_000;
 	// Accept HTTP dates, not Date.parse's permissive numeric date shorthand.
-	if (!/^[A-Za-z]{3,9},? /.test(text,)) return 0;
-	const date = Date.parse(text,);
-	return Number.isFinite(date,) ? Math.max(0, date - Date.now(),) : 0;
+	if (!/^[A-Za-z]{3,9},? /.test(text)) return 0;
+	const date = Date.parse(text);
+	return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
 }
 
-function isTransientError(status: number, body: string,): boolean {
-	return classifyDataikuError(status, body,).category === "transient";
+function isTransientError(status: number, body: string): boolean {
+	return classifyDataikuError(status, body).category === "transient";
 }
 
 /**
  * Transport failure text that keeps the system error code: Bun puts it on the
  * error (`ConnectionRefused`, `ENOTFOUND`), Node's fetch on `cause`.
  */
-function transportErrorDetail(error: unknown,): string {
+function transportErrorDetail(error: unknown): string {
 	if (!(error instanceof Error)) return "Unknown transport error";
 	const cause = error.cause instanceof Error ? error.cause : undefined;
 	let code: string | undefined;
-	for (const candidate of [error, cause,]) {
+	for (const candidate of [error, cause]) {
 		if (candidate && "code" in candidate && typeof candidate.code === "string") {
 			code = candidate.code;
 			break;
 		}
 	}
 	const message = cause?.message ?? error.message;
-	return code && !message.includes(code,) ? `${code}: ${message}` : message;
+	return code && !message.includes(code) ? `${code}: ${message}` : message;
 }
 
-function shouldRetryMethod(method: string,): boolean {
+function shouldRetryMethod(method: string): boolean {
 	return method.toUpperCase() === "GET";
 }
 
@@ -267,10 +266,10 @@ function shouldRetryMethod(method: string,): boolean {
  * character boundary. Guarantees the decoded string re-encodes to no more bytes
  * than the input, so a byte cap is never exceeded by a replacement character.
  */
-function trimToUtf8Boundary(bytes: Uint8Array,): Uint8Array {
+function trimToUtf8Boundary(bytes: Uint8Array): Uint8Array {
 	let i = bytes.length - 1;
 	let continuation = 0;
-	while (i >= 0 && (bytes[i] & 0xC0) === 0x80) {
+	while (i >= 0 && (bytes[i] & 0xc0) === 0x80) {
 		i--;
 		continuation++;
 	}
@@ -278,11 +277,11 @@ function trimToUtf8Boundary(bytes: Uint8Array,): Uint8Array {
 	const lead = bytes[i];
 	let expected: number;
 	if ((lead & 0x80) === 0x00) expected = 1;
-	else if ((lead & 0xE0) === 0xC0) expected = 2;
-	else if ((lead & 0xF0) === 0xE0) expected = 3;
-	else if ((lead & 0xF8) === 0xF0) expected = 4;
+	else if ((lead & 0xe0) === 0xc0) expected = 2;
+	else if ((lead & 0xf0) === 0xe0) expected = 3;
+	else if ((lead & 0xf8) === 0xf0) expected = 4;
 	else return bytes;
-	return continuation + 1 < expected ? bytes.subarray(0, i,) : bytes;
+	return continuation + 1 < expected ? bytes.subarray(0, i) : bytes;
 }
 
 /**
@@ -291,15 +290,15 @@ function trimToUtf8Boundary(bytes: Uint8Array,): Uint8Array {
  * of a character split by a byte cut at the start of the retained range.
  * Dropping them keeps the decoded text free of replacement characters.
  */
-function trimFromUtf8BoundaryStart(bytes: Uint8Array,): Uint8Array {
+function trimFromUtf8BoundaryStart(bytes: Uint8Array): Uint8Array {
 	let i = 0;
-	while (i < bytes.length && (bytes[i] & 0xC0) === 0x80) {
+	while (i < bytes.length && (bytes[i] & 0xc0) === 0x80) {
 		i++;
 	}
-	return i > 0 ? bytes.subarray(i,) : bytes;
+	return i > 0 ? bytes.subarray(i) : bytes;
 }
 
-function buildBodyReadTimeoutError(timeoutMs: number,): DataikuError {
+function buildBodyReadTimeoutError(timeoutMs: number): DataikuError {
 	return new DataikuError(
 		0,
 		"Request Timeout",
@@ -321,21 +320,20 @@ async function readChunkWithDeadline(
 	remainingMs: number,
 	timeoutMs: number,
 ): Promise<Bun.ReadableStreamDefaultReadResult<Uint8Array>> {
-	const { promise, resolve, reject, } = Promise.withResolvers<
-		Bun.ReadableStreamDefaultReadResult<Uint8Array>
-	>();
+	const { promise, resolve, reject } =
+		Promise.withResolvers<Bun.ReadableStreamDefaultReadResult<Uint8Array>>();
 	const timer = setTimeout(() => {
-		void reader.cancel(buildBodyReadTimeoutError(timeoutMs,),).catch(() => {},);
-		reject(buildBodyReadTimeoutError(timeoutMs,),);
-	}, remainingMs,);
+		void reader.cancel(buildBodyReadTimeoutError(timeoutMs)).catch(() => {});
+		reject(buildBodyReadTimeoutError(timeoutMs));
+	}, remainingMs);
 	reader.read().then(
-		(result,) => {
-			clearTimeout(timer,);
-			resolve(result,);
+		(result) => {
+			clearTimeout(timer);
+			resolve(result);
 		},
-		(error,) => {
-			clearTimeout(timer,);
-			reject(error,);
+		(error) => {
+			clearTimeout(timer);
+			reject(error);
 		},
 	);
 	return promise;
@@ -354,17 +352,17 @@ function buildRetryMetadata(
 		enabled,
 		maxAttempts,
 		attempts,
-		retries: Math.max(0, attempts - 1,),
+		retries: Math.max(0, attempts - 1),
 		delaysMs,
 		timedOut,
 	};
 }
 
 /** Origin (scheme://host[:port]) of a Location header; never its path, query, or userinfo. */
-function redirectOrigin(location: string | null, base: string,): string | undefined {
+function redirectOrigin(location: string | null, base: string): string | undefined {
 	if (!location) return undefined;
 	try {
-		const target = new URL(location, base,);
+		const target = new URL(location, base);
 		return target.protocol === "http:" || target.protocol === "https:" ? target.origin : undefined;
 	} catch {
 		return undefined;
@@ -376,7 +374,7 @@ type FetchTlsOptions = {
 	ca?: string[];
 };
 
-function buildFetchTlsOptions(config: DataikuClientConfig,): FetchTlsOptions | undefined {
+function buildFetchTlsOptions(config: DataikuClientConfig): FetchTlsOptions | undefined {
 	const rejectUnauthorized = config.tlsRejectUnauthorized;
 	const caCertPath = config.caCertPath?.trim();
 	if (rejectUnauthorized === undefined && !caCertPath) return undefined;
@@ -387,10 +385,10 @@ function buildFetchTlsOptions(config: DataikuClientConfig,): FetchTlsOptions | u
 	if (caCertPath) {
 		try {
 			// node:tls costs ~12 ms to load; only a custom CA bundle needs it.
-			const { getCACertificates, } = require("node:tls",) as typeof import("node:tls");
-			tls.ca = [...getCACertificates("default",), readFileSync(caCertPath, "utf-8",),];
+			const { getCACertificates } = require("node:tls") as typeof import("node:tls");
+			tls.ca = [...getCACertificates("default"), readFileSync(caCertPath, "utf-8")];
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error,);
+			const message = error instanceof Error ? error.message : String(error);
 			throw new ClientValidationError(
 				`Unable to read CA certificate bundle at ${caCertPath}: ${message}`,
 				"invalid_flag_value",
@@ -411,13 +409,11 @@ function buildFetchTlsOptions(config: DataikuClientConfig,): FetchTlsOptions | u
  * budget: `Date.now() + timeoutMs`. Undefined when no budget is supplied, in
  * which case the client-level per-attempt timeout applies unchanged.
  */
-function resolveGetDeadlineAt(
-	options?: DataikuGetOptions,
-): number | undefined {
+function resolveGetDeadlineAt(options?: DataikuGetOptions): number | undefined {
 	const timeoutMs = options?.timeoutMs;
 	if (timeoutMs === undefined) return undefined;
-	if (!Number.isInteger(timeoutMs,) || timeoutMs < 1) {
-		throw new ClientValidationError("timeoutMs must be a positive integer.",);
+	if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
+		throw new ClientValidationError("timeoutMs must be a positive integer.");
 	}
 	return Date.now() + timeoutMs;
 }
@@ -442,8 +438,8 @@ export class DataikuClient {
 	private readonly session: Bun.FetchSession | undefined;
 	/** TLS settings reused by transports that cannot go through `fetch` (GET with a body). */
 	private readonly tlsOptions: FetchTlsOptions | undefined;
-	private readonly onTrace: (event: DataikuClientTraceEvent,) => void;
-	private readonly onValidationWarning: (method: string, errors: string[],) => void;
+	private readonly onTrace: (event: DataikuClientTraceEvent) => void;
+	private readonly onValidationWarning: (method: string, errors: string[]) => void;
 
 	/* Resource namespaces — lazily initialized to break circular imports */
 	private projectsResource?: ProjectsResource;
@@ -504,483 +500,430 @@ export class DataikuClient {
 	// that touches one resource does not parse the other forty-odd.
 	get projects(): ProjectsResource {
 		if (!this.projectsResource) {
-			const { ProjectsResource: Resource, } = require(
-				"./resources/projects.js",
-			) as typeof import("./resources/projects.js");
-			this.projectsResource = new Resource(this,);
+			const { ProjectsResource: Resource } =
+				require("./resources/projects.js") as typeof import("./resources/projects.js");
+			this.projectsResource = new Resource(this);
 		}
 		return this.projectsResource;
 	}
 	get datasets(): DatasetsResource {
 		if (!this.datasetsResource) {
-			const { DatasetsResource: Resource, } = require(
-				"./resources/datasets.js",
-			) as typeof import("./resources/datasets.js");
-			this.datasetsResource = new Resource(this,);
+			const { DatasetsResource: Resource } =
+				require("./resources/datasets.js") as typeof import("./resources/datasets.js");
+			this.datasetsResource = new Resource(this);
 		}
 		return this.datasetsResource;
 	}
 	get dashboards(): DashboardsResource {
 		if (!this.dashboardsResource) {
-			const { DashboardsResource: Resource, } = require(
-				"./resources/dashboards.js",
-			) as typeof import("./resources/dashboards.js");
-			this.dashboardsResource = new Resource(this,);
+			const { DashboardsResource: Resource } =
+				require("./resources/dashboards.js") as typeof import("./resources/dashboards.js");
+			this.dashboardsResource = new Resource(this);
 		}
 		return this.dashboardsResource;
 	}
 	get dataQuality(): DataQualityResource {
 		if (!this.dataQualityResource) {
-			const { DataQualityResource: Resource, } = require(
-				"./resources/data-quality.js",
-			) as typeof import("./resources/data-quality.js");
-			this.dataQualityResource = new Resource(this,);
+			const { DataQualityResource: Resource } =
+				require("./resources/data-quality.js") as typeof import("./resources/data-quality.js");
+			this.dataQualityResource = new Resource(this);
 		}
 		return this.dataQualityResource;
 	}
 	get recipes(): RecipesResource {
 		if (!this.recipesResource) {
-			const { RecipesResource: Resource, } = require(
-				"./resources/recipes.js",
-			) as typeof import("./resources/recipes.js");
-			this.recipesResource = new Resource(this,);
+			const { RecipesResource: Resource } =
+				require("./resources/recipes.js") as typeof import("./resources/recipes.js");
+			this.recipesResource = new Resource(this);
 		}
 		return this.recipesResource;
 	}
 	get jobs(): JobsResource {
 		if (!this.jobsResource) {
-			const { JobsResource: Resource, } = require(
-				"./resources/jobs.js",
-			) as typeof import("./resources/jobs.js");
-			this.jobsResource = new Resource(this,);
+			const { JobsResource: Resource } =
+				require("./resources/jobs.js") as typeof import("./resources/jobs.js");
+			this.jobsResource = new Resource(this);
 		}
 		return this.jobsResource;
 	}
 	get futures(): FuturesResource {
 		if (!this.futuresResource) {
-			const { FuturesResource: Resource, } = require(
-				"./resources/futures.js",
-			) as typeof import("./resources/futures.js");
-			this.futuresResource = new Resource(this,);
+			const { FuturesResource: Resource } =
+				require("./resources/futures.js") as typeof import("./resources/futures.js");
+			this.futuresResource = new Resource(this);
 		}
 		return this.futuresResource;
 	}
 	get scenarios(): ScenariosResource {
 		if (!this.scenariosResource) {
-			const { ScenariosResource: Resource, } = require(
-				"./resources/scenarios.js",
-			) as typeof import("./resources/scenarios.js");
-			this.scenariosResource = new Resource(this,);
+			const { ScenariosResource: Resource } =
+				require("./resources/scenarios.js") as typeof import("./resources/scenarios.js");
+			this.scenariosResource = new Resource(this);
 		}
 		return this.scenariosResource;
 	}
 	get folders(): FoldersResource {
 		if (!this.foldersResource) {
-			const { FoldersResource: Resource, } = require(
-				"./resources/folders.js",
-			) as typeof import("./resources/folders.js");
-			this.foldersResource = new Resource(this,);
+			const { FoldersResource: Resource } =
+				require("./resources/folders.js") as typeof import("./resources/folders.js");
+			this.foldersResource = new Resource(this);
 		}
 		return this.foldersResource;
 	}
 	get featureStore(): FeatureStoreResource {
 		if (!this.featureStoreResource) {
-			const { FeatureStoreResource: Resource, } = require(
-				"./resources/feature-store.js",
-			) as typeof import("./resources/feature-store.js");
-			this.featureStoreResource = new Resource(this,);
+			const { FeatureStoreResource: Resource } =
+				require("./resources/feature-store.js") as typeof import("./resources/feature-store.js");
+			this.featureStoreResource = new Resource(this);
 		}
 		return this.featureStoreResource;
 	}
 	get flowZones(): FlowZonesResource {
 		if (!this.flowZonesResource) {
-			const { FlowZonesResource: Resource, } = require(
-				"./resources/flow-zones.js",
-			) as typeof import("./resources/flow-zones.js");
-			this.flowZonesResource = new Resource(this,);
+			const { FlowZonesResource: Resource } =
+				require("./resources/flow-zones.js") as typeof import("./resources/flow-zones.js");
+			this.flowZonesResource = new Resource(this);
 		}
 		return this.flowZonesResource;
 	}
 	get flow(): FlowResource {
 		if (!this.flowResource) {
-			const { FlowResource: Resource, } = require(
-				"./resources/flow.js",
-			) as typeof import("./resources/flow.js");
-			this.flowResource = new Resource(this,);
+			const { FlowResource: Resource } =
+				require("./resources/flow.js") as typeof import("./resources/flow.js");
+			this.flowResource = new Resource(this);
 		}
 		return this.flowResource;
 	}
 	get mlflowExtension(): MlflowExtensionResource {
 		if (!this.mlflowExtensionResource) {
-			const { MlflowExtensionResource: Resource, } = require(
-				"./resources/mlflow-extension.js",
-			) as typeof import("./resources/mlflow-extension.js");
-			this.mlflowExtensionResource = new Resource(this,);
+			const { MlflowExtensionResource: Resource } =
+				require("./resources/mlflow-extension.js") as typeof import("./resources/mlflow-extension.js");
+			this.mlflowExtensionResource = new Resource(this);
 		}
 		return this.mlflowExtensionResource;
 	}
 	get variables(): VariablesResource {
 		if (!this.variablesResource) {
-			const { VariablesResource: Resource, } = require(
-				"./resources/variables.js",
-			) as typeof import("./resources/variables.js");
-			this.variablesResource = new Resource(this,);
+			const { VariablesResource: Resource } =
+				require("./resources/variables.js") as typeof import("./resources/variables.js");
+			this.variablesResource = new Resource(this);
 		}
 		return this.variablesResource;
 	}
 	get connections(): ConnectionsResource {
 		if (!this.connectionsResource) {
-			const { ConnectionsResource: Resource, } = require(
-				"./resources/connections.js",
-			) as typeof import("./resources/connections.js");
-			this.connectionsResource = new Resource(this,);
+			const { ConnectionsResource: Resource } =
+				require("./resources/connections.js") as typeof import("./resources/connections.js");
+			this.connectionsResource = new Resource(this);
 		}
 		return this.connectionsResource;
 	}
 	get codeEnvs(): CodeEnvsResource {
 		if (!this.codeEnvsResource) {
-			const { CodeEnvsResource: Resource, } = require(
-				"./resources/code-envs.js",
-			) as typeof import("./resources/code-envs.js");
-			this.codeEnvsResource = new Resource(this,);
+			const { CodeEnvsResource: Resource } =
+				require("./resources/code-envs.js") as typeof import("./resources/code-envs.js");
+			this.codeEnvsResource = new Resource(this);
 		}
 		return this.codeEnvsResource;
 	}
 	get insights(): InsightsResource {
 		if (!this.insightsResource) {
-			const { InsightsResource: Resource, } = require(
-				"./resources/insights.js",
-			) as typeof import("./resources/insights.js");
-			this.insightsResource = new Resource(this,);
+			const { InsightsResource: Resource } =
+				require("./resources/insights.js") as typeof import("./resources/insights.js");
+			this.insightsResource = new Resource(this);
 		}
 		return this.insightsResource;
 	}
 	get sql(): SqlResource {
 		if (!this.sqlResource) {
-			const { SqlResource: Resource, } = require(
-				"./resources/sql.js",
-			) as typeof import("./resources/sql.js");
-			this.sqlResource = new Resource(this,);
+			const { SqlResource: Resource } =
+				require("./resources/sql.js") as typeof import("./resources/sql.js");
+			this.sqlResource = new Resource(this);
 		}
 		return this.sqlResource;
 	}
 	get notebooks(): NotebooksResource {
 		if (!this.notebooksResource) {
-			const { NotebooksResource: Resource, } = require(
-				"./resources/notebooks.js",
-			) as typeof import("./resources/notebooks.js");
-			this.notebooksResource = new Resource(this,);
+			const { NotebooksResource: Resource } =
+				require("./resources/notebooks.js") as typeof import("./resources/notebooks.js");
+			this.notebooksResource = new Resource(this);
 		}
 		return this.notebooksResource;
 	}
 	get wiki(): WikiResource {
 		if (!this.wikiResource) {
-			const { WikiResource: Resource, } = require(
-				"./resources/wiki.js",
-			) as typeof import("./resources/wiki.js");
-			this.wikiResource = new Resource(this,);
+			const { WikiResource: Resource } =
+				require("./resources/wiki.js") as typeof import("./resources/wiki.js");
+			this.wikiResource = new Resource(this);
 		}
 		return this.wikiResource;
 	}
 	get applications(): ApplicationsResource {
 		if (!this.applicationsResource) {
-			const { ApplicationsResource: Resource, } = require(
-				"./resources/applications.js",
-			) as typeof import("./resources/applications.js");
-			this.applicationsResource = new Resource(this,);
+			const { ApplicationsResource: Resource } =
+				require("./resources/applications.js") as typeof import("./resources/applications.js");
+			this.applicationsResource = new Resource(this);
 		}
 		return this.applicationsResource;
 	}
 	get webapps(): WebappsResource {
 		if (!this.webappsResource) {
-			const { WebappsResource: Resource, } = require(
-				"./resources/webapps.js",
-			) as typeof import("./resources/webapps.js");
-			this.webappsResource = new Resource(this,);
+			const { WebappsResource: Resource } =
+				require("./resources/webapps.js") as typeof import("./resources/webapps.js");
+			this.webappsResource = new Resource(this);
 		}
 		return this.webappsResource;
 	}
 	get apiServices(): ApiServicesResource {
 		if (!this.apiServicesResource) {
-			const { ApiServicesResource: Resource, } = require(
-				"./resources/api-services.js",
-			) as typeof import("./resources/api-services.js");
-			this.apiServicesResource = new Resource(this,);
+			const { ApiServicesResource: Resource } =
+				require("./resources/api-services.js") as typeof import("./resources/api-services.js");
+			this.apiServicesResource = new Resource(this);
 		}
 		return this.apiServicesResource;
 	}
 	get apiDeployer(): ApiDeployerResource {
 		if (!this.apiDeployerResource) {
-			const { ApiDeployerResource: Resource, } = require(
-				"./resources/api-deployer.js",
-			) as typeof import("./resources/api-deployer.js");
-			this.apiDeployerResource = new Resource(this,);
+			const { ApiDeployerResource: Resource } =
+				require("./resources/api-deployer.js") as typeof import("./resources/api-deployer.js");
+			this.apiDeployerResource = new Resource(this);
 		}
 		return this.apiDeployerResource;
 	}
 	get bundles(): BundlesResource {
 		if (!this.bundlesResource) {
-			const { BundlesResource: Resource, } = require(
-				"./resources/bundles.js",
-			) as typeof import("./resources/bundles.js");
-			this.bundlesResource = new Resource(this,);
+			const { BundlesResource: Resource } =
+				require("./resources/bundles.js") as typeof import("./resources/bundles.js");
+			this.bundlesResource = new Resource(this);
 		}
 		return this.bundlesResource;
 	}
 	get projectDeployer(): ProjectDeployerResource {
 		if (!this.projectDeployerResource) {
-			const { ProjectDeployerResource: Resource, } = require(
-				"./resources/bundles.js",
-			) as typeof import("./resources/bundles.js");
-			this.projectDeployerResource = new Resource(this,);
+			const { ProjectDeployerResource: Resource } =
+				require("./resources/bundles.js") as typeof import("./resources/bundles.js");
+			this.projectDeployerResource = new Resource(this);
 		}
 		return this.projectDeployerResource;
 	}
 	get projectLibrary(): ProjectLibraryResource {
 		if (!this.projectLibraryResource) {
-			const { ProjectLibraryResource: Resource, } = require(
-				"./resources/project-library.js",
-			) as typeof import("./resources/project-library.js");
-			this.projectLibraryResource = new Resource(this,);
+			const { ProjectLibraryResource: Resource } =
+				require("./resources/project-library.js") as typeof import("./resources/project-library.js");
+			this.projectLibraryResource = new Resource(this);
 		}
 		return this.projectLibraryResource;
 	}
 	get projectGit(): ProjectGitResource {
 		if (!this.projectGitResource) {
-			const { ProjectGitResource: Resource, } = require(
-				"./resources/project-git.js",
-			) as typeof import("./resources/project-git.js");
-			this.projectGitResource = new Resource(this,);
+			const { ProjectGitResource: Resource } =
+				require("./resources/project-git.js") as typeof import("./resources/project-git.js");
+			this.projectGitResource = new Resource(this);
 		}
 		return this.projectGitResource;
 	}
 	get streamingEndpoints(): StreamingEndpointsResource {
 		if (!this.streamingEndpointsResource) {
-			const { StreamingEndpointsResource: Resource, } = require(
-				"./resources/streaming-endpoints.js",
-			) as typeof import("./resources/streaming-endpoints.js");
-			this.streamingEndpointsResource = new Resource(this,);
+			const { StreamingEndpointsResource: Resource } =
+				require("./resources/streaming-endpoints.js") as typeof import("./resources/streaming-endpoints.js");
+			this.streamingEndpointsResource = new Resource(this);
 		}
 		return this.streamingEndpointsResource;
 	}
 	get continuousActivities(): ContinuousActivitiesResource {
 		if (!this.continuousActivitiesResource) {
-			const { ContinuousActivitiesResource: Resource, } = require(
-				"./resources/continuous-activities.js",
-			) as typeof import("./resources/continuous-activities.js");
-			this.continuousActivitiesResource = new Resource(this,);
+			const { ContinuousActivitiesResource: Resource } =
+				require("./resources/continuous-activities.js") as typeof import("./resources/continuous-activities.js");
+			this.continuousActivitiesResource = new Resource(this);
 		}
 		return this.continuousActivitiesResource;
 	}
 	get statistics(): StatisticsResource {
 		if (!this.statisticsResource) {
-			const { StatisticsResource: Resource, } = require(
-				"./resources/statistics.js",
-			) as typeof import("./resources/statistics.js");
-			this.statisticsResource = new Resource(this,);
+			const { StatisticsResource: Resource } =
+				require("./resources/statistics.js") as typeof import("./resources/statistics.js");
+			this.statisticsResource = new Resource(this);
 		}
 		return this.statisticsResource;
 	}
 	get discussions(): DiscussionsResource {
 		if (!this.discussionsResource) {
-			const { DiscussionsResource: Resource, } = require(
-				"./resources/discussions.js",
-			) as typeof import("./resources/discussions.js");
-			this.discussionsResource = new Resource(this,);
+			const { DiscussionsResource: Resource } =
+				require("./resources/discussions.js") as typeof import("./resources/discussions.js");
+			this.discussionsResource = new Resource(this);
 		}
 		return this.discussionsResource;
 	}
 	get workspaces(): WorkspacesResource {
 		if (!this.workspacesResource) {
-			const { WorkspacesResource: Resource, } = require(
-				"./resources/workspaces.js",
-			) as typeof import("./resources/workspaces.js");
-			this.workspacesResource = new Resource(this,);
+			const { WorkspacesResource: Resource } =
+				require("./resources/workspaces.js") as typeof import("./resources/workspaces.js");
+			this.workspacesResource = new Resource(this);
 		}
 		return this.workspacesResource;
 	}
 	get metrics(): MetricsResource {
 		if (!this.metricsResource) {
-			const { MetricsResource: Resource, } = require(
-				"./resources/metrics.js",
-			) as typeof import("./resources/metrics.js");
-			this.metricsResource = new Resource(this,);
+			const { MetricsResource: Resource } =
+				require("./resources/metrics.js") as typeof import("./resources/metrics.js");
+			this.metricsResource = new Resource(this);
 		}
 		return this.metricsResource;
 	}
 	get meanings(): MeaningsResource {
 		if (!this.meaningsResource) {
-			const { MeaningsResource: Resource, } = require(
-				"./resources/meanings.js",
-			) as typeof import("./resources/meanings.js");
-			this.meaningsResource = new Resource(this,);
+			const { MeaningsResource: Resource } =
+				require("./resources/meanings.js") as typeof import("./resources/meanings.js");
+			this.meaningsResource = new Resource(this);
 		}
 		return this.meaningsResource;
 	}
 	get globalTags(): GlobalTagsResource {
 		if (!this.globalTagsResource) {
-			const { GlobalTagsResource: Resource, } = require(
-				"./resources/global-tags.js",
-			) as typeof import("./resources/global-tags.js");
-			this.globalTagsResource = new Resource(this,);
+			const { GlobalTagsResource: Resource } =
+				require("./resources/global-tags.js") as typeof import("./resources/global-tags.js");
+			this.globalTagsResource = new Resource(this);
 		}
 		return this.globalTagsResource;
 	}
 	get messagingChannels(): MessagingChannelsResource {
 		if (!this.messagingChannelsResource) {
-			const { MessagingChannelsResource: Resource, } = require(
-				"./resources/messaging-channels.js",
-			) as typeof import("./resources/messaging-channels.js");
-			this.messagingChannelsResource = new Resource(this,);
+			const { MessagingChannelsResource: Resource } =
+				require("./resources/messaging-channels.js") as typeof import("./resources/messaging-channels.js");
+			this.messagingChannelsResource = new Resource(this);
 		}
 		return this.messagingChannelsResource;
 	}
 	get analyses(): AnalysesResource {
 		if (!this.analysesResource) {
-			const { AnalysesResource: Resource, } = require(
-				"./resources/analyses.js",
-			) as typeof import("./resources/analyses.js");
-			this.analysesResource = new Resource(this,);
+			const { AnalysesResource: Resource } =
+				require("./resources/analyses.js") as typeof import("./resources/analyses.js");
+			this.analysesResource = new Resource(this);
 		}
 		return this.analysesResource;
 	}
 	get mlTasks(): MlTasksResource {
 		if (!this.mlTasksResource) {
-			const { MlTasksResource: Resource, } = require(
-				"./resources/ml-tasks.js",
-			) as typeof import("./resources/ml-tasks.js");
-			this.mlTasksResource = new Resource(this,);
+			const { MlTasksResource: Resource } =
+				require("./resources/ml-tasks.js") as typeof import("./resources/ml-tasks.js");
+			this.mlTasksResource = new Resource(this);
 		}
 		return this.mlTasksResource;
 	}
 	get savedModels(): SavedModelsResource {
 		if (!this.savedModelsResource) {
-			const { SavedModelsResource: Resource, } = require(
-				"./resources/saved-models.js",
-			) as typeof import("./resources/saved-models.js");
-			this.savedModelsResource = new Resource(this,);
+			const { SavedModelsResource: Resource } =
+				require("./resources/saved-models.js") as typeof import("./resources/saved-models.js");
+			this.savedModelsResource = new Resource(this);
 		}
 		return this.savedModelsResource;
 	}
 	get modelEvaluationStores(): ModelEvaluationStoresResource {
 		if (!this.modelEvaluationStoresResource) {
-			const { ModelEvaluationStoresResource: Resource, } = require(
-				"./resources/model-evaluation-stores.js",
-			) as typeof import("./resources/model-evaluation-stores.js");
-			this.modelEvaluationStoresResource = new Resource(this,);
+			const { ModelEvaluationStoresResource: Resource } =
+				require("./resources/model-evaluation-stores.js") as typeof import("./resources/model-evaluation-stores.js");
+			this.modelEvaluationStoresResource = new Resource(this);
 		}
 		return this.modelEvaluationStoresResource;
 	}
 	get modelComparisons(): ModelComparisonsResource {
 		if (!this.modelComparisonsResource) {
-			const { ModelComparisonsResource: Resource, } = require(
-				"./resources/comparisons.js",
-			) as typeof import("./resources/comparisons.js");
-			this.modelComparisonsResource = new Resource(this,);
+			const { ModelComparisonsResource: Resource } =
+				require("./resources/comparisons.js") as typeof import("./resources/comparisons.js");
+			this.modelComparisonsResource = new Resource(this);
 		}
 		return this.modelComparisonsResource;
 	}
 	get evaluationComparisons(): EvaluationComparisonsResource {
 		if (!this.evaluationComparisonsResource) {
-			const { EvaluationComparisonsResource: Resource, } = require(
-				"./resources/comparisons.js",
-			) as typeof import("./resources/comparisons.js");
-			this.evaluationComparisonsResource = new Resource(this,);
+			const { EvaluationComparisonsResource: Resource } =
+				require("./resources/comparisons.js") as typeof import("./resources/comparisons.js");
+			this.evaluationComparisonsResource = new Resource(this);
 		}
 		return this.evaluationComparisonsResource;
 	}
 	get projectFolders(): ProjectFoldersResource {
 		if (!this.projectFoldersResource) {
-			const { ProjectFoldersResource: Resource, } = require(
-				"./resources/project-folders.js",
-			) as typeof import("./resources/project-folders.js");
-			this.projectFoldersResource = new Resource(this,);
+			const { ProjectFoldersResource: Resource } =
+				require("./resources/project-folders.js") as typeof import("./resources/project-folders.js");
+			this.projectFoldersResource = new Resource(this);
 		}
 		return this.projectFoldersResource;
 	}
 	get dataCollections(): DataCollectionsResource {
 		if (!this.dataCollectionsResource) {
-			const { DataCollectionsResource: Resource, } = require(
-				"./resources/data-collections.js",
-			) as typeof import("./resources/data-collections.js");
-			this.dataCollectionsResource = new Resource(this,);
+			const { DataCollectionsResource: Resource } =
+				require("./resources/data-collections.js") as typeof import("./resources/data-collections.js");
+			this.dataCollectionsResource = new Resource(this);
 		}
 		return this.dataCollectionsResource;
 	}
 	get llms(): LlmsResource {
 		if (!this.llmsResource) {
-			const { LlmsResource: Resource, } = require(
-				"./resources/llms.js",
-			) as typeof import("./resources/llms.js");
-			this.llmsResource = new Resource(this,);
+			const { LlmsResource: Resource } =
+				require("./resources/llms.js") as typeof import("./resources/llms.js");
+			this.llmsResource = new Resource(this);
 		}
 		return this.llmsResource;
 	}
 	get knowledgeBanks(): KnowledgeBanksResource {
 		if (!this.knowledgeBanksResource) {
-			const { KnowledgeBanksResource: Resource, } = require(
-				"./resources/knowledge-banks.js",
-			) as typeof import("./resources/knowledge-banks.js");
-			this.knowledgeBanksResource = new Resource(this,);
+			const { KnowledgeBanksResource: Resource } =
+				require("./resources/knowledge-banks.js") as typeof import("./resources/knowledge-banks.js");
+			this.knowledgeBanksResource = new Resource(this);
 		}
 		return this.knowledgeBanksResource;
 	}
 	get macros(): MacrosResource {
 		if (!this.macrosResource) {
-			const { MacrosResource: Resource, } = require(
-				"./resources/macros.js",
-			) as typeof import("./resources/macros.js");
-			this.macrosResource = new Resource(this,);
+			const { MacrosResource: Resource } =
+				require("./resources/macros.js") as typeof import("./resources/macros.js");
+			this.macrosResource = new Resource(this);
 		}
 		return this.macrosResource;
 	}
 	get plugins(): PluginsResource {
 		if (!this.pluginsResource) {
-			const { PluginsResource: Resource, } = require(
-				"./resources/plugins.js",
-			) as typeof import("./resources/plugins.js");
-			this.pluginsResource = new Resource(this,);
+			const { PluginsResource: Resource } =
+				require("./resources/plugins.js") as typeof import("./resources/plugins.js");
+			this.pluginsResource = new Resource(this);
 		}
 		return this.pluginsResource;
 	}
 	get users(): UsersResource {
 		if (!this.usersResource) {
-			const { UsersResource: Resource, } = require(
-				"./resources/users.js",
-			) as typeof import("./resources/users.js");
-			this.usersResource = new Resource(this,);
+			const { UsersResource: Resource } =
+				require("./resources/users.js") as typeof import("./resources/users.js");
+			this.usersResource = new Resource(this);
 		}
 		return this.usersResource;
 	}
 	get groups(): GroupsResource {
 		if (!this.groupsResource) {
-			const { GroupsResource: Resource, } = require(
-				"./resources/groups.js",
-			) as typeof import("./resources/groups.js");
-			this.groupsResource = new Resource(this,);
+			const { GroupsResource: Resource } =
+				require("./resources/groups.js") as typeof import("./resources/groups.js");
+			this.groupsResource = new Resource(this);
 		}
 		return this.groupsResource;
 	}
 	get admin(): AdminResource {
 		if (!this.adminResource) {
-			const { AdminResource: Resource, } = require(
-				"./resources/admin.js",
-			) as typeof import("./resources/admin.js");
-			this.adminResource = new Resource(this,);
+			const { AdminResource: Resource } =
+				require("./resources/admin.js") as typeof import("./resources/admin.js");
+			this.adminResource = new Resource(this);
 		}
 		return this.adminResource;
 	}
 	get environment(): EnvironmentResource {
 		if (!this.environmentResource) {
-			const { EnvironmentResource: Resource, } = require(
-				"./resources/environment.js",
-			) as typeof import("./resources/environment.js");
-			this.environmentResource = new Resource(this, this.apiKey,);
+			const { EnvironmentResource: Resource } =
+				require("./resources/environment.js") as typeof import("./resources/environment.js");
+			this.environmentResource = new Resource(this, this.apiKey);
 		}
 		return this.environmentResource;
 	}
 
-	constructor(config?: DataikuClientConfig,) {
+	constructor(config?: DataikuClientConfig) {
 		/* oxlint-disable dss/no-direct-process-env -- SDK constructor defaults (DATAIKU_URL/DATAIKU_API_KEY) for library callers */
 		const envUrl = process.env["DATAIKU_URL"]?.trim();
 		const envApiKey = process.env["DATAIKU_API_KEY"]?.trim();
@@ -993,20 +936,20 @@ export class DataikuClient {
 				"missing_required_flag",
 			);
 		}
-		assertDataikuUrlHasNoUserinfo(url,);
+		assertDataikuUrlHasNoUserinfo(url);
 
-		this.baseUrl = url.replace(/\/+$/, "",);
+		this.baseUrl = url.replace(/\/+$/, "");
 		this.apiKey = apiKey;
 		this.defaultProjectKey = config?.projectKey?.trim() || undefined;
 		this.requestTimeoutMs = config?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
 		this.maxResponseBodyBytes = config?.maxResponseBodyBytes ?? DEFAULT_MAX_BUFFERED_BODY_BYTES;
 
 		const rawMax = config?.retryMaxAttempts ?? DEFAULT_RETRY_MAX_ATTEMPTS;
-		this.retryMaxAttempts = Math.min(Math.max(1, rawMax,), MAX_RETRY_ATTEMPTS_CAP,);
+		this.retryMaxAttempts = Math.min(Math.max(1, rawMax), MAX_RETRY_ATTEMPTS_CAP);
 		this.verbose = config?.verbose === true;
-		const tls = config ? buildFetchTlsOptions(config,) : undefined;
+		const tls = config ? buildFetchTlsOptions(config) : undefined;
 		this.tlsOptions = tls;
-		this.session = tls ? new Bun.FetchSession({ tls, },) : undefined;
+		this.session = tls ? new Bun.FetchSession({ tls }) : undefined;
 		this.onTrace = config?.onTrace ?? defaultTrace;
 		this.onValidationWarning = config?.onValidationWarning ?? defaultValidationWarning;
 	}
@@ -1034,7 +977,7 @@ export class DataikuClient {
 
 	/* ---- public: project key resolution ---- */
 
-	resolveProjectKey(paramValue?: string,): string {
+	resolveProjectKey(paramValue?: string): string {
 		const pk = paramValue?.trim();
 		if (pk) return pk;
 		if (this.defaultProjectKey) return this.defaultProjectKey;
@@ -1047,36 +990,36 @@ export class DataikuClient {
 
 	/* ---- public: HTTP verbs ---- */
 
-	async get<T = unknown,>(path: string, options?: DataikuGetOptions,): Promise<T> {
-		const deadlineAt = resolveGetDeadlineAt(options,);
+	async get<T = unknown>(path: string, options?: DataikuGetOptions): Promise<T> {
+		const deadlineAt = resolveGetDeadlineAt(options);
 		const res = await this.fetchWithRetry(
 			`${this.baseUrl}${path}`,
-			{ method: "GET", headers: { ...this.getHeaders(false,), ...options?.headers, }, },
+			{ method: "GET", headers: { ...this.getHeaders(false), ...options?.headers } },
 			options?.noRetry === true ? 1 : undefined,
 			deadlineAt,
 			options?.isDefiniteFailure,
 		);
-		return this.parseJsonResponse<T>(res, deadlineAt,);
+		return this.parseJsonResponse<T>(res, deadlineAt);
 	}
 	/**
 	 * GET returning the parsed JSON body plus selected response metadata
 	 * (documented DSS version headers, server date, request id). Authorization
 	 * headers are never included.
 	 */
-	async getWithMetadata<T = unknown,>(
+	async getWithMetadata<T = unknown>(
 		path: string,
 		options?: DataikuGetOptions,
-	): Promise<{ data: T; meta: DataikuClientResponseMeta; }> {
-		const deadlineAt = resolveGetDeadlineAt(options,);
+	): Promise<{ data: T; meta: DataikuClientResponseMeta }> {
+		const deadlineAt = resolveGetDeadlineAt(options);
 		const res = await this.fetchWithRetry(
 			`${this.baseUrl}${path}`,
-			{ method: "GET", headers: { ...this.getHeaders(false,), ...options?.headers, }, },
+			{ method: "GET", headers: { ...this.getHeaders(false), ...options?.headers } },
 			options?.noRetry === true ? 1 : undefined,
 			deadlineAt,
 			options?.isDefiniteFailure,
 		);
-		const data = await this.parseJsonResponse<T>(res, deadlineAt,);
-		return { data, meta: this.responseMeta(res.headers,), };
+		const data = await this.parseJsonResponse<T>(res, deadlineAt);
+		return { data, meta: this.responseMeta(res.headers) };
 	}
 
 	/**
@@ -1086,27 +1029,27 @@ export class DataikuClient {
 	 * as every other request, bounded by the client request timeout and
 	 * `maxResponseBodyBytes`.
 	 */
-	async getWithBody<T = unknown,>(
+	async getWithBody<T = unknown>(
 		path: string,
 		body: unknown,
-		options?: { headers?: Record<string, string>; },
+		options?: { headers?: Record<string, string> },
 	): Promise<T> {
 		const url = `${this.baseUrl}${path}`;
 		const startedAt = Date.now();
-		this.logTrace({ phase: "request", method: "GET", url, attempt: 1, maxAttempts: 1, },);
+		this.logTrace({ phase: "request", method: "GET", url, attempt: 1, maxAttempts: 1 });
 		let res;
 		try {
 			res = await getWithBody({
 				url,
-				headers: { ...this.getHeaders(true,), ...options?.headers, },
-				body: JSON.stringify(body ?? {},),
+				headers: { ...this.getHeaders(true), ...options?.headers },
+				body: JSON.stringify(body ?? {}),
 				timeoutMs: this.requestTimeoutMs,
 				maxBytes: this.maxResponseBodyBytes,
 				tls: this.tlsOptions,
-			},);
+			});
 		} catch (error) {
 			const timedOut = error instanceof GetWithBodyTimeoutError;
-			const detail = timedOut ? error.message : transportErrorDetail(error,);
+			const detail = timedOut ? error.message : transportErrorDetail(error);
 			this.logTrace({
 				phase: "error",
 				method: "GET",
@@ -1115,12 +1058,12 @@ export class DataikuClient {
 				maxAttempts: 1,
 				elapsedMs: Date.now() - startedAt,
 				detail,
-			},);
+			});
 			throw new DataikuError(
 				0,
 				timedOut ? "Request Timeout" : "Network Error",
 				detail,
-				buildRetryMetadata("GET", false, 1, 1, [], timedOut,),
+				buildRetryMetadata("GET", false, 1, 1, [], timedOut),
 			);
 		}
 		this.logTrace({
@@ -1131,19 +1074,21 @@ export class DataikuClient {
 			maxAttempts: 1,
 			status: res.status,
 			elapsedMs: Date.now() - startedAt,
-		},);
-		const requestId = this.requestIdFromHeaders(new Headers(
-			Object.entries(res.headers,).flatMap(([name, value,],): [string, string,][] =>
-				typeof value === "string" ? [[name, value,],] : [],
+		});
+		const requestId = this.requestIdFromHeaders(
+			new Headers(
+				Object.entries(res.headers).flatMap(([name, value]): [string, string][] =>
+					typeof value === "string" ? [[name, value]] : [],
+				),
 			),
-		),);
-		const retry = buildRetryMetadata("GET", false, 1, 1, [], false,);
+		);
+		const retry = buildRetryMetadata("GET", false, 1, 1, [], false);
 		if (res.status >= 300 && res.status < 400) {
 			const location = res.headers.location;
 			throw redirectNotFollowedError(
 				res.status,
 				"GET",
-				redirectOrigin(typeof location === "string" ? location : null, url,),
+				redirectOrigin(typeof location === "string" ? location : null, url),
 				retry,
 				requestId,
 			);
@@ -1155,7 +1100,7 @@ export class DataikuClient {
 				res.text,
 				retry,
 				requestId,
-				res.truncated ? { bodyTruncated: true, } : undefined,
+				res.truncated ? { bodyTruncated: true } : undefined,
 			);
 		}
 		if (res.truncated) {
@@ -1169,12 +1114,12 @@ export class DataikuClient {
 		}
 		if (!res.text) return undefined as T;
 		try {
-			return JSON.parse(res.text,) as T;
+			return JSON.parse(res.text) as T;
 		} catch {
 			throw new DataikuError(
 				res.status,
 				res.statusText || "Invalid JSON response",
-				nonJsonResponseBody(res.text,),
+				nonJsonResponseBody(res.text),
 				undefined,
 				requestId,
 			);
@@ -1187,13 +1132,13 @@ export class DataikuClient {
 	 * request deadline: a response exceeding the cap throws a DataikuError
 	 * instead of being silently truncated, and a stalled body times out.
 	 */
-	async getText(path: string,): Promise<string> {
+	async getText(path: string): Promise<string> {
 		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "GET",
 			headers: this.getAnyHeaders(),
-		},);
-		const { text, truncated, } = await this.readBoundedBodyText(res, this.maxResponseBodyBytes,);
-		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes,);
+		});
+		const { text, truncated } = await this.readBoundedBodyText(res, this.maxResponseBodyBytes);
+		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes);
 		return text;
 	}
 
@@ -1209,16 +1154,16 @@ export class DataikuClient {
 		path: string,
 		maxBytes: number,
 		options?: Pick<DataikuGetOptions, "timeoutMs" | "noRetry">,
-	): Promise<{ text: string; truncated: boolean; }> {
-		const limit = Math.max(0, Math.floor(maxBytes,),);
-		const deadlineAt = resolveGetDeadlineAt(options,);
+	): Promise<{ text: string; truncated: boolean }> {
+		const limit = Math.max(0, Math.floor(maxBytes));
+		const deadlineAt = resolveGetDeadlineAt(options);
 		const res = await this.fetchWithRetry(
 			`${this.baseUrl}${path}`,
-			{ method: "GET", headers: this.getAnyHeaders(), },
+			{ method: "GET", headers: this.getAnyHeaders() },
 			options?.noRetry === true ? 1 : undefined,
 			deadlineAt,
 		);
-		return this.readBoundedBodyText(res, limit, deadlineAt,);
+		return this.readBoundedBodyText(res, limit, deadlineAt);
 	}
 
 	/**
@@ -1232,71 +1177,71 @@ export class DataikuClient {
 	async getTextTailLimited(
 		path: string,
 		maxBytes: number,
-	): Promise<{ text: string; truncated: boolean; }> {
-		const limit = Math.max(0, Math.floor(maxBytes,),);
+	): Promise<{ text: string; truncated: boolean }> {
+		const limit = Math.max(0, Math.floor(maxBytes));
 		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "GET",
 			headers: this.getAnyHeaders(),
-		},);
-		return this.readBodyTextTail(res, limit,);
+		});
+		return this.readBodyTextTail(res, limit);
 	}
 
 	/**
 	 * POST with optional transient retry. Only opt in when repeating the request
 	 * is safe: the server may have accepted an attempt whose response was lost.
 	 */
-	async post<T = unknown,>(
+	async post<T = unknown>(
 		path: string,
 		body?: unknown,
 		options?: {
 			retryMaxAttempts?: number;
 			headers?: Record<string, string>;
 			/** A resource can rule out a retry when a nominally transient HTTP response is a rejection. */
-			isDefiniteFailure?: (error: DataikuError,) => boolean;
+			isDefiniteFailure?: (error: DataikuError) => boolean;
 		},
 	): Promise<T> {
 		const retryMaxAttempts = options?.retryMaxAttempts;
 		if (
-			retryMaxAttempts !== undefined
-			&& (!Number.isInteger(retryMaxAttempts,) || retryMaxAttempts < 1)
+			retryMaxAttempts !== undefined &&
+			(!Number.isInteger(retryMaxAttempts) || retryMaxAttempts < 1)
 		) {
-			throw new ClientValidationError("retryMaxAttempts must be a positive integer.",);
+			throw new ClientValidationError("retryMaxAttempts must be a positive integer.");
 		}
 		const res = await this.fetchWithRetry(
 			`${this.baseUrl}${path}`,
 			{
 				method: "POST",
-				headers: { ...this.getHeaders(body !== undefined,), ...options?.headers, },
-				body: body !== undefined ? JSON.stringify(body,) : undefined,
+				headers: { ...this.getHeaders(body !== undefined), ...options?.headers },
+				body: body !== undefined ? JSON.stringify(body) : undefined,
 			},
 			retryMaxAttempts,
 			undefined,
 			options?.isDefiniteFailure,
 		);
-		return this.parseJsonResponse<T>(res,);
+		return this.parseJsonResponse<T>(res);
 	}
 
 	/**
 	 * POST returning the text body, under the same bounded buffering rules as
 	 * {@link getText} (byte cap `maxResponseBodyBytes`, request deadline).
 	 */
-	async postText(path: string, body?: unknown,): Promise<string> {
-		return this.writeText("POST", path, body,);
+	async postText(path: string, body?: unknown): Promise<string> {
+		return this.writeText("POST", path, body);
 	}
 
 	/** PUT a JSON document and read a bounded, possibly plain-text acknowledgement. */
-	async putText(path: string, body: unknown,): Promise<string> {
-		return this.writeText("PUT", path, body,);
+	async putText(path: string, body: unknown): Promise<string> {
+		return this.writeText("PUT", path, body);
 	}
 
-	private async writeText(method: "POST" | "PUT", path: string, body: unknown,): Promise<string> {
+	private async writeText(method: "POST" | "PUT", path: string, body: unknown): Promise<string> {
 		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method,
-			headers: this.getHeaders(body !== undefined,),
-			body: body !== undefined ? JSON.stringify(body,) : undefined,
-		},);
-		const { text, truncated, } = await this.readBoundedBodyText(res, this.maxResponseBodyBytes,);
-		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes,);
+			headers: this.getHeaders(body !== undefined),
+			body: body !== undefined ? JSON.stringify(body) : undefined,
+		});
+		const { text, truncated } = await this.readBoundedBodyText(res, this.maxResponseBodyBytes);
+		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes);
 		return text;
 	}
 
@@ -1309,44 +1254,45 @@ export class DataikuClient {
 	 * from {@link stream}/{@link postStream}; large files belong in a
 	 * streaming download (`writeResponseToFile`), not a buffer.
 	 */
-	async readBoundedBytes(res: Response,): Promise<Uint8Array> {
+	async readBoundedBytes(res: Response): Promise<Uint8Array> {
 		const chunks: Uint8Array[] = [];
 		let length = 0;
 		const truncated = await this.readBoundedChunks(
 			res,
 			this.maxResponseBodyBytes,
 			undefined,
-			(chunk,) => {
-				chunks.push(chunk,);
+			(chunk) => {
+				chunks.push(chunk);
 				length += chunk.byteLength;
 			},
 		);
-		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes,);
+		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes);
 		if (chunks.length === 1) return chunks[0];
-		const bytes = new Uint8Array(length,);
+		const bytes = new Uint8Array(length);
 		let offset = 0;
 		for (const chunk of chunks) {
-			bytes.set(chunk, offset,);
+			bytes.set(chunk, offset);
 			offset += chunk.byteLength;
 		}
 		return bytes;
 	}
 
 	/** Send raw file contents through the shared authenticated transport. */
-	async postRawBody(path: string, body: string | Uint8Array,): Promise<void> {
-		const payload = typeof body === "string"
-			? body
-			: body.buffer instanceof ArrayBuffer
-			? new Uint8Array(body.buffer, body.byteOffset, body.byteLength,)
-			: new Uint8Array(body,);
+	async postRawBody(path: string, body: string | Uint8Array): Promise<void> {
+		const payload =
+			typeof body === "string"
+				? body
+				: body.buffer instanceof ArrayBuffer
+					? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+					: new Uint8Array(body);
 		const response = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "POST",
 			headers: this.getAnyHeaders(),
 			body: payload,
-		},);
+		});
 		// The acknowledgement is unused, but reading it under the request deadline
 		// keeps a server that stalls after the 2xx headers from hanging the call.
-		await this.readBoundedBodyText(response, this.maxResponseBodyBytes,);
+		await this.readBoundedBodyText(response, this.maxResponseBodyBytes);
 	}
 
 	/**
@@ -1361,61 +1307,61 @@ export class DataikuClient {
 		body?: unknown,
 		deadlineAt?: number,
 		noRetry = false,
-	): Promise<{ status: number; text: string; }> {
+	): Promise<{ status: number; text: string }> {
 		const res = await this.fetchWithRetry(
 			`${this.baseUrl}${path}`,
 			{
 				method,
 				headers: {
-					Authorization: `Basic ${Buffer.from(`${this.apiKey}:`, "utf8",).toString("base64",)}`,
+					Authorization: `Basic ${Buffer.from(`${this.apiKey}:`, "utf8").toString("base64")}`,
 					Accept: "application/json",
 					"Content-Type": "application/json",
 				},
-				body: body === undefined ? undefined : JSON.stringify(body,),
+				body: body === undefined ? undefined : JSON.stringify(body),
 			},
 			noRetry ? 1 : undefined,
 			deadlineAt,
 		);
-		const { text, truncated, } = await this.readBoundedBodyText(
+		const { text, truncated } = await this.readBoundedBodyText(
 			res,
 			this.maxResponseBodyBytes,
 			deadlineAt,
 		);
-		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes,);
-		return { status: res.status, text, };
+		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes);
+		return { status: res.status, text };
 	}
 
-	async postStream(path: string, body?: unknown,): Promise<Response> {
+	async postStream(path: string, body?: unknown): Promise<Response> {
 		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "POST",
-			headers: { ...this.getAnyHeaders(), "Content-Type": "application/json", },
-			body: body !== undefined ? JSON.stringify(body,) : undefined,
-		},);
-		return this.withBodyDeadline(res,);
+			headers: { ...this.getAnyHeaders(), "Content-Type": "application/json" },
+			body: body !== undefined ? JSON.stringify(body) : undefined,
+		});
+		return this.withBodyDeadline(res);
 	}
 
-	async put<T = unknown,>(path: string, body: unknown,): Promise<T> {
+	async put<T = unknown>(path: string, body: unknown): Promise<T> {
 		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "PUT",
-			headers: this.getHeaders(true,),
-			body: JSON.stringify(body,),
-		},);
-		return this.parseJsonResponse<T>(res,);
+			headers: this.getHeaders(true),
+			body: JSON.stringify(body),
+		});
+		return this.parseJsonResponse<T>(res);
 	}
 
-	async del(path: string,): Promise<void> {
+	async del(path: string): Promise<void> {
 		await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "DELETE",
-			headers: this.getHeaders(false,),
-		},);
+			headers: this.getHeaders(false),
+		});
 	}
 
-	async putVoid(path: string, body: unknown,): Promise<void> {
+	async putVoid(path: string, body: unknown): Promise<void> {
 		await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "PUT",
-			headers: this.getHeaders(true,),
-			body: JSON.stringify(body,),
-		},);
+			headers: this.getHeaders(true),
+			body: JSON.stringify(body),
+		});
 	}
 
 	/**
@@ -1427,13 +1373,13 @@ export class DataikuClient {
 	 * reset after dispatch surfaces as a transport error with the outcome
 	 * unknown instead of a second PUT.
 	 */
-	async putVoidOnce(path: string, body: unknown,): Promise<void> {
+	async putVoidOnce(path: string, body: unknown): Promise<void> {
 		await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "PUT",
-			headers: this.getHeaders(true,),
-			body: JSON.stringify(body,),
+			headers: this.getHeaders(true),
+			body: JSON.stringify(body),
 			keepalive: false,
-		},);
+		});
 	}
 
 	/**
@@ -1441,11 +1387,11 @@ export class DataikuClient {
 	 * an empty JSON object body with 400 validation, and the official Python
 	 * client sends no body at all for them.
 	 */
-	async putVoidNoBody(path: string,): Promise<void> {
+	async putVoidNoBody(path: string): Promise<void> {
 		await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "PUT",
-			headers: this.getHeaders(false,),
-		},);
+			headers: this.getHeaders(false),
+		});
 	}
 
 	/**
@@ -1459,12 +1405,12 @@ export class DataikuClient {
 	 * The `Content-Type` header is left to the runtime so the multipart
 	 * boundary is set correctly.
 	 */
-	async uploadForm<T = unknown,>(
+	async uploadForm<T = unknown>(
 		path: string,
 		parts: UploadFormPart[],
 		query?: URLSearchParams,
 	): Promise<T> {
-		return this.parseJsonResponse<T>(await this.postFormData(path, parts, query,),);
+		return this.parseJsonResponse<T>(await this.postFormData(path, parts, query));
 	}
 
 	/**
@@ -1478,7 +1424,7 @@ export class DataikuClient {
 		parts: UploadFormPart[],
 		query?: URLSearchParams,
 	): Promise<void> {
-		await this.postFormData(path, parts, query,);
+		await this.postFormData(path, parts, query);
 	}
 
 	private async postFormData(
@@ -1489,7 +1435,7 @@ export class DataikuClient {
 		const formData = new FormData();
 		for (const part of parts) {
 			if (part.value !== undefined) {
-				formData.append(part.name, part.value,);
+				formData.append(part.name, part.value);
 				continue;
 			}
 			if ((part.blob ?? null) === null && (part.fileName ?? null) === null) {
@@ -1497,18 +1443,18 @@ export class DataikuClient {
 				// Python client produces with files={"file": (None, None)} and
 				// the one DSS's managed-folder MLflow import requires (a Blob
 				// would always add a `filename=` parameter, even when empty).
-				formData.append(part.name, "",);
+				formData.append(part.name, "");
 				continue;
 			}
-			const blob = part.blob ?? new Blob([],);
-			formData.append(part.name, blob, part.fileName,);
+			const blob = part.blob ?? new Blob([]);
+			formData.append(part.name, blob, part.fileName);
 		}
-		const suffix = query && [...query.keys(),].length > 0 ? `?${query.toString()}` : "";
+		const suffix = query && [...query.keys()].length > 0 ? `?${query.toString()}` : "";
 		return this.fetchWithRetry(`${this.baseUrl}${path}${suffix}`, {
 			method: "POST",
-			headers: { Authorization: `Bearer ${this.apiKey}`, },
+			headers: { Authorization: `Bearer ${this.apiKey}` },
 			body: formData,
-		},);
+		});
 	}
 
 	private async uploadResponse(
@@ -1516,93 +1462,93 @@ export class DataikuClient {
 		filePath: string,
 		fileName?: string,
 	): Promise<Response> {
-		const fileBlob = Bun.file(filePath,);
+		const fileBlob = Bun.file(filePath);
 		const formData = new FormData();
-		formData.append("file", fileBlob, fileName ?? basename(filePath,),);
+		formData.append("file", fileBlob, fileName ?? basename(filePath));
 
 		return this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "POST",
-			headers: { Authorization: `Bearer ${this.apiKey}`, },
+			headers: { Authorization: `Bearer ${this.apiKey}` },
 			body: formData,
-		},);
+		});
 	}
 
-	async upload(path: string, filePath: string, fileName?: string,): Promise<void> {
-		await this.uploadResponse(path, filePath, fileName,);
+	async upload(path: string, filePath: string, fileName?: string): Promise<void> {
+		await this.uploadResponse(path, filePath, fileName);
 	}
 
 	/** Upload exactly these bytes as one multipart file (no path is reopened). */
-	async uploadBytes(path: string, bytes: Uint8Array, fileName: string,): Promise<void> {
+	async uploadBytes(path: string, bytes: Uint8Array, fileName: string): Promise<void> {
 		const formData = new FormData();
 		// Blob typings reject ArrayBufferLike views; buffers read from files are never SharedArrayBuffer-backed.
 		const part = bytes as Uint8Array<ArrayBuffer>;
-		formData.append("file", new Blob([part,],), fileName,);
+		formData.append("file", new Blob([part]), fileName);
 		await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "POST",
-			headers: { Authorization: `Bearer ${this.apiKey}`, },
+			headers: { Authorization: `Bearer ${this.apiKey}` },
 			body: formData,
-		},);
+		});
 	}
 
-	async uploadJson<T,>(path: string, filePath: string, fileName?: string,): Promise<T> {
-		const response = await this.uploadResponse(path, filePath, fileName,);
-		return this.parseJsonResponse<T>(response,);
+	async uploadJson<T>(path: string, filePath: string, fileName?: string): Promise<T> {
+		const response = await this.uploadResponse(path, filePath, fileName);
+		return this.parseJsonResponse<T>(response);
 	}
 
-	async stream(path: string,): Promise<Response> {
+	async stream(path: string): Promise<Response> {
 		const res = await this.fetchWithRetry(`${this.baseUrl}${path}`, {
 			method: "GET",
 			headers: this.getAnyHeaders(),
-		},);
-		return this.withBodyDeadline(res,);
+		});
+		return this.withBodyDeadline(res);
 	}
 
 	/** Bound each pending read, not total transfer time; preserve large downloads and backpressure. */
-	private withBodyDeadline(res: Response,): Response {
+	private withBodyDeadline(res: Response): Response {
 		if (!res.body) return res;
 		const reader = res.body.getReader();
 		const timeoutMs = this.requestTimeoutMs;
 		const body = new ReadableStream<Uint8Array>({
-			async pull(controller,) {
+			async pull(controller) {
 				try {
-					const { done, value, } = await readChunkWithDeadline(reader, timeoutMs, timeoutMs,);
+					const { done, value } = await readChunkWithDeadline(reader, timeoutMs, timeoutMs);
 					if (done) {
 						controller.close();
 						reader.releaseLock();
 					} else {
-						controller.enqueue(value,);
+						controller.enqueue(value);
 					}
 				} catch (error) {
-					controller.error(error,);
-					void reader.cancel(error,).catch(() => {},);
+					controller.error(error);
+					void reader.cancel(error).catch(() => {});
 				}
 			},
-			cancel(reason,) {
-				void reader.cancel(reason,).catch(() => {},);
+			cancel(reason) {
+				void reader.cancel(reason).catch(() => {});
 			},
-		},);
+		});
 		const response = new Response(body, {
 			status: res.status,
 			statusText: res.statusText,
 			headers: res.headers,
-		},);
+		});
 		// ResponseInit has no fields for these fetch response properties.
 		Object.defineProperties(response, {
-			url: { value: res.url, },
-			redirected: { value: res.redirected, },
-			type: { value: res.type, },
-		},);
+			url: { value: res.url },
+			redirected: { value: res.redirected },
+			type: { value: res.type },
+		});
 		return response;
 	}
 
 	/* ---- private: headers ---- */
 
 	/** JSON request headers; Content-Type only when a body is sent. */
-	private getHeaders(withBody: boolean,): Record<string, string> {
+	private getHeaders(withBody: boolean): Record<string, string> {
 		return {
 			Authorization: `Bearer ${this.apiKey}`,
 			Accept: "application/json",
-			...(withBody ? { "Content-Type": "application/json", } : {}),
+			...(withBody ? { "Content-Type": "application/json" } : {}),
 		};
 	}
 
@@ -1612,18 +1558,18 @@ export class DataikuClient {
 			Accept: "*/*",
 		};
 	}
-	private responseMeta(headers: Headers,): DataikuClientResponseMeta {
+	private responseMeta(headers: Headers): DataikuClientResponseMeta {
 		// Fixed non-sensitive whitelist. `Headers.get` is case-insensitive.
 		return {
-			dssVersion: headers.get("dss-version",),
-			dssApiVersion: headers.get("dss-api-version",),
-			date: headers.get("date",),
-			requestId: this.requestIdFromHeaders(headers,) ?? null,
+			dssVersion: headers.get("dss-version"),
+			dssApiVersion: headers.get("dss-api-version"),
+			date: headers.get("date"),
+			requestId: this.requestIdFromHeaders(headers) ?? null,
 		};
 	}
 
-	private logTrace(event: Omit<DataikuClientTraceEvent, "type">,): void {
-		if (this.verbose) this.onTrace({ type: "trace", ...event, },);
+	private logTrace(event: Omit<DataikuClientTraceEvent, "type">): void {
+		if (this.verbose) this.onTrace({ type: "trace", ...event });
 	}
 
 	/* ---- public: schema-validated parsing ---- */
@@ -1633,8 +1579,8 @@ export class DataikuClient {
 	 * Resources call this instead of bare `as T` casts for validated responses.
 	 * Extra DSS fields (additionalProperties) are preserved in the returned data.
 	 */
-	parse<S extends TSchema,>(schema: S, data: unknown,): Static<S> {
-		Value.Assert(schema, data,);
+	parse<S extends TSchema>(schema: S, data: unknown): Static<S> {
+		Value.Assert(schema, data);
 		return data;
 	}
 
@@ -1644,57 +1590,55 @@ export class DataikuClient {
 	 * data, and on mismatch emits onValidationWarning with the method name and
 	 * error details. If the callback throws, that error still propagates.
 	 */
-	safeParse<S extends TSchema,>(schema: S, data: unknown, method: string,): Static<S> {
-		const result: SafeParseResult<Static<S>> = safeParseSchema(schema, data,);
+	safeParse<S extends TSchema>(schema: S, data: unknown, method: string): Static<S> {
+		const result: SafeParseResult<Static<S>> = safeParseSchema(schema, data);
 		if (!result.success) {
-			this.onValidationWarning(method, result.errors,);
+			this.onValidationWarning(method, result.errors);
 		}
 		return result.data;
 	}
 
 	/** Emit a validation warning via the configured callback. */
-	warn(method: string, errors: string[],): void {
-		this.onValidationWarning(method, errors,);
+	warn(method: string, errors: string[]): void {
+		this.onValidationWarning(method, errors);
 	}
 
 	/* ---- private: JSON parsing ---- */
 
-	private requestIdFromHeaders(headers: Headers,): string | undefined {
-		for (
-			const name of [
-				"x-request-id",
-				"x-dku-request-id",
-				"x-dataiku-request-id",
-				"x-correlation-id",
-				"x-amzn-requestid",
-			]
-		) {
-			const value = headers.get(name,);
+	private requestIdFromHeaders(headers: Headers): string | undefined {
+		for (const name of [
+			"x-request-id",
+			"x-dku-request-id",
+			"x-dataiku-request-id",
+			"x-correlation-id",
+			"x-amzn-requestid",
+		]) {
+			const value = headers.get(name);
 			if (value) return value;
 		}
 		return undefined;
 	}
 
-	private async parseJsonResponse<T,>(res: Response, deadlineAt?: number,): Promise<T> {
-		const { text, truncated, } = await this.readBoundedBodyText(
+	private async parseJsonResponse<T>(res: Response, deadlineAt?: number): Promise<T> {
+		const { text, truncated } = await this.readBoundedBodyText(
 			res,
 			this.maxResponseBodyBytes,
 			deadlineAt,
 		);
-		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes,);
+		if (truncated) throw this.buildResponseTooLargeError(res, this.maxResponseBodyBytes);
 		// SAFETY: Empty 2xx responses from DSS are surfaced to callers as undefined
 		// cast to T. This keeps existing call sites stable, but callers that rely on
 		// an object shape must guard explicitly before dereferencing the result.
 		if (!text) return undefined as T;
 		try {
-			return JSON.parse(text,) as T;
+			return JSON.parse(text) as T;
 		} catch {
 			throw new DataikuError(
 				res.status,
 				res.statusText || "Invalid JSON response",
-				nonJsonResponseBody(text,),
+				nonJsonResponseBody(text),
 				undefined,
-				this.requestIdFromHeaders(res.headers,),
+				this.requestIdFromHeaders(res.headers),
 			);
 		}
 	}
@@ -1712,37 +1656,37 @@ export class DataikuClient {
 		res: Response,
 		maxBytes: number,
 		deadlineAt?: number,
-	): Promise<{ text: string; truncated: boolean; }> {
+	): Promise<{ text: string; truncated: boolean }> {
 		const decoder = new TextDecoder();
 		const parts: string[] = [];
 		// Keep the final UTF-8 sequence undecoded until truncation is known.
 		// Four bytes also cover malformed sequences handled by trimToUtf8Boundary.
-		const tail = new Uint8Array(4,);
+		const tail = new Uint8Array(4);
 		let tailLength = 0;
-		const append = (chunk: Uint8Array,): void => {
+		const append = (chunk: Uint8Array): void => {
 			if (chunk.byteLength >= tail.length) {
 				if (tailLength > 0) {
-					parts.push(decoder.decode(tail.subarray(0, tailLength,), { stream: true, },),);
+					parts.push(decoder.decode(tail.subarray(0, tailLength), { stream: true }));
 				}
 				const end = chunk.byteLength - tail.length;
-				if (end > 0) parts.push(decoder.decode(chunk.subarray(0, end,), { stream: true, },),);
-				tail.set(chunk.subarray(end,),);
+				if (end > 0) parts.push(decoder.decode(chunk.subarray(0, end), { stream: true }));
+				tail.set(chunk.subarray(end));
 				tailLength = tail.length;
 			} else {
-				const excess = Math.max(0, tailLength + chunk.byteLength - tail.length,);
+				const excess = Math.max(0, tailLength + chunk.byteLength - tail.length);
 				if (excess > 0) {
-					parts.push(decoder.decode(tail.subarray(0, excess,), { stream: true, },),);
-					tail.copyWithin(0, excess, tailLength,);
+					parts.push(decoder.decode(tail.subarray(0, excess), { stream: true }));
+					tail.copyWithin(0, excess, tailLength);
 					tailLength -= excess;
 				}
-				tail.set(chunk, tailLength,);
+				tail.set(chunk, tailLength);
 				tailLength += chunk.byteLength;
 			}
 		};
-		const truncated = await this.readBoundedChunks(res, maxBytes, deadlineAt, append,);
-		const remaining = tail.subarray(0, tailLength,);
-		parts.push(decoder.decode(truncated ? trimToUtf8Boundary(remaining,) : remaining,),);
-		return { text: parts.join("",), truncated, };
+		const truncated = await this.readBoundedChunks(res, maxBytes, deadlineAt, append);
+		const remaining = tail.subarray(0, tailLength);
+		parts.push(decoder.decode(truncated ? trimToUtf8Boundary(remaining) : remaining));
+		return { text: parts.join(""), truncated };
 	}
 
 	/**
@@ -1757,15 +1701,16 @@ export class DataikuClient {
 		res: Response,
 		maxBytes: number,
 		deadlineAt: number | undefined,
-		append: (chunk: Uint8Array,) => void,
+		append: (chunk: Uint8Array) => void,
 	): Promise<boolean> {
-		const limit = Math.max(0, Math.floor(maxBytes,),);
+		const limit = Math.max(0, Math.floor(maxBytes));
 		if (!res.body) return false;
 		// Total-budget mode: the read shares the call's absolute deadline, so
 		// the budget already spent on attempts/backoff is not re-credited here.
-		const bodyTimeoutMs = deadlineAt === undefined
-			? this.requestTimeoutMs
-			: Math.min(this.requestTimeoutMs, Math.max(1, deadlineAt - Date.now(),),);
+		const bodyTimeoutMs =
+			deadlineAt === undefined
+				? this.requestTimeoutMs
+				: Math.min(this.requestTimeoutMs, Math.max(1, deadlineAt - Date.now()));
 
 		const reader = res.body.getReader();
 		let bytesRead = 0;
@@ -1775,36 +1720,28 @@ export class DataikuClient {
 		try {
 			while (bytesRead < limit) {
 				const remainingMs = bodyTimeoutMs - (Date.now() - startedAt);
-				if (remainingMs <= 0) throw buildBodyReadTimeoutError(bodyTimeoutMs,);
-				const { done, value, } = await readChunkWithDeadline(
-					reader,
-					remainingMs,
-					bodyTimeoutMs,
-				);
+				if (remainingMs <= 0) throw buildBodyReadTimeoutError(bodyTimeoutMs);
+				const { done, value } = await readChunkWithDeadline(reader, remainingMs, bodyTimeoutMs);
 				if (done) break;
 				const room = limit - bytesRead;
 				if (value.byteLength > room) {
-					append(value.subarray(0, room,),);
+					append(value.subarray(0, room));
 					bytesRead += room;
 					truncated = true;
 					break;
 				}
-				append(value,);
+				append(value);
 				bytesRead += value.byteLength;
 			}
 			if (!truncated && bytesRead >= limit) {
 				// Buffer filled exactly on a chunk boundary; peek whether more data remains.
 				const remainingMs = bodyTimeoutMs - (Date.now() - startedAt);
-				if (remainingMs <= 0) throw buildBodyReadTimeoutError(bodyTimeoutMs,);
-				const { done, } = await readChunkWithDeadline(
-					reader,
-					remainingMs,
-					bodyTimeoutMs,
-				);
+				if (remainingMs <= 0) throw buildBodyReadTimeoutError(bodyTimeoutMs);
+				const { done } = await readChunkWithDeadline(reader, remainingMs, bodyTimeoutMs);
 				if (!done) truncated = true;
 			}
 		} finally {
-			void reader.cancel().catch(() => {},);
+			void reader.cancel().catch(() => {});
 		}
 		return truncated;
 	}
@@ -1826,12 +1763,12 @@ export class DataikuClient {
 	private async readBodyTextTail(
 		res: Response,
 		maxBytes: number,
-	): Promise<{ text: string; truncated: boolean; }> {
-		const limit = Math.max(0, Math.floor(maxBytes,),);
-		if (!res.body) return { text: "", truncated: false, };
+	): Promise<{ text: string; truncated: boolean }> {
+		const limit = Math.max(0, Math.floor(maxBytes));
+		if (!res.body) return { text: "", truncated: false };
 
 		const reader = res.body.getReader();
-		const ring = new Uint8Array(limit,);
+		const ring = new Uint8Array(limit);
 		let writeOffset = 0;
 		let retainedBytes = 0;
 		let truncated = false;
@@ -1848,7 +1785,7 @@ export class DataikuClient {
 				try {
 					chunk = await readChunkWithDeadline(
 						reader,
-						Math.max(0, Math.min(this.requestTimeoutMs, totalRemainingMs,),),
+						Math.max(0, Math.min(this.requestTimeoutMs, totalRemainingMs)),
 						this.requestTimeoutMs,
 					);
 				} catch (error) {
@@ -1859,7 +1796,7 @@ export class DataikuClient {
 						`Response body was still arriving after ${totalBudgetMs}ms (the total read limit is ${TAIL_READ_TOTAL_BUDGET_FACTOR}x --request-timeout); raise --request-timeout to allow more time.`,
 					);
 				}
-				const { done, value, } = chunk;
+				const { done, value } = chunk;
 				if (done) break;
 				if (limit === 0) {
 					truncated = value.byteLength > 0;
@@ -1868,56 +1805,54 @@ export class DataikuClient {
 				}
 
 				if (value.byteLength >= limit) {
-					ring.set(value.subarray(value.byteLength - limit,),);
+					ring.set(value.subarray(value.byteLength - limit));
 					truncated = truncated || retainedBytes > 0 || value.byteLength > limit;
 					retainedBytes = limit;
 					writeOffset = 0;
 					continue;
 				}
 
-				const firstLength = Math.min(value.byteLength, limit - writeOffset,);
-				ring.set(value.subarray(0, firstLength,), writeOffset,);
+				const firstLength = Math.min(value.byteLength, limit - writeOffset);
+				ring.set(value.subarray(0, firstLength), writeOffset);
 				const remainingLength = value.byteLength - firstLength;
 				if (remainingLength > 0) {
-					ring.set(value.subarray(firstLength,),);
+					ring.set(value.subarray(firstLength));
 				}
 				writeOffset = (writeOffset + value.byteLength) % limit;
 				truncated = truncated || retainedBytes + value.byteLength > limit;
-				retainedBytes = Math.min(limit, retainedBytes + value.byteLength,);
+				retainedBytes = Math.min(limit, retainedBytes + value.byteLength);
 			}
 		} finally {
-			void reader.cancel().catch(() => {},);
+			void reader.cancel().catch(() => {});
 		}
 
 		let collected: Uint8Array;
 		if (retainedBytes === 0) {
-			collected = new Uint8Array(0,);
+			collected = new Uint8Array(0);
 		} else if (retainedBytes < limit) {
-			collected = ring.slice(0, retainedBytes,);
+			collected = ring.slice(0, retainedBytes);
 		} else if (writeOffset === 0) {
 			collected = ring;
 		} else {
-			collected = new Uint8Array(retainedBytes,);
+			collected = new Uint8Array(retainedBytes);
 			const suffixLength = limit - writeOffset;
-			collected.set(ring.subarray(writeOffset,),);
-			collected.set(ring.subarray(0, writeOffset,), suffixLength,);
+			collected.set(ring.subarray(writeOffset));
+			collected.set(ring.subarray(0, writeOffset), suffixLength);
 		}
 		// A byte cut inside a multi-byte sequence can leave continuation bytes at
 		// the start (and possibly the end) of the tail; drop both so the decoded
 		// text never starts or ends with a U+FFFD replacement character.
-		const usable = truncated
-			? trimToUtf8Boundary(trimFromUtf8BoundaryStart(collected,),)
-			: collected;
-		return { text: new TextDecoder().decode(usable,), truncated, };
+		const usable = truncated ? trimToUtf8Boundary(trimFromUtf8BoundaryStart(collected)) : collected;
+		return { text: new TextDecoder().decode(usable), truncated };
 	}
 
-	private buildResponseTooLargeError(res: Response, limit: number,): DataikuError {
+	private buildResponseTooLargeError(res: Response, limit: number): DataikuError {
 		return new DataikuError(
 			res.status,
 			RESPONSE_TOO_LARGE_STATUS_TEXT,
 			`Response body exceeded the ${limit}-byte limit; the body was cancelled after ${limit} bytes.`,
 			undefined,
-			this.requestIdFromHeaders(res.headers,),
+			this.requestIdFromHeaders(res.headers),
 		);
 	}
 
@@ -1928,24 +1863,23 @@ export class DataikuClient {
 		init: RequestInit,
 		retryMaxAttempts?: number,
 		deadlineAt?: number,
-		isDefiniteFailure?: (error: DataikuError,) => boolean,
+		isDefiniteFailure?: (error: DataikuError) => boolean,
 	): Promise<Response> {
 		const method = (init.method ?? "GET").toUpperCase();
-		const retryEnabled = shouldRetryMethod(method,) || retryMaxAttempts !== undefined;
-		const maxAttempts = retryMaxAttempts === undefined
-			? retryEnabled
-				? this.retryMaxAttempts
-				: 1
-			: Math.min(retryMaxAttempts, MAX_RETRY_ATTEMPTS_CAP,);
+		const retryEnabled = shouldRetryMethod(method) || retryMaxAttempts !== undefined;
+		const maxAttempts =
+			retryMaxAttempts === undefined
+				? retryEnabled
+					? this.retryMaxAttempts
+					: 1
+				: Math.min(retryMaxAttempts, MAX_RETRY_ATTEMPTS_CAP);
 		const delaysMs: number[] = [];
 
 		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 			let timedOut = false;
 			const startedAt = Date.now();
 			// An overall deadline may shorten, but never extend, the attempt cap.
-			const remainingMs = deadlineAt === undefined
-				? undefined
-				: deadlineAt - startedAt;
+			const remainingMs = deadlineAt === undefined ? undefined : deadlineAt - startedAt;
 			if (remainingMs !== undefined && remainingMs <= 0) {
 				throw new DataikuError(
 					0,
@@ -1953,18 +1887,19 @@ export class DataikuClient {
 					`Request deadline exceeded after ${
 						attempt - 1
 					} attempt(s) and ${delaysMs.length} backoff delay(s).`,
-					buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, true,),
+					buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, true),
 				);
 			}
-			const attemptTimeoutMs = remainingMs === undefined
-				? this.requestTimeoutMs
-				: Math.min(remainingMs, this.requestTimeoutMs,);
+			const attemptTimeoutMs =
+				remainingMs === undefined
+					? this.requestTimeoutMs
+					: Math.min(remainingMs, this.requestTimeoutMs);
 			const controller = new AbortController();
 			const timeout = setTimeout(() => {
 				timedOut = true;
 				controller.abort();
-			}, attemptTimeoutMs,);
-			this.logTrace({ phase: "request", method, url, attempt, maxAttempts, },);
+			}, attemptTimeoutMs);
+			this.logTrace({ phase: "request", method, url, attempt, maxAttempts });
 
 			try {
 				const requestInit: RequestInit = {
@@ -1972,11 +1907,11 @@ export class DataikuClient {
 					method,
 					// A followed redirect would replay a mutation as a GET (or forward its
 					// body to another origin) and report success for a request never applied.
-					...(method === "GET" ? {} : { redirect: "manual" as const, }),
+					...(method === "GET" ? {} : { redirect: "manual" as const }),
 					signal: controller.signal,
-					...(this.session ? { session: this.session, } : {}),
+					...(this.session ? { session: this.session } : {}),
 				};
-				const res = await fetch(url, requestInit,);
+				const res = await fetch(url, requestInit);
 				this.logTrace({
 					phase: "response",
 					method,
@@ -1985,15 +1920,15 @@ export class DataikuClient {
 					maxAttempts,
 					status: res.status,
 					elapsedMs: Date.now() - startedAt,
-				},);
+				});
 				if (method !== "GET" && res.status >= 300 && res.status < 400) {
-					void res.body?.cancel().catch(() => {},);
+					void res.body?.cancel().catch(() => {});
 					throw redirectNotFollowedError(
 						res.status,
 						method,
-						redirectOrigin(res.headers.get("location",), url,),
-						buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, false,),
-						this.requestIdFromHeaders(res.headers,),
+						redirectOrigin(res.headers.get("location"), url),
+						buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, false),
+						this.requestIdFromHeaders(res.headers),
 					);
 				}
 				if (!res.ok) {
@@ -2002,7 +1937,7 @@ export class DataikuClient {
 					let text = "";
 					let truncated = false;
 					try {
-						({ text, truncated, } = await this.readBoundedBodyText(
+						({ text, truncated } = await this.readBoundedBodyText(
 							res,
 							this.maxResponseBodyBytes,
 							startedAt + attemptTimeoutMs,
@@ -2017,28 +1952,31 @@ export class DataikuClient {
 						res.status,
 						res.statusText,
 						text,
-						buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, false,),
-						this.requestIdFromHeaders(res.headers,),
-						truncated ? { bodyTruncated: true, } : undefined,
+						buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, false),
+						this.requestIdFromHeaders(res.headers),
+						truncated ? { bodyTruncated: true } : undefined,
 					);
-					const canRetry = retryEnabled && attempt < maxAttempts && failure.retryable
-						&& !isDefiniteFailure?.(failure,);
-					const serverDelayMs = canRetry ? retryAfterDelayMs(res.headers.get("retry-after",),) : 0;
+					const canRetry =
+						retryEnabled &&
+						attempt < maxAttempts &&
+						failure.retryable &&
+						!isDefiniteFailure?.(failure);
+					const serverDelayMs = canRetry ? retryAfterDelayMs(res.headers.get("retry-after")) : 0;
 					// A longer server wait declines automatic retry; never clamp it into an early request.
 					if (canRetry && serverDelayMs <= MAX_BACKOFF_DELAY_MS) {
-						const delayMs = Math.max(computeBackoffDelayMs(attempt,), serverDelayMs,);
+						const delayMs = Math.max(computeBackoffDelayMs(attempt), serverDelayMs);
 						// Do not start a retry whose backoff cannot fit in the budget.
 						if (deadlineAt === undefined || Date.now() + delayMs <= deadlineAt) {
-							delaysMs.push(delayMs,);
-							await sleep(delayMs,);
+							delaysMs.push(delayMs);
+							await sleep(delayMs);
 							continue;
 						}
-						await sleep(Math.max(0, deadlineAt - Date.now(),),);
+						await sleep(Math.max(0, deadlineAt - Date.now()));
 						throw new DataikuError(
 							0,
 							"Request Timeout",
 							`Request deadline exceeded before backoff retry ${attempt + 1}.`,
-							buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, true,),
+							buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, true),
 						);
 					}
 					throw failure;
@@ -2049,7 +1987,9 @@ export class DataikuClient {
 					// A bounded error-body read is still part of this transport attempt.
 					// Preserve the same retry/deadline policy as a fetch body abort.
 					if (
-						error.status !== 0 || error.statusText !== "Request Timeout" || error.retry !== undefined
+						error.status !== 0 ||
+						error.statusText !== "Request Timeout" ||
+						error.retry !== undefined
 					) {
 						throw error;
 					}
@@ -2057,24 +1997,24 @@ export class DataikuClient {
 				}
 				const detail = timedOut
 					? `Request timed out after ${attemptTimeoutMs}ms`
-					: transportErrorDetail(error,);
+					: transportErrorDetail(error);
 				// The classifier that labels the final error also decides the retry:
 				// a refused connection, unknown host, bad URL, or untrusted certificate
 				// fails the same way on every attempt.
-				const canRetry = retryEnabled && attempt < maxAttempts && isTransientError(0, detail,);
+				const canRetry = retryEnabled && attempt < maxAttempts && isTransientError(0, detail);
 				if (canRetry) {
-					const delayMs = computeBackoffDelayMs(attempt,);
+					const delayMs = computeBackoffDelayMs(attempt);
 					if (deadlineAt === undefined || Date.now() + delayMs <= deadlineAt) {
-						delaysMs.push(delayMs,);
-						await sleep(delayMs,);
+						delaysMs.push(delayMs);
+						await sleep(delayMs);
 						continue;
 					}
-					await sleep(Math.max(0, deadlineAt - Date.now(),),);
+					await sleep(Math.max(0, deadlineAt - Date.now()));
 					throw new DataikuError(
 						0,
 						"Request Timeout",
 						`Request deadline exceeded before backoff retry ${attempt + 1}.`,
-						buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, true,),
+						buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, true),
 					);
 				}
 				this.logTrace({
@@ -2085,16 +2025,16 @@ export class DataikuClient {
 					maxAttempts,
 					elapsedMs: Date.now() - startedAt,
 					detail,
-				},);
+				});
 				const statusText = timedOut ? "Request Timeout" : "Network Error";
 				throw new DataikuError(
 					0,
 					statusText,
 					detail,
-					buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, timedOut,),
+					buildRetryMetadata(method, retryEnabled, maxAttempts, attempt, delaysMs, timedOut),
 				);
 			} finally {
-				clearTimeout(timeout,);
+				clearTimeout(timeout);
 			}
 		}
 
@@ -2103,7 +2043,7 @@ export class DataikuClient {
 			0,
 			"Network Error",
 			"Request failed before receiving a response.",
-			buildRetryMetadata(method, false, 1, 1, [], false,),
+			buildRetryMetadata(method, false, 1, 1, [], false),
 		);
 	}
 }

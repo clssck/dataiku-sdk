@@ -1,5 +1,5 @@
 import * as fs from "node:fs";
-import { resolve, } from "node:path";
+import { resolve } from "node:path";
 
 const projectEnvVars = new Set<string>();
 const installEnvVars = new Set<string>();
@@ -13,9 +13,9 @@ export type EnvFileProvenance = "project" | "install";
  * Native environment variables (present before loadEnvFile runs) are not
  * recorded here and resolve to their default source.
  */
-export function envFileProvenance(name: string,): EnvFileProvenance | undefined {
-	if (projectEnvVars.has(name,)) return "project";
-	if (installEnvVars.has(name,)) return "install";
+export function envFileProvenance(name: string): EnvFileProvenance | undefined {
+	if (projectEnvVars.has(name)) return "project";
+	if (installEnvVars.has(name)) return "install";
 	return undefined;
 }
 
@@ -45,39 +45,40 @@ export function stdoutJsonMode(): StdoutJsonMode {
 	return "wrapped";
 }
 
-const allowedEnvKeys = new Set<string>(["NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED",],);
+const allowedEnvKeys = new Set<string>(["NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED"]);
 
 /** Keep startup parsing bounded well below typical process environment limits. */
 const MAX_ENV_FILE_BYTES = 64 * 1024;
 
 /** `O_NONBLOCK`, where the platform defines it, keeps a pipe named `.env` from hanging the open. */
-const ENV_FILE_OPEN_FLAGS = fs.constants.O_RDONLY
-	| (typeof fs.constants.O_NONBLOCK === "number" ? fs.constants.O_NONBLOCK : 0);
+const ENV_FILE_OPEN_FLAGS =
+	fs.constants.O_RDONLY |
+	(typeof fs.constants.O_NONBLOCK === "number" ? fs.constants.O_NONBLOCK : 0);
 
 /**
  * Read a small regular file, or undefined for a pipe, device or oversized file.
  * Symlinks are followed: a shared `.env` linked into several checkouts is
  * ordinary, and the target passes the same checks and key allowlist.
  */
-function readEnvFile(path: string,): string | undefined {
-	const fd = fs.openSync(path, ENV_FILE_OPEN_FLAGS,);
+function readEnvFile(path: string): string | undefined {
+	const fd = fs.openSync(path, ENV_FILE_OPEN_FLAGS);
 	try {
-		const fileStats = fs.fstatSync(fd,);
+		const fileStats = fs.fstatSync(fd);
 		if (!fileStats.isFile() || fileStats.size > MAX_ENV_FILE_BYTES) return undefined;
 
 		// One extra byte detects a file that grows after fstat without ever allocating
 		// or decoding attacker-controlled input beyond the configured bound.
-		const bytes = Buffer.alloc(MAX_ENV_FILE_BYTES + 1,);
+		const bytes = Buffer.alloc(MAX_ENV_FILE_BYTES + 1);
 		let length = 0;
 		while (length < bytes.length) {
-			const read = fs.readSync(fd, bytes, length, bytes.length - length, length,);
+			const read = fs.readSync(fd, bytes, length, bytes.length - length, length);
 			if (read === 0) break;
 			length += read;
 		}
 		if (length > MAX_ENV_FILE_BYTES) return undefined;
-		return bytes.toString("utf-8", 0, length,);
+		return bytes.toString("utf-8", 0, length);
 	} finally {
-		fs.closeSync(fd,);
+		fs.closeSync(fd);
 	}
 }
 
@@ -87,8 +88,8 @@ function readEnvFile(path: string,): string | undefined {
  * project working tree cannot redirect the CLI (for example by smuggling in
  * `DSS_CONFIG_DIR` and sending saved credentials elsewhere).
  */
-function isAllowedEnvKey(key: string,): boolean {
-	return key.startsWith("DATAIKU_",) || allowedEnvKeys.has(key,);
+function isAllowedEnvKey(key: string): boolean {
+	return key.startsWith("DATAIKU_") || allowedEnvKeys.has(key);
 }
 
 export function loadEnvFile(): void {
@@ -96,25 +97,25 @@ export function loadEnvFile(): void {
 	// The invocation cwd takes precedence over the CLI install/root directory, so a
 	// project-local .env where `dss` is invoked overrides defaults shipped beside the
 	// CLI. First writer wins below, so cwd must be listed first.
-	const dirs = [
-		process.cwd(),
-		resolve(import.meta.dir, "..", "..",),
-	];
-	for (const [index, dir,] of dirs.entries()) {
+	const dirs = [process.cwd(), resolve(import.meta.dir, "..", "..")];
+	for (const [index, dir] of dirs.entries()) {
 		try {
-			const content = readEnvFile(resolve(dir, ".env",),);
+			const content = readEnvFile(resolve(dir, ".env"));
 			if (content === undefined) continue;
-			for (const line of content.split("\n",)) {
+			for (const line of content.split("\n")) {
 				const trimmed = line.trim();
-				if (!trimmed || trimmed.startsWith("#",)) continue;
-				const eq = trimmed.indexOf("=",);
+				if (!trimmed || trimmed.startsWith("#")) continue;
+				const eq = trimmed.indexOf("=");
 				if (eq === -1) continue;
-				const key = trimmed.slice(0, eq,).trim();
-				const val = trimmed.slice(eq + 1,).trim().replace(/^['"]|['"]$/g, "",);
+				const key = trimmed.slice(0, eq).trim();
+				const val = trimmed
+					.slice(eq + 1)
+					.trim()
+					.replace(/^['"]|['"]$/g, "");
 				// A variable set in the environment, even to "", wins over .env ("" clears it).
-				if (isAllowedEnvKey(key,) && process.env[key] === undefined) {
+				if (isAllowedEnvKey(key) && process.env[key] === undefined) {
 					process.env[key] = val;
-					(index === 0 ? projectEnvVars : installEnvVars).add(key,);
+					(index === 0 ? projectEnvVars : installEnvVars).add(key);
 				}
 			}
 		} catch {

@@ -1,4 +1,4 @@
-import { BaseResource, requirePathSegment, } from "./base.js";
+import { BaseResource, requirePathSegment } from "./base.js";
 
 export interface MetricDescriptor {
 	id: string;
@@ -40,12 +40,12 @@ export interface MetricComputationReport {
 	[key: string]: unknown;
 }
 
-function datasetPath(encodedProjectKey: string, datasetName: string,): string {
-	return `/public/api/projects/${encodedProjectKey}/datasets/${encodeURIComponent(datasetName,)}`;
+function datasetPath(encodedProjectKey: string, datasetName: string): string {
+	return `/public/api/projects/${encodedProjectKey}/datasets/${encodeURIComponent(datasetName)}`;
 }
 
-function folderPath(encodedProjectKey: string, folderId: string,): string {
-	return `/public/api/projects/${encodedProjectKey}/managedfolders/${encodeURIComponent(folderId,)}`;
+function folderPath(encodedProjectKey: string, folderId: string): string {
+	return `/public/api/projects/${encodedProjectKey}/managedfolders/${encodeURIComponent(folderId)}`;
 }
 
 /** Partition selector for dataset metric reads. */
@@ -59,9 +59,9 @@ export interface DatasetMetricsPartitionOptions {
 }
 
 /** Omitted/empty selects `NP`; an explicit partition must fit one URL segment. */
-function partitionSegment(partition: string | undefined, label: string,): string {
+function partitionSegment(partition: string | undefined, label: string): string {
 	if (partition === undefined || partition === "") return "NP";
-	return encodeURIComponent(requirePathSegment(partition, `${label}: partition`,),);
+	return encodeURIComponent(requirePathSegment(partition, `${label}: partition`));
 }
 
 export class MetricsResource extends BaseResource {
@@ -75,10 +75,10 @@ export class MetricsResource extends BaseResource {
 		projectKey?: string,
 		opts: DatasetMetricsPartitionOptions = {},
 	): Promise<MetricValues> {
-		const partition = partitionSegment(opts.partition, "metrics.getDatasetMetrics",);
-		const pk = this.enc(projectKey,);
+		const partition = partitionSegment(opts.partition, "metrics.getDatasetMetrics");
+		const pk = this.enc(projectKey);
 		return this.client.get<MetricValues>(
-			`${datasetPath(pk, datasetName,)}/metrics/last/${partition}`,
+			`${datasetPath(pk, datasetName)}/metrics/last/${partition}`,
 		);
 	}
 
@@ -87,9 +87,9 @@ export class MetricsResource extends BaseResource {
 		datasetName: string,
 		projectKey?: string,
 	): Promise<MetricComputationReport> {
-		const pk = this.enc(projectKey,);
+		const pk = this.enc(projectKey);
 		return this.client.post<MetricComputationReport>(
-			`${datasetPath(pk, datasetName,)}/actions/computeMetrics?partition=`,
+			`${datasetPath(pk, datasetName)}/actions/computeMetrics?partition=`,
 		);
 	}
 
@@ -100,20 +100,20 @@ export class MetricsResource extends BaseResource {
 	 */
 	async runDatasetChecks(
 		datasetName: string,
-		opts: { projectKey?: string; partitions?: string; checks?: unknown[]; } = {},
+		opts: { projectKey?: string; partitions?: string; checks?: unknown[] } = {},
 	): Promise<MetricComputationReport> {
-		const pk = this.enc(opts.projectKey,);
-		const query = opts.partitions ? `?partitions=${encodeURIComponent(opts.partitions,)}` : "";
+		const pk = this.enc(opts.projectKey);
+		const query = opts.partitions ? `?partitions=${encodeURIComponent(opts.partitions)}` : "";
 		return this.client.post<MetricComputationReport>(
-			`${datasetPath(pk, datasetName,)}/actions/runChecks/${query}`,
-			opts.checks ? { checks: opts.checks, } : undefined,
+			`${datasetPath(pk, datasetName)}/actions/runChecks/${query}`,
+			opts.checks ? { checks: opts.checks } : undefined,
 		);
 	}
 
 	/** Get the last metric values for a managed folder. */
-	async getFolderMetrics(folderId: string, projectKey?: string,): Promise<MetricValues> {
-		const pk = this.enc(projectKey,);
-		return this.client.get<MetricValues>(`${folderPath(pk, folderId,)}/metrics/last`,);
+	async getFolderMetrics(folderId: string, projectKey?: string): Promise<MetricValues> {
+		const pk = this.enc(projectKey);
+		return this.client.get<MetricValues>(`${folderPath(pk, folderId)}/metrics/last`);
 	}
 
 	/**
@@ -126,12 +126,12 @@ export class MetricsResource extends BaseResource {
 		projectKey?: string,
 		opts: DatasetMetricsPartitionOptions = {},
 	): Promise<MetricHistory> {
-		const partition = partitionSegment(opts.partition, "metrics.getDatasetMetricHistory",);
-		const pk = this.enc(projectKey,);
+		const partition = partitionSegment(opts.partition, "metrics.getDatasetMetricHistory");
+		const pk = this.enc(projectKey);
 		const params = new URLSearchParams();
-		params.set("metricLookup", metricId,);
+		params.set("metricLookup", metricId);
 		return this.client.get<MetricHistory>(
-			`${datasetPath(pk, datasetName,)}/metrics/history/${partition}?${params.toString()}`,
+			`${datasetPath(pk, datasetName)}/metrics/history/${partition}?${params.toString()}`,
 		);
 	}
 }

@@ -1,5 +1,5 @@
-import { ClientValidationError, DataikuError, type DataikuErrorCategory, } from "../errors.js";
-import { projectIncarnationHash, } from "../utils/project-incarnation.js";
+import { ClientValidationError, DataikuError, type DataikuErrorCategory } from "../errors.js";
+import { projectIncarnationHash } from "../utils/project-incarnation.js";
 import {
 	compareStrings,
 	SHA256_HEX_PATTERN,
@@ -18,7 +18,7 @@ import {
 	parseAppTileEdit,
 	parseAppTileExpectHash,
 } from "./app-tiles.js";
-import { BaseResource, } from "./base.js";
+import { BaseResource } from "./base.js";
 
 export interface AppListItem extends Record<string, unknown> {
 	appId?: string;
@@ -62,9 +62,9 @@ export type AppManifestReferenceKind = "scenario" | "folder" | "variable";
  * objects are never treated as references.
  */
 export const APP_MANIFEST_REFERENCE_KEYS: Record<AppManifestReferenceKind, string[]> = {
-	scenario: ["SCENARIO_RUN.scenarioId",],
-	folder: ["DOWNLOAD_MANAGED_FOLDER_FILE.folderId",],
-	variable: ["PROJECT_VARIABLES_EDIT.params[].name",],
+	scenario: ["SCENARIO_RUN.scenarioId"],
+	folder: ["DOWNLOAD_MANAGED_FOLDER_FILE.folderId"],
+	variable: ["PROJECT_VARIABLES_EDIT.params[].name"],
 };
 
 export interface AppManifestReference {
@@ -174,10 +174,7 @@ export const APP_MANIFEST_CONCURRENCY_CONTROL = "client-side-non-atomic-stale-re
 export type AppManifestConcurrencyControl = typeof APP_MANIFEST_CONCURRENCY_CONTROL;
 
 export type AppManifestVersionWriteOutcome =
-	| "persisted"
-	| "dry-run"
-	| "unchanged"
-	| "indeterminate";
+	"persisted" | "dry-run" | "unchanged" | "indeterminate";
 
 export interface AppManifestVersionWriteFailure {
 	/** Sanitized summary; never echoes response bodies or secrets. */
@@ -191,7 +188,7 @@ export interface AppManifestVersionWriteResult {
 	projectKey: string;
 	projectAppType: string | null;
 	/** Fields the caller asked to set; null means "left untouched". */
-	requested: { version: string | null; versionNotes: string | null; };
+	requested: { version: string | null; versionNotes: string | null };
 	/** True when the desired manifest differs from the manifest that was read. */
 	changed: boolean;
 	dryRun: boolean;
@@ -244,20 +241,20 @@ const SECTION_TITLE_PATH = /^\$\["homepageSections"\]\[\d+\]\["title"\]$/;
 const TILE_DEFAULT_PATH =
 	/^\$\["homepageSections"\]\[(\d+)\]\["tiles"\]\[(\d+)\](?:\["envSelection"\]|\["params"\]\[(\d+)\]\["allowDuplicates"\])$/;
 
-function sectionTitlePath(index: number,): string {
+function sectionTitlePath(index: number): string {
 	return `$["homepageSections"][${index}]["title"]`;
 }
 
 /** Paths of every `homepageSections[i].title` the manifest carries. */
-function sectionTitlePaths(manifest: Record<string, unknown>,): string[] {
+function sectionTitlePaths(manifest: Record<string, unknown>): string[] {
 	const sections = manifest["homepageSections"];
-	if (!Array.isArray(sections,)) return [];
+	if (!Array.isArray(sections)) return [];
 	const paths: string[] = [];
-	sections.forEach((section, index,) => {
-		if (isPlainRecord(section,) && Object.hasOwn(section, "title",)) {
-			paths.push(sectionTitlePath(index,),);
+	sections.forEach((section, index) => {
+		if (isPlainRecord(section) && Object.hasOwn(section, "title")) {
+			paths.push(sectionTitlePath(index));
 		}
-	},);
+	});
 	return paths;
 }
 
@@ -270,24 +267,27 @@ function sectionTitlePaths(manifest: Record<string, unknown>,): string[] {
 function expectedAfterSectionTitleDrop(
 	desired: Record<string, unknown>,
 	after: Record<string, unknown>,
-): { expected: Record<string, unknown>; normalizedFields: string[]; } {
+): { expected: Record<string, unknown>; normalizedFields: string[] } {
 	const sections = desired["homepageSections"];
 	const afterSections = after["homepageSections"];
-	if (!Array.isArray(sections,) || !Array.isArray(afterSections,)) {
-		return { expected: desired, normalizedFields: [], };
+	if (!Array.isArray(sections) || !Array.isArray(afterSections)) {
+		return { expected: desired, normalizedFields: [] };
 	}
 	const normalizedFields: string[] = [];
-	const expectedSections = sections.map((section, index,) => {
+	const expectedSections = sections.map((section, index) => {
 		const afterSection = afterSections[index];
 		if (
-			!isPlainRecord(section,) || !Object.hasOwn(section, "title",)
-			|| !isPlainRecord(afterSection,) || Object.hasOwn(afterSection, "title",)
-		) return section;
-		normalizedFields.push(sectionTitlePath(index,),);
+			!isPlainRecord(section) ||
+			!Object.hasOwn(section, "title") ||
+			!isPlainRecord(afterSection) ||
+			Object.hasOwn(afterSection, "title")
+		)
+			return section;
+		normalizedFields.push(sectionTitlePath(index));
 		const { title: _dropped, ...rest } = section;
 		return rest;
-	},);
-	return { expected: { ...desired, homepageSections: expectedSections, }, normalizedFields, };
+	});
+	return { expected: { ...desired, homepageSections: expectedSections }, normalizedFields };
 }
 
 /**
@@ -296,35 +296,38 @@ function expectedAfterSectionTitleDrop(
  * diff (or none at all) and is never treated as a normalization.
  */
 function isDssSaveDefault(
-	{ path, kind, template, }: AppManifestPathDifference,
+	{ path, kind, template }: AppManifestPathDifference,
 	live: Record<string, unknown>,
 	submitted: Record<string, unknown>,
 ): boolean {
 	if (kind !== "removed") return false;
-	const match = TILE_DEFAULT_PATH.exec(path,);
+	const match = TILE_DEFAULT_PATH.exec(path);
 	if (!match) return false;
-	const [, sectionIndex, tileIndex, paramIndex,] = match;
-	const getTile = (manifest: Record<string, unknown>,): Record<string, unknown> | undefined => {
+	const [, sectionIndex, tileIndex, paramIndex] = match;
+	const getTile = (manifest: Record<string, unknown>): Record<string, unknown> | undefined => {
 		const sections = manifest["homepageSections"];
-		const section: unknown = Array.isArray(sections,) ? sections[Number(sectionIndex,)] : undefined;
-		const tiles = isPlainRecord(section,) ? section["tiles"] : undefined;
-		const tile: unknown = Array.isArray(tiles,) ? tiles[Number(tileIndex,)] : undefined;
-		return isPlainRecord(tile,) && tile["type"] === "PROJECT_VARIABLES_EDIT" ? tile : undefined;
+		const section: unknown = Array.isArray(sections) ? sections[Number(sectionIndex)] : undefined;
+		const tiles = isPlainRecord(section) ? section["tiles"] : undefined;
+		const tile: unknown = Array.isArray(tiles) ? tiles[Number(tileIndex)] : undefined;
+		return isPlainRecord(tile) && tile["type"] === "PROJECT_VARIABLES_EDIT" ? tile : undefined;
 	};
-	const liveTile = getTile(live,);
-	const submittedTile = getTile(submitted,);
+	const liveTile = getTile(live);
+	const submittedTile = getTile(submitted);
 	if (!liveTile || !submittedTile) return false;
 	if (paramIndex === undefined) {
-		return isPlainRecord(template,) && Object.keys(template,).length === 1
-			&& template["envMode"] === "INHERIT";
+		return (
+			isPlainRecord(template) &&
+			Object.keys(template).length === 1 &&
+			template["envMode"] === "INHERIT"
+		);
 	}
 	if (template !== true) return false;
-	const isStringParam = (tile: Record<string, unknown>,): boolean => {
+	const isStringParam = (tile: Record<string, unknown>): boolean => {
 		const params = tile["params"];
-		const param: unknown = Array.isArray(params,) ? params[Number(paramIndex,)] : undefined;
-		return isPlainRecord(param,) && param["type"] === "STRING";
+		const param: unknown = Array.isArray(params) ? params[Number(paramIndex)] : undefined;
+		return isPlainRecord(param) && param["type"] === "STRING";
 	};
-	return isStringParam(liveTile,) && isStringParam(submittedTile,);
+	return isStringParam(liveTile) && isStringParam(submittedTile);
 }
 
 /** Compact proof of a guarded manifest save, never a copy of the manifest. */
@@ -397,17 +400,14 @@ interface AppManifestSaveOutcome {
  * projects. Every other field, including version markers and unknown fields,
  * remains governed and is compared.
  */
-const APP_MANIFEST_COMPARE_OMITTED_FIELDS = [
-	"projectKey",
-	"projectAppType",
-] as const;
+const APP_MANIFEST_COMPARE_OMITTED_FIELDS = ["projectKey", "projectAppType"] as const;
 
-function isPlainRecord(value: unknown,): value is Record<string, unknown> {
-	return value !== null && typeof value === "object" && !Array.isArray(value,);
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function propertyPath(path: string, key: string,): string {
-	return `${path}[${JSON.stringify(key,)}]`;
+function propertyPath(path: string, key: string): string {
+	return `${path}[${JSON.stringify(key)}]`;
 }
 
 /**
@@ -422,11 +422,11 @@ function collectReferenceValue(
 	key: string,
 	kind: AppManifestReferenceKind,
 	references: AppManifestReference[],
-	issues: Array<{ kind: AppManifestReferenceKind; issue: AppManifestIssue; }>,
+	issues: Array<{ kind: AppManifestReferenceKind; issue: AppManifestIssue }>,
 ): void {
-	const plural = key.endsWith("Ids",) || key.endsWith("Names",);
+	const plural = key.endsWith("Ids") || key.endsWith("Names");
 	const expected = plural ? "an array of non-empty strings" : "a non-empty string";
-	const malformed = (issuePath = path,): void => {
+	const malformed = (issuePath = path): void => {
 		issues.push({
 			kind,
 			issue: {
@@ -434,17 +434,17 @@ function collectReferenceValue(
 				path: issuePath,
 				message: `Reference key "${key}" must hold ${expected}.`,
 			},
-		},);
+		});
 	};
 	if (!plural) {
 		if (typeof value === "string" && value.length > 0) {
-			references.push({ kind, path, value, exists: false, },);
+			references.push({ kind, path, value, exists: false });
 		} else {
 			malformed();
 		}
 		return;
 	}
-	if (!Array.isArray(value,)) {
+	if (!Array.isArray(value)) {
 		malformed();
 		return;
 	}
@@ -452,18 +452,18 @@ function collectReferenceValue(
 		const item = value[i];
 		const itemPath = `${path}[${i}]`;
 		if (typeof item === "string" && item.length > 0) {
-			references.push({ kind, path: itemPath, value: item, exists: false, },);
+			references.push({ kind, path: itemPath, value: item, exists: false });
 		} else {
-			malformed(itemPath,);
+			malformed(itemPath);
 		}
 	}
 }
 
-function omitRootFields(value: unknown, omitted: readonly string[],): unknown {
-	if (!isPlainRecord(value,)) return value;
-	const result = Object.create(null,) as Record<string, unknown>;
-	for (const key of Object.keys(value,)) {
-		if (omitted.includes(key,)) continue;
+function omitRootFields(value: unknown, omitted: readonly string[]): unknown {
+	if (!isPlainRecord(value)) return value;
+	const result = Object.create(null) as Record<string, unknown>;
+	for (const key of Object.keys(value)) {
+		if (omitted.includes(key)) continue;
 		result[key] = value[key];
 	}
 	return result;
@@ -486,11 +486,11 @@ function manifestVersionState(
 		projectAppType,
 		version: typeof manifest["version"] === "string" ? manifest["version"] : null,
 		versionNotes: typeof manifest["versionNotes"] === "string" ? manifest["versionNotes"] : null,
-		manifestHash: stableHash(manifest,),
+		manifestHash: stableHash(manifest),
 	};
 }
 
-function manifestAppId(manifest: Record<string, unknown>,): string | null {
+function manifestAppId(manifest: Record<string, unknown>): string | null {
 	return typeof manifest["id"] === "string" ? manifest["id"] : null;
 }
 
@@ -499,42 +499,42 @@ function diffValues(
 	instance: unknown,
 	path: string,
 ): AppManifestPathDifference[] {
-	if (isPlainRecord(template,) && isPlainRecord(instance,)) {
-		const keys = Array.from(
-			new Set([...Object.keys(template,), ...Object.keys(instance,),],),
-		).sort(compareStrings,);
+	if (isPlainRecord(template) && isPlainRecord(instance)) {
+		const keys = Array.from(new Set([...Object.keys(template), ...Object.keys(instance)])).sort(
+			compareStrings,
+		);
 		const differences: AppManifestPathDifference[] = [];
 		for (const key of keys) {
-			const childPath = propertyPath(path, key,);
-			const inTemplate = Object.prototype.hasOwnProperty.call(template, key,);
-			const inInstance = Object.prototype.hasOwnProperty.call(instance, key,);
+			const childPath = propertyPath(path, key);
+			const inTemplate = Object.prototype.hasOwnProperty.call(template, key);
+			const inInstance = Object.prototype.hasOwnProperty.call(instance, key);
 			if (inTemplate && !inInstance) {
-				differences.push({ path: childPath, kind: "removed", template: template[key], },);
+				differences.push({ path: childPath, kind: "removed", template: template[key] });
 			} else if (!inTemplate && inInstance) {
-				differences.push({ path: childPath, kind: "added", instance: instance[key], },);
+				differences.push({ path: childPath, kind: "added", instance: instance[key] });
 			} else {
-				differences.push(...diffValues(template[key], instance[key], childPath,),);
+				differences.push(...diffValues(template[key], instance[key], childPath));
 			}
 		}
 		return differences;
 	}
-	if (Array.isArray(template,) && Array.isArray(instance,)) {
+	if (Array.isArray(template) && Array.isArray(instance)) {
 		const differences: AppManifestPathDifference[] = [];
-		const length = Math.max(template.length, instance.length,);
+		const length = Math.max(template.length, instance.length);
 		for (let i = 0; i < length; i++) {
 			const childPath = `${path}[${i}]`;
 			if (i >= template.length) {
-				differences.push({ path: childPath, kind: "added", instance: instance[i], },);
+				differences.push({ path: childPath, kind: "added", instance: instance[i] });
 			} else if (i >= instance.length) {
-				differences.push({ path: childPath, kind: "removed", template: template[i], },);
+				differences.push({ path: childPath, kind: "removed", template: template[i] });
 			} else {
-				differences.push(...diffValues(template[i], instance[i], childPath,),);
+				differences.push(...diffValues(template[i], instance[i], childPath));
 			}
 		}
 		return differences;
 	}
-	if (stableJson(template,) === stableJson(instance,)) return [];
-	return [{ path, kind: "changed", template, instance, },];
+	if (stableJson(template) === stableJson(instance)) return [];
+	return [{ path, kind: "changed", template, instance }];
 }
 
 const APP_MANIFEST_WRITE_INDETERMINATE_REMEDIATION =
@@ -554,7 +554,7 @@ function manifestVersionWriteErrorSummary(
 		};
 	}
 	return {
-		error: error instanceof Error ? error.message : String(error,),
+		error: error instanceof Error ? error.message : String(error),
 		errorStatus: null,
 		errorCategory: null,
 		remediation,
@@ -562,19 +562,21 @@ function manifestVersionWriteErrorSummary(
 }
 
 /** Definitive 4xx rejections keep their classification; anything else leaves the write unobservable. */
-function isDefinitiveWriteRejection(error: unknown,): boolean {
-	return error instanceof DataikuError
-		&& !error.retryable
-		&& error.category !== "unknown"
-		&& error.status >= 400
-		&& error.status < 500;
+function isDefinitiveWriteRejection(error: unknown): boolean {
+	return (
+		error instanceof DataikuError &&
+		!error.retryable &&
+		error.category !== "unknown" &&
+		error.status >= 400 &&
+		error.status < 500
+	);
 }
 
 function indeterminateManifestVersionWriteResult(
 	pk: string,
 	before: AppManifestVersionState,
 	desired: AppManifestVersionState,
-	requested: { version: string | null; versionNotes: string | null; },
+	requested: { version: string | null; versionNotes: string | null },
 	error: unknown,
 ): AppManifestVersionWriteResult {
 	return {
@@ -589,52 +591,52 @@ function indeterminateManifestVersionWriteResult(
 		desired,
 		after: null,
 		concurrencyControl: APP_MANIFEST_CONCURRENCY_CONTROL,
-		error: manifestVersionWriteErrorSummary(error,),
+		error: manifestVersionWriteErrorSummary(error),
 	};
 }
 export class ApplicationsResource extends BaseResource {
 	/** List all Dataiku Apps. */
 	async listApps(): Promise<AppListItem[]> {
-		return this.client.get<AppListItem[]>("/public/api/apps/",);
+		return this.client.get<AppListItem[]>("/public/api/apps/");
 	}
 
 	/** Get the manifest for a Dataiku App template. */
-	async getAppManifest(appId: string,): Promise<Record<string, unknown>> {
+	async getAppManifest(appId: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/apps/${encodeURIComponent(appId,)}/`,
+			`/public/api/apps/${encodeURIComponent(appId)}/`,
 		);
 	}
 
 	/** List instances created from a Dataiku App template. */
-	async listInstances(appId: string,): Promise<AppInstanceRef[]> {
+	async listInstances(appId: string): Promise<AppInstanceRef[]> {
 		return this.client.get<AppInstanceRef[]>(
-			`/public/api/apps/${encodeURIComponent(appId,)}/instances/`,
+			`/public/api/apps/${encodeURIComponent(appId)}/instances/`,
 		);
 	}
 
 	/** Create an instance from a Dataiku App template. */
-	async createInstance(appId: string, body: Record<string, unknown>,): Promise<AppInstanceRef> {
+	async createInstance(appId: string, body: Record<string, unknown>): Promise<AppInstanceRef> {
 		return this.client.post<AppInstanceRef>(
-			`/public/api/apps/${encodeURIComponent(appId,)}/instances`,
+			`/public/api/apps/${encodeURIComponent(appId)}/instances`,
 			body,
 		);
 	}
 
 	/** Get the manifest for an app instance project. */
-	async getInstanceManifest(projectKey?: string,): Promise<Record<string, unknown>> {
+	async getInstanceManifest(projectKey?: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/app-manifest`,
+			`/public/api/projects/${this.enc(projectKey)}/app-manifest`,
 		);
 	}
 
-	private async getProjectDetails(projectKey: string,): Promise<Record<string, unknown>> {
+	private async getProjectDetails(projectKey: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${encodeURIComponent(projectKey,)}/`,
+			`/public/api/projects/${encodeURIComponent(projectKey)}/`,
 		);
 	}
 
-	private async getProjectAppType(projectKey: string,): Promise<string | undefined> {
-		const details = await this.getProjectDetails(projectKey,);
+	private async getProjectAppType(projectKey: string): Promise<string | undefined> {
+		const details = await this.getProjectDetails(projectKey);
 		return typeof details.projectAppType === "string" ? details.projectAppType : undefined;
 	}
 
@@ -654,7 +656,7 @@ export class ApplicationsResource extends BaseResource {
 			projectAppType === "APP_INSTANCE"
 				? "Save against the Dataiku App template project instead; existing classic app-instance manifests are read-only through this endpoint."
 				: "Convert the project to a Dataiku App template before saving its manifest.",
-			{ projectAppType: projectAppType ?? null, projectKey, },
+			{ projectAppType: projectAppType ?? null, projectKey },
 		);
 	}
 
@@ -668,7 +670,7 @@ export class ApplicationsResource extends BaseResource {
 		manifest: Record<string, unknown>,
 		projectKey?: string,
 	): Promise<void> {
-		const { result, cause, } = await this.saveManifestGuarded({ manifest, }, {}, projectKey,);
+		const { result, cause } = await this.saveManifestGuarded({ manifest }, {}, projectKey);
 		if (result.outcome === "indeterminate") throw cause;
 	}
 
@@ -689,7 +691,7 @@ export class ApplicationsResource extends BaseResource {
 		options: AppManifestSaveOptions = {},
 		projectKey?: string,
 	): Promise<AppManifestSaveResult> {
-		return (await this.saveManifestGuarded({ manifest, }, options, projectKey,)).result;
+		return (await this.saveManifestGuarded({ manifest }, options, projectKey)).result;
 	}
 
 	/** Insert a tile into an app template's homepage, optionally appending a section. */
@@ -698,7 +700,7 @@ export class ApplicationsResource extends BaseResource {
 		options: AppTileWriteOptions,
 		projectKey?: string,
 	): Promise<AppTileWriteResult> {
-		return this.editAppTile("add", input, options, projectKey,);
+		return this.editAppTile("add", input, options, projectKey);
 	}
 
 	/** Replace the supplied top-level fields on one tile without replacing the tile. */
@@ -707,7 +709,7 @@ export class ApplicationsResource extends BaseResource {
 		options: AppTileWriteOptions,
 		projectKey?: string,
 	): Promise<AppTileWriteResult> {
-		return this.editAppTile("update", input, options, projectKey,);
+		return this.editAppTile("update", input, options, projectKey);
 	}
 
 	/** Move one tile to its final position within or across existing sections. */
@@ -716,7 +718,7 @@ export class ApplicationsResource extends BaseResource {
 		options: AppTileWriteOptions,
 		projectKey?: string,
 	): Promise<AppTileWriteResult> {
-		return this.editAppTile("move", input, options, projectKey,);
+		return this.editAppTile("move", input, options, projectKey);
 	}
 
 	/** Remove one homepage tile, keeping its section. */
@@ -725,7 +727,7 @@ export class ApplicationsResource extends BaseResource {
 		options: AppTileWriteOptions,
 		projectKey?: string,
 	): Promise<AppTileWriteResult> {
-		return this.editAppTile("remove", input, options, projectKey,);
+		return this.editAppTile("remove", input, options, projectKey);
 	}
 
 	private async editAppTile(
@@ -734,50 +736,50 @@ export class ApplicationsResource extends BaseResource {
 		options: AppTileWriteOptions,
 		projectKey?: string,
 	): Promise<AppTileWriteResult> {
-		const edit = parseAppTileEdit(operation, input,);
-		const expectHash = parseAppTileExpectHash(options?.expectHash,);
+		const edit = parseAppTileEdit(operation, input);
+		const expectHash = parseAppTileExpectHash(options?.expectHash);
 		let summary!: AppTileEditSummary;
-		const { result, } = await this.saveManifestGuarded(
+		const { result } = await this.saveManifestGuarded(
 			{
-				derive: live => {
+				derive: (live) => {
 					// Derive the edit from the very same read whose hash was checked.
-					const applied = applyAppTileEdit(live, edit,);
+					const applied = applyAppTileEdit(live, edit);
 					summary = applied.summary;
 					return applied.manifest;
 				},
 			},
-			{ expectHash, dryRun: options.dryRun, },
+			{ expectHash, dryRun: options.dryRun },
 			projectKey,
 		);
-		return { ...result, ...summary, };
+		return { ...result, ...summary };
 	}
 
 	private async saveManifestGuarded(
 		source:
-			| { manifest: Record<string, unknown>; }
-			| { derive: (live: Record<string, unknown>,) => Record<string, unknown>; },
+			| { manifest: Record<string, unknown> }
+			| { derive: (live: Record<string, unknown>) => Record<string, unknown> },
 		options: AppManifestSaveOptions,
 		projectKey?: string,
 	): Promise<AppManifestSaveOutcome> {
-		const pk = this.resolveProjectKey(projectKey,);
-		if ("manifest" in source && !isPlainRecord(source.manifest,)) {
+		const pk = this.resolveProjectKey(projectKey);
+		if ("manifest" in source && !isPlainRecord(source.manifest)) {
 			throw new ClientValidationError(
 				"App manifest must be a JSON object.",
 				"validation_failed",
 				"Supply the full manifest object (`manifest` from `dss app manifest-snapshot`).",
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
 		const expectHash = options.expectHash;
 		if (
-			expectHash !== undefined
-			&& (typeof expectHash !== "string" || !SHA256_HEX_PATTERN.test(expectHash,))
+			expectHash !== undefined &&
+			(typeof expectHash !== "string" || !SHA256_HEX_PATTERN.test(expectHash))
 		) {
 			throw new ClientValidationError(
 				"Expected manifest hash must be a 64-character SHA-256 hex digest.",
 				"validation_failed",
 				"Use the manifestHash value returned by manifest-snapshot or manifest-version.",
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
 		if (options.dryRun !== undefined && typeof options.dryRun !== "boolean") {
@@ -785,13 +787,13 @@ export class ApplicationsResource extends BaseResource {
 				"Dry-run flag must be a boolean.",
 				"validation_failed",
 				undefined,
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
 		const dryRun = options.dryRun === true;
 
-		const { manifest: live, state: before, } = await this.readManifestVersion(pk,);
-		this.requireAppTemplateForManifestSave(pk, before.projectAppType,);
+		const { manifest: live, state: before } = await this.readManifestVersion(pk);
+		this.requireAppTemplateForManifestSave(pk, before.projectAppType);
 		if (expectHash !== undefined && expectHash.toLowerCase() !== before.manifestHash) {
 			throw new ClientValidationError(
 				`The app manifest for project ${pk} changed since it was read.`,
@@ -804,41 +806,40 @@ export class ApplicationsResource extends BaseResource {
 				},
 			);
 		}
-		const manifest = "manifest" in source ? source.manifest : source.derive(live,);
-		const validation = await this.validateAppManifest(manifest, pk,);
+		const manifest = "manifest" in source ? source.manifest : source.derive(live);
+		const validation = await this.validateAppManifest(manifest, pk);
 		if (!validation.valid) {
 			throw new ClientValidationError(
 				`The app manifest for project ${pk} has invalid or missing references.`,
 				"validation_failed",
 				"Fix the listed references (scenarios, managed folders, project variables) before saving.",
-				{ projectKey: pk, errors: validation.errors, checks: validation.checks, },
+				{ projectKey: pk, errors: validation.errors, checks: validation.checks },
 			);
 		}
 
 		const omitted = APP_MANIFEST_COMPARE_OMITTED_FIELDS;
 		// Both inputs are plain records (validated above / read from DSS).
-		const desiredComparable = omitRootFields(manifest, omitted,) as Record<string, unknown>;
-		const liveComparable = omitRootFields(live, omitted,) as Record<string, unknown>;
+		const desiredComparable = omitRootFields(manifest, omitted) as Record<string, unknown>;
+		const liveComparable = omitRootFields(live, omitted) as Record<string, unknown>;
 		const liveDefaults: string[] = [];
 		let changed = false;
 		const differences: AppManifestSaveDifference[] = diffValues(
 			liveComparable,
 			desiredComparable,
 			"$",
-		)
-			.map((difference,) => {
-				const { path, kind, template, instance, } = difference;
-				const dssDropsOnSave = kind === "added" && SECTION_TITLE_PATH.test(path,);
-				if (isDssSaveDefault(difference, liveComparable, desiredComparable,)) liveDefaults.push(path,);
-				else if (!dssDropsOnSave) changed = true;
-				return {
-					path,
-					kind,
-					...(kind === "added" ? {} : { before: template, }),
-					...(kind === "removed" ? {} : { after: instance, }),
-					...(dssDropsOnSave ? { dssDropsOnSave: true, } : {}),
-				};
-			},);
+		).map((difference) => {
+			const { path, kind, template, instance } = difference;
+			const dssDropsOnSave = kind === "added" && SECTION_TITLE_PATH.test(path);
+			if (isDssSaveDefault(difference, liveComparable, desiredComparable)) liveDefaults.push(path);
+			else if (!dssDropsOnSave) changed = true;
+			return {
+				path,
+				kind,
+				...(kind === "added" ? {} : { before: template }),
+				...(kind === "removed" ? {} : { after: instance }),
+				...(dssDropsOnSave ? { dssDropsOnSave: true } : {}),
+			};
+		});
 		const base: Omit<
 			AppManifestSaveResult,
 			"persisted" | "outcome" | "afterHash" | "putAttempts" | "normalizedFields" | "verification"
@@ -849,7 +850,7 @@ export class ApplicationsResource extends BaseResource {
 			dryRun,
 			beforeHash: before.manifestHash,
 			desiredHash: validation.manifestHash,
-			omittedFields: [...omitted,],
+			omittedFields: [...omitted],
 			differences,
 			concurrencyControl: APP_MANIFEST_CONCURRENCY_CONTROL,
 		};
@@ -858,16 +859,20 @@ export class ApplicationsResource extends BaseResource {
 				result: {
 					...base,
 					persisted: false,
-					normalizedFields: [...sectionTitlePaths(desiredComparable,), ...liveDefaults,],
+					normalizedFields: [...sectionTitlePaths(desiredComparable), ...liveDefaults],
 					outcome: dryRun ? "dry-run" : "unchanged",
 					afterHash: before.manifestHash,
 					putAttempts: 0,
-					verification: { appId: manifestAppId(live,), verified: !dryRun, checks: validation.checks, },
+					verification: {
+						appId: manifestAppId(live),
+						verified: !dryRun,
+						checks: validation.checks,
+					},
 				},
 			};
 		}
 
-		const indeterminate = (cause: unknown,): AppManifestSaveOutcome => ({
+		const indeterminate = (cause: unknown): AppManifestSaveOutcome => ({
 			result: {
 				...base,
 				persisted: null,
@@ -875,40 +880,41 @@ export class ApplicationsResource extends BaseResource {
 				outcome: "indeterminate",
 				afterHash: null,
 				putAttempts: 1,
-				error: manifestVersionWriteErrorSummary(cause, APP_MANIFEST_SAVE_INDETERMINATE_REMEDIATION,),
-				verification: { appId: manifestAppId(live,), verified: null, checks: validation.checks, },
+				error: manifestVersionWriteErrorSummary(cause, APP_MANIFEST_SAVE_INDETERMINATE_REMEDIATION),
+				verification: { appId: manifestAppId(live), verified: null, checks: validation.checks },
 			},
 			cause,
 		});
 		try {
 			await this.client.putVoidOnce(
-				`/public/api/projects/${encodeURIComponent(pk,)}/app-manifest`,
+				`/public/api/projects/${encodeURIComponent(pk)}/app-manifest`,
 				manifest,
 			);
 		} catch (error) {
-			if (isDefinitiveWriteRejection(error,)) throw error;
-			return indeterminate(error,);
+			if (isDefinitiveWriteRejection(error)) throw error;
+			return indeterminate(error);
 		}
-		let after: { manifest: Record<string, unknown>; state: AppManifestVersionState; };
+		let after: { manifest: Record<string, unknown>; state: AppManifestVersionState };
 		try {
-			after = await this.readManifestVersion(pk,);
+			after = await this.readManifestVersion(pk);
 		} catch (error) {
-			return indeterminate(error,);
+			return indeterminate(error);
 		}
 		// DSS drops `homepageSections[].title` and adds known PROJECT_VARIABLES_EDIT
 		// defaults on save. Only those exact rewrites are tolerated, where the
 		// readback shows them; any other missing, added or changed content
 		// (a different title, a non-default envSelection, anything else) still
 		// fails the comparison.
-		const afterComparable = omitRootFields(after.manifest, omitted,) as Record<string, unknown>;
-		const titleDrop = expectedAfterSectionTitleDrop(desiredComparable, afterComparable,);
+		const afterComparable = omitRootFields(after.manifest, omitted) as Record<string, unknown>;
+		const titleDrop = expectedAfterSectionTitleDrop(desiredComparable, afterComparable);
 		const normalizedFields = titleDrop.normalizedFields;
-		const unexpected = stableJson(afterComparable,) !== stableJson(titleDrop.expected,)
-			&& diffValues(afterComparable, titleDrop.expected, "$",).some((difference,) => {
-				if (!isDssSaveDefault(difference, afterComparable, titleDrop.expected,)) return true;
-				normalizedFields.push(difference.path,);
+		const unexpected =
+			stableJson(afterComparable) !== stableJson(titleDrop.expected) &&
+			diffValues(afterComparable, titleDrop.expected, "$").some((difference) => {
+				if (!isDssSaveDefault(difference, afterComparable, titleDrop.expected)) return true;
+				normalizedFields.push(difference.path);
 				return false;
-			},);
+			});
 		if (unexpected) {
 			throw new ClientValidationError(
 				`Saving the app manifest for project ${pk} did not persist the submitted manifest.`,
@@ -933,7 +939,7 @@ export class ApplicationsResource extends BaseResource {
 				putAttempts: 1,
 				normalizedFields,
 				verification: {
-					appId: manifestAppId(after.manifest,),
+					appId: manifestAppId(after.manifest),
 					verified: true,
 					checks: validation.checks,
 				},
@@ -948,21 +954,22 @@ export class ApplicationsResource extends BaseResource {
 	 */
 	private async readManifestVersion(
 		projectKey?: string,
-	): Promise<{ manifest: Record<string, unknown>; state: AppManifestVersionState; }> {
-		const pk = this.resolveProjectKey(projectKey,);
-		const manifest = await this.getInstanceManifest(pk,);
-		if (!isPlainRecord(manifest,)) {
+	): Promise<{ manifest: Record<string, unknown>; state: AppManifestVersionState }> {
+		const pk = this.resolveProjectKey(projectKey);
+		const manifest = await this.getInstanceManifest(pk);
+		if (!isPlainRecord(manifest)) {
 			throw new ClientValidationError(
 				`The app-manifest endpoint for project ${pk} did not return a JSON object.`,
 				"validation_failed",
 				"Confirm the project is a Dataiku App template or app instance and that no proxy rewrote the response.",
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
-		const projectAppType = typeof manifest["projectAppType"] === "string"
-			? manifest["projectAppType"]
-			: (await this.getProjectAppType(pk,)) ?? null;
-		return { manifest, state: manifestVersionState(pk, projectAppType, manifest,), };
+		const projectAppType =
+			typeof manifest["projectAppType"] === "string"
+				? manifest["projectAppType"]
+				: ((await this.getProjectAppType(pk)) ?? null);
+		return { manifest, state: manifestVersionState(pk, projectAppType, manifest) };
 	}
 
 	/**
@@ -970,15 +977,15 @@ export class ApplicationsResource extends BaseResource {
 	 * templates and app instances alike: instance verification compares an
 	 * instance's inherited `version` against its template.
 	 */
-	async getManifestVersion(projectKey?: string,): Promise<AppManifestVersionState> {
-		const { state, } = await this.readManifestVersion(projectKey,);
+	async getManifestVersion(projectKey?: string): Promise<AppManifestVersionState> {
+		const { state } = await this.readManifestVersion(projectKey);
 		return state;
 	}
 
 	/** Read a full app manifest and the matching hash, version state, and app id. */
-	async getManifestSnapshot(projectKey?: string,): Promise<AppManifestSnapshot> {
-		const { manifest, state, } = await this.readManifestVersion(projectKey,);
-		return { ...state, appId: manifestAppId(manifest,), manifest, };
+	async getManifestSnapshot(projectKey?: string): Promise<AppManifestSnapshot> {
+		const { manifest, state } = await this.readManifestVersion(projectKey);
+		return { ...state, appId: manifestAppId(manifest), manifest };
 	}
 
 	/**
@@ -1000,13 +1007,13 @@ export class ApplicationsResource extends BaseResource {
 		update: AppManifestVersionUpdate,
 		projectKey?: string,
 	): Promise<AppManifestVersionWriteResult> {
-		const pk = this.resolveProjectKey(projectKey,);
-		if (!isPlainRecord(update,)) {
+		const pk = this.resolveProjectKey(projectKey);
+		if (!isPlainRecord(update)) {
 			throw new ClientValidationError(
 				"App manifest version update must be an object.",
 				"validation_failed",
 				"Supply { version } and/or { versionNotes }.",
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
 		const requestedVersion = update.version;
@@ -1016,18 +1023,18 @@ export class ApplicationsResource extends BaseResource {
 				"No app-manifest version field was supplied.",
 				"validation_failed",
 				"Supply a version string, version notes, or both.",
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
 		if (
-			requestedVersion !== undefined
-			&& (typeof requestedVersion !== "string" || requestedVersion.trim() === "")
+			requestedVersion !== undefined &&
+			(typeof requestedVersion !== "string" || requestedVersion.trim() === "")
 		) {
 			throw new ClientValidationError(
 				"App manifest version must be a non-empty string.",
 				"validation_failed",
 				"Pass the version string DSS should display in the Application header, for example 1.2.0.",
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
 		if (requestedNotes !== undefined && typeof requestedNotes !== "string") {
@@ -1035,19 +1042,19 @@ export class ApplicationsResource extends BaseResource {
 				"App manifest version notes must be a string.",
 				"validation_failed",
 				"Pass release notes as text, or an empty string to clear them.",
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
 		const expectHash = update.expectHash;
 		if (
-			expectHash !== undefined
-			&& (typeof expectHash !== "string" || !SHA256_HEX_PATTERN.test(expectHash,))
+			expectHash !== undefined &&
+			(typeof expectHash !== "string" || !SHA256_HEX_PATTERN.test(expectHash))
 		) {
 			throw new ClientValidationError(
 				"Expected manifest hash must be a 64-character SHA-256 hex digest.",
 				"validation_failed",
 				"Use the manifestHash value returned by the manifest-version read.",
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
 		if (update.dryRun !== undefined && typeof update.dryRun !== "boolean") {
@@ -1055,13 +1062,13 @@ export class ApplicationsResource extends BaseResource {
 				"Dry-run flag must be a boolean.",
 				"validation_failed",
 				undefined,
-				{ projectKey: pk, },
+				{ projectKey: pk },
 			);
 		}
 		const dryRun = update.dryRun === true;
 
-		const { manifest, state: before, } = await this.readManifestVersion(pk,);
-		this.requireAppTemplateForManifestSave(pk, before.projectAppType,);
+		const { manifest, state: before } = await this.readManifestVersion(pk);
+		this.requireAppTemplateForManifestSave(pk, before.projectAppType);
 		if (expectHash !== undefined && expectHash.toLowerCase() !== before.manifestHash) {
 			throw new ClientValidationError(
 				`The app manifest for project ${pk} changed since it was read.`,
@@ -1075,10 +1082,10 @@ export class ApplicationsResource extends BaseResource {
 			);
 		}
 
-		const desiredManifest: Record<string, unknown> = { ...manifest, };
+		const desiredManifest: Record<string, unknown> = { ...manifest };
 		if (requestedVersion !== undefined) desiredManifest["version"] = requestedVersion;
 		if (requestedNotes !== undefined) desiredManifest["versionNotes"] = requestedNotes;
-		const desired = manifestVersionState(pk, before.projectAppType, desiredManifest,);
+		const desired = manifestVersionState(pk, before.projectAppType, desiredManifest);
 		const requested = {
 			version: requestedVersion ?? null,
 			versionNotes: requestedNotes ?? null,
@@ -1102,31 +1109,31 @@ export class ApplicationsResource extends BaseResource {
 
 		try {
 			await this.client.putVoid(
-				`/public/api/projects/${encodeURIComponent(pk,)}/app-manifest`,
+				`/public/api/projects/${encodeURIComponent(pk)}/app-manifest`,
 				desiredManifest,
 			);
 		} catch (error) {
 			// Definitive server rejections keep their normal DataikuError
 			// classification; everything else means the write outcome cannot
 			// be observed and is reported as indeterminate, never as success.
-			if (isDefinitiveWriteRejection(error,)) throw error;
-			return indeterminateManifestVersionWriteResult(pk, before, desired, requested, error,);
+			if (isDefinitiveWriteRejection(error)) throw error;
+			return indeterminateManifestVersionWriteResult(pk, before, desired, requested, error);
 		}
 		let afterManifest: Record<string, unknown>;
 		let after: AppManifestVersionState;
 		try {
-			const verification = await this.readManifestVersion(pk,);
+			const verification = await this.readManifestVersion(pk);
 			afterManifest = verification.manifest;
 			after = verification.state;
 		} catch (error) {
-			return indeterminateManifestVersionWriteResult(pk, before, desired, requested, error,);
+			return indeterminateManifestVersionWriteResult(pk, before, desired, requested, error);
 		}
-		if (stableJson(afterManifest,) !== stableJson(desiredManifest,)) {
+		if (stableJson(afterManifest) !== stableJson(desiredManifest)) {
 			throw new ClientValidationError(
 				`Saving the app-manifest version for project ${pk} did not persist the requested manifest.`,
 				"validation_failed",
 				"DSS rejected or rewrote the submitted manifest; re-read the manifest version before claiming any version change.",
-				{ projectKey: pk, before, desired, after, },
+				{ projectKey: pk, before, desired, after },
 			);
 		}
 		return {
@@ -1158,32 +1165,32 @@ export class ApplicationsResource extends BaseResource {
 		manifest: unknown,
 		projectKey?: string,
 	): Promise<AppManifestValidationResult> {
-		const pk = this.resolveProjectKey(projectKey,);
+		const pk = this.resolveProjectKey(projectKey);
 		const references: AppManifestReference[] = [];
-		const referenceIssues: Array<{ kind: AppManifestReferenceKind; issue: AppManifestIssue; }> = [];
+		const referenceIssues: Array<{ kind: AppManifestReferenceKind; issue: AppManifestIssue }> = [];
 		const rootIssues: AppManifestIssue[] = [];
 
-		if (!isPlainRecord(manifest,)) {
+		if (!isPlainRecord(manifest)) {
 			rootIssues.push({
 				code: "INVALID_MANIFEST_ROOT",
 				path: "$",
 				message: "App manifest root must be a JSON object.",
-			},);
+			});
 		} else {
 			const sections = manifest["homepageSections"];
-			if (Array.isArray(sections,)) {
+			if (Array.isArray(sections)) {
 				for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex += 1) {
 					const section = sections[sectionIndex];
-					if (!isPlainRecord(section,) || !Array.isArray(section["tiles"],)) continue;
+					if (!isPlainRecord(section) || !Array.isArray(section["tiles"])) continue;
 					const tiles = section["tiles"];
 					for (let tileIndex = 0; tileIndex < tiles.length; tileIndex += 1) {
 						const tile = tiles[tileIndex];
-						if (!isPlainRecord(tile,)) continue;
+						if (!isPlainRecord(tile)) continue;
 						const tilePath = `$["homepageSections"][${sectionIndex}]["tiles"][${tileIndex}]`;
 						if (tile["type"] === "SCENARIO_RUN") {
 							collectReferenceValue(
 								tile["scenarioId"],
-								propertyPath(tilePath, "scenarioId",),
+								propertyPath(tilePath, "scenarioId"),
 								"scenarioId",
 								"scenario",
 								references,
@@ -1193,7 +1200,7 @@ export class ApplicationsResource extends BaseResource {
 						if (tile["type"] === "DOWNLOAD_MANAGED_FOLDER_FILE") {
 							collectReferenceValue(
 								tile["folderId"],
-								propertyPath(tilePath, "folderId",),
+								propertyPath(tilePath, "folderId"),
 								"folderId",
 								"folder",
 								references,
@@ -1202,13 +1209,13 @@ export class ApplicationsResource extends BaseResource {
 						}
 						if (tile["type"] === "PROJECT_VARIABLES_EDIT") {
 							const params = tile["params"];
-							if (!Array.isArray(params,)) continue;
+							if (!Array.isArray(params)) continue;
 							for (let paramIndex = 0; paramIndex < params.length; paramIndex += 1) {
 								const param = params[paramIndex];
-								if (!isPlainRecord(param,)) continue;
+								if (!isPlainRecord(param)) continue;
 								collectReferenceValue(
 									param["name"],
-									`${propertyPath(tilePath, "params",)}[${paramIndex}]["name"]`,
+									`${propertyPath(tilePath, "params")}[${paramIndex}]["name"]`,
 									"name",
 									"variable",
 									references,
@@ -1224,18 +1231,18 @@ export class ApplicationsResource extends BaseResource {
 		const scenarioIds = new Set<string>();
 		const folderIds = new Set<string>();
 		const variableNames = new Set<string>();
-		if (references.some((r,) => r.kind === "scenario",)) {
-			const scenarios = await this.client.scenarios.list(pk,);
-			for (const scenario of scenarios) scenarioIds.add(scenario.id,);
+		if (references.some((r) => r.kind === "scenario")) {
+			const scenarios = await this.client.scenarios.list(pk);
+			for (const scenario of scenarios) scenarioIds.add(scenario.id);
 		}
-		if (references.some((r,) => r.kind === "folder",)) {
-			const folders = await this.client.folders.list(pk,);
-			for (const folder of folders) folderIds.add(folder.id,);
+		if (references.some((r) => r.kind === "folder")) {
+			const folders = await this.client.folders.list(pk);
+			for (const folder of folders) folderIds.add(folder.id);
 		}
-		if (references.some((r,) => r.kind === "variable",)) {
-			const variables = await this.client.variables.get(pk,);
-			for (const name of Object.keys({ ...variables.standard, ...variables.local, },)) {
-				variableNames.add(name,);
+		if (references.some((r) => r.kind === "variable")) {
+			const variables = await this.client.variables.get(pk);
+			for (const name of Object.keys({ ...variables.standard, ...variables.local })) {
+				variableNames.add(name);
 			}
 		}
 
@@ -1245,11 +1252,12 @@ export class ApplicationsResource extends BaseResource {
 			variable: "MISSING_VARIABLE",
 		};
 		for (const ref of references) {
-			const exists = ref.kind === "scenario"
-				? scenarioIds.has(ref.value,)
-				: ref.kind === "folder"
-				? folderIds.has(ref.value,)
-				: variableNames.has(ref.value,);
+			const exists =
+				ref.kind === "scenario"
+					? scenarioIds.has(ref.value)
+					: ref.kind === "folder"
+						? folderIds.has(ref.value)
+						: variableNames.has(ref.value);
 			ref.exists = exists;
 			if (!exists) {
 				referenceIssues.push({
@@ -1259,7 +1267,7 @@ export class ApplicationsResource extends BaseResource {
 						path: ref.path,
 						message: `${ref.kind} reference "${ref.value}" does not exist in project ${pk}.`,
 					},
-				},);
+				});
 			}
 		}
 
@@ -1268,43 +1276,44 @@ export class ApplicationsResource extends BaseResource {
 			folder: 1,
 			variable: 2,
 		};
-		references.sort((a, b,) => (
-			a.kind === b.kind ? compareStrings(a.path, b.path,) : kindOrder[a.kind] - kindOrder[b.kind]
-		),);
-		const errors = [...rootIssues, ...referenceIssues.map((e,) => e.issue,),].sort((a, b,) =>
-			compareStrings(a.path, b.path,) || compareStrings(a.code, b.code,),
+		references.sort((a, b) =>
+			a.kind === b.kind ? compareStrings(a.path, b.path) : kindOrder[a.kind] - kindOrder[b.kind],
+		);
+		const errors = [...rootIssues, ...referenceIssues.map((e) => e.issue)].sort(
+			(a, b) => compareStrings(a.path, b.path) || compareStrings(a.code, b.code),
 		);
 
 		const checks: AppManifestCheck[] = [];
 		if (rootIssues.length > 0) {
-			for (const kind of Object.keys(APP_MANIFEST_REFERENCE_KEYS,) as AppManifestReferenceKind[]) {
-				checks.push({ kind, status: "skipped", checked: 0, malformed: 0, missing: 0, },);
+			for (const kind of Object.keys(APP_MANIFEST_REFERENCE_KEYS) as AppManifestReferenceKind[]) {
+				checks.push({ kind, status: "skipped", checked: 0, malformed: 0, missing: 0 });
 			}
 		} else {
-			for (const kind of Object.keys(APP_MANIFEST_REFERENCE_KEYS,) as AppManifestReferenceKind[]) {
-				const kindReferences = references.filter((r,) => r.kind === kind,);
-				const malformed =
-					referenceIssues.filter((e,) => e.kind === kind && e.issue.code === "INVALID_REFERENCE_VALUE",)
-						.length;
-				const missing = kindReferences.filter((r,) => !r.exists,).length;
+			for (const kind of Object.keys(APP_MANIFEST_REFERENCE_KEYS) as AppManifestReferenceKind[]) {
+				const kindReferences = references.filter((r) => r.kind === kind);
+				const malformed = referenceIssues.filter(
+					(e) => e.kind === kind && e.issue.code === "INVALID_REFERENCE_VALUE",
+				).length;
+				const missing = kindReferences.filter((r) => !r.exists).length;
 				checks.push({
 					kind,
-					status: kindReferences.length === 0 && malformed === 0
-						? "skipped"
-						: malformed + missing > 0
-						? "failed"
-						: "ok",
+					status:
+						kindReferences.length === 0 && malformed === 0
+							? "skipped"
+							: malformed + missing > 0
+								? "failed"
+								: "ok",
 					checked: kindReferences.length,
 					malformed,
 					missing,
-				},);
+				});
 			}
 		}
 
 		return {
 			valid: errors.length === 0,
 			projectKey: pk,
-			manifestHash: stableHash(manifest,),
+			manifestHash: stableHash(manifest),
 			references,
 			checks,
 			errors,
@@ -1323,20 +1332,20 @@ export class ApplicationsResource extends BaseResource {
 		appId: string,
 		projectKey?: string,
 	): Promise<AppManifestComparisonResult> {
-		const pk = this.resolveProjectKey(projectKey,);
-		const [templateManifest, instanceManifest,] = await Promise.all([
-			this.getAppManifest(appId,),
-			this.getInstanceManifest(pk,),
-		],);
-		const omitted = [...APP_MANIFEST_COMPARE_OMITTED_FIELDS,];
-		const template = omitRootFields(templateManifest, omitted,);
-		const instance = omitRootFields(instanceManifest, omitted,);
-		const differences = diffValues(template, instance, "$",);
+		const pk = this.resolveProjectKey(projectKey);
+		const [templateManifest, instanceManifest] = await Promise.all([
+			this.getAppManifest(appId),
+			this.getInstanceManifest(pk),
+		]);
+		const omitted = [...APP_MANIFEST_COMPARE_OMITTED_FIELDS];
+		const template = omitRootFields(templateManifest, omitted);
+		const instance = omitRootFields(instanceManifest, omitted);
+		const differences = diffValues(template, instance, "$");
 		return {
 			appId,
 			projectKey: pk,
-			templateHash: stableHash(template,),
-			instanceHash: stableHash(instance,),
+			templateHash: stableHash(template),
+			instanceHash: stableHash(instance),
 			identical: differences.length === 0,
 			omittedFields: omitted,
 			differences,
@@ -1344,12 +1353,9 @@ export class ApplicationsResource extends BaseResource {
 	}
 
 	/** Delete an app instance project. */
-	async deleteInstance(
-		projectKey?: string,
-		options: DeleteAppInstanceOptions = {},
-	): Promise<void> {
+	async deleteInstance(projectKey?: string, options: DeleteAppInstanceOptions = {}): Promise<void> {
 		const expectedIncarnation = options.expectedProjectIncarnationHash;
-		if (expectedIncarnation !== undefined && !/^[0-9a-f]{64}$/.test(expectedIncarnation,)) {
+		if (expectedIncarnation !== undefined && !/^[0-9a-f]{64}$/.test(expectedIncarnation)) {
 			throw new ClientValidationError(
 				"expectedProjectIncarnationHash must be a 64-character lowercase SHA-256 hash.",
 				"validation_failed",
@@ -1357,7 +1363,7 @@ export class ApplicationsResource extends BaseResource {
 		}
 		let manifest: Record<string, unknown> | undefined;
 		try {
-			manifest = await this.getInstanceManifest(projectKey,);
+			manifest = await this.getInstanceManifest(projectKey);
 		} catch (error) {
 			// DSS answers the app-manifest probe with 400 "neither an app template nor an app
 			// instance" for ordinary projects; treat only that as "not an app instance". Rethrow
@@ -1368,13 +1374,14 @@ export class ApplicationsResource extends BaseResource {
 				throw error;
 			}
 		}
-		const pk = this.resolveProjectKey(projectKey,);
+		const pk = this.resolveProjectKey(projectKey);
 		let projectDetails: Record<string, unknown> | undefined;
-		const projectAppType = typeof manifest?.projectAppType === "string"
-			? manifest.projectAppType
-			: manifest
-			? (projectDetails = await this.getProjectDetails(pk,)).projectAppType
-			: undefined;
+		const projectAppType =
+			typeof manifest?.projectAppType === "string"
+				? manifest.projectAppType
+				: manifest
+					? (projectDetails = await this.getProjectDetails(pk)).projectAppType
+					: undefined;
 		if (projectAppType !== "APP_INSTANCE") {
 			throw new ClientValidationError(
 				"Only classic Dataiku App instance projects can be deleted through app delete-instance.",
@@ -1387,8 +1394,8 @@ export class ApplicationsResource extends BaseResource {
 			);
 		}
 		if (expectedIncarnation !== undefined) {
-			const details = projectDetails ?? await this.getProjectDetails(pk,);
-			const currentIncarnation = projectIncarnationHash(pk, details,);
+			const details = projectDetails ?? (await this.getProjectDetails(pk));
+			const currentIncarnation = projectIncarnationHash(pk, details);
 			if (currentIncarnation !== expectedIncarnation) {
 				throw new ClientValidationError(
 					`Project ${pk} is not the project incarnation authorized for deletion.`,
@@ -1402,40 +1409,37 @@ export class ApplicationsResource extends BaseResource {
 				);
 			}
 		}
-		await this.client.del(`/public/api/projects/${encodeURIComponent(pk,)}`,);
+		await this.client.del(`/public/api/projects/${encodeURIComponent(pk)}`);
 	}
 
 	/** List all Business Apps. */
 	async listBusinessApps(): Promise<BusinessAppListItem[]> {
-		return this.client.get<BusinessAppListItem[]>("/public/api/business-apps/",);
+		return this.client.get<BusinessAppListItem[]>("/public/api/business-apps/");
 	}
 
 	/** Get Business App details. */
-	async getBusinessApp(id: string,): Promise<Record<string, unknown>> {
+	async getBusinessApp(id: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/business-apps/${encodeURIComponent(id,)}`,
+			`/public/api/business-apps/${encodeURIComponent(id)}`,
 		);
 	}
 
 	/** Get Business App settings. */
-	async getBusinessAppSettings(id: string,): Promise<Record<string, unknown>> {
+	async getBusinessAppSettings(id: string): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/business-apps/${encodeURIComponent(id,)}/settings`,
+			`/public/api/business-apps/${encodeURIComponent(id)}/settings`,
 		);
 	}
 
 	/** Save Business App settings. */
-	async saveBusinessAppSettings(id: string, body: Record<string, unknown>,): Promise<void> {
-		await this.client.putVoid(
-			`/public/api/business-apps/${encodeURIComponent(id,)}/settings`,
-			body,
-		);
+	async saveBusinessAppSettings(id: string, body: Record<string, unknown>): Promise<void> {
+		await this.client.putVoid(`/public/api/business-apps/${encodeURIComponent(id)}/settings`, body);
 	}
 
 	/** List instances of a Business App. */
-	async listBusinessAppInstances(id: string,): Promise<AppInstanceRef[]> {
+	async listBusinessAppInstances(id: string): Promise<AppInstanceRef[]> {
 		return this.client.get<AppInstanceRef[]>(
-			`/public/api/business-apps/${encodeURIComponent(id,)}/instances`,
+			`/public/api/business-apps/${encodeURIComponent(id)}/instances`,
 		);
 	}
 
@@ -1445,17 +1449,17 @@ export class ApplicationsResource extends BaseResource {
 		body: Record<string, unknown>,
 	): Promise<AppInstanceRef> {
 		return this.client.post<AppInstanceRef>(
-			`/public/api/business-apps/${encodeURIComponent(id,)}/instances`,
+			`/public/api/business-apps/${encodeURIComponent(id)}/instances`,
 			body,
 		);
 	}
 
 	/** Upgrade a Business App instance to the latest version. */
-	async upgradeBusinessAppInstance(id: string, projectKey: string,): Promise<AppInstanceRef> {
+	async upgradeBusinessAppInstance(id: string, projectKey: string): Promise<AppInstanceRef> {
 		return this.client.post<AppInstanceRef>(
-			`/public/api/business-apps/${encodeURIComponent(id,)}/instances/${
-				encodeURIComponent(projectKey,)
-			}/upgrade`,
+			`/public/api/business-apps/${encodeURIComponent(id)}/instances/${encodeURIComponent(
+				projectKey,
+			)}/upgrade`,
 			{},
 		);
 	}
@@ -1467,14 +1471,14 @@ export class ApplicationsResource extends BaseResource {
 		user: string,
 	): Promise<BusinessAppInstanceUserPermissions> {
 		return this.client.get<BusinessAppInstanceUserPermissions>(
-			`/public/api/business-apps/${encodeURIComponent(id,)}/instances/${
-				encodeURIComponent(projectKey,)
-			}/permissions/${encodeURIComponent(user,)}`,
+			`/public/api/business-apps/${encodeURIComponent(id)}/instances/${encodeURIComponent(
+				projectKey,
+			)}/permissions/${encodeURIComponent(user)}`,
 		);
 	}
 
 	/** Install or upgrade a Business App from an archive. */
-	async installBusinessAppFromArchive(filePath: string,): Promise<void> {
-		await this.client.upload("/public/api/business-apps/install-from-archive", filePath,);
+	async installBusinessAppFromArchive(filePath: string): Promise<void> {
+		await this.client.upload("/public/api/business-apps/install-from-archive", filePath);
 	}
 }

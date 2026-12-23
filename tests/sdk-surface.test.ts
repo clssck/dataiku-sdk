@@ -1,4 +1,4 @@
-import { describe, expect, it, } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import type {
 	ProjectArchiveInspection,
 	ProjectArchiveIssue,
@@ -46,10 +46,12 @@ import {
 	WikiResource,
 } from "../src/index.js";
 
-const SDK_SURFACE: Array<
-	{ key: keyof DataikuClient; ctor: new(...args: never[]) => unknown; methods: string[]; }
-> = [
-	{ key: "projects", ctor: ProjectsResource, methods: ["list", "get", "metadata", "flow", "map",], },
+const SDK_SURFACE: Array<{
+	key: keyof DataikuClient;
+	ctor: new (...args: never[]) => unknown;
+	methods: string[];
+}> = [
+	{ key: "projects", ctor: ProjectsResource, methods: ["list", "get", "metadata", "flow", "map"] },
 	{
 		key: "projectGit",
 		ctor: ProjectGitResource,
@@ -93,12 +95,12 @@ const SDK_SURFACE: Array<
 	{
 		key: "futures",
 		ctor: FuturesResource,
-		methods: ["list", "get", "peek", "state", "abort", "wait", "waitTask",],
+		methods: ["list", "get", "peek", "state", "abort", "wait", "waitTask"],
 	},
 	{
 		key: "flowZones",
 		ctor: FlowZonesResource,
-		methods: ["list", "get", "create", "update", "delete", "moveItems", "moveItem", "graph",],
+		methods: ["list", "get", "create", "update", "delete", "moveItems", "moveItem", "graph"],
 	},
 	{
 		key: "flow",
@@ -125,7 +127,7 @@ const SDK_SURFACE: Array<
 	{
 		key: "dashboards",
 		ctor: DashboardsResource,
-		methods: ["list", "get", "create", "update", "export", "delete",],
+		methods: ["list", "get", "create", "update", "export", "delete"],
 	},
 	{
 		key: "datasets",
@@ -160,12 +162,12 @@ const SDK_SURFACE: Array<
 	{
 		key: "jobs",
 		ctor: JobsResource,
-		methods: ["list", "get", "log", "build", "buildAndWait", "wait", "abort",],
+		methods: ["list", "get", "log", "build", "buildAndWait", "wait", "abort"],
 	},
 	{
 		key: "scenarios",
 		ctor: ScenariosResource,
-		methods: ["list", "get", "create", "run", "status", "update", "delete", "runAndWait",],
+		methods: ["list", "get", "create", "run", "status", "update", "delete", "runAndWait"],
 	},
 	{
 		key: "folders",
@@ -183,8 +185,8 @@ const SDK_SURFACE: Array<
 			"deleteFile",
 		],
 	},
-	{ key: "variables", ctor: VariablesResource, methods: ["get", "set",], },
-	{ key: "connections", ctor: ConnectionsResource, methods: ["list", "infer",], },
+	{ key: "variables", ctor: VariablesResource, methods: ["get", "set"] },
+	{ key: "connections", ctor: ConnectionsResource, methods: ["list", "infer"] },
 	{
 		key: "dataQuality",
 		ctor: DataQualityResource,
@@ -208,7 +210,7 @@ const SDK_SURFACE: Array<
 	{
 		key: "insights",
 		ctor: InsightsResource,
-		methods: ["list", "get", "create", "update", "delete",],
+		methods: ["list", "get", "create", "update", "delete"],
 	},
 	{
 		key: "codeEnvs",
@@ -233,7 +235,7 @@ const SDK_SURFACE: Array<
 	{
 		key: "sql",
 		ctor: SqlResource,
-		methods: ["startQuery", "streamResults", "finishStreaming", "query",],
+		methods: ["startQuery", "streamResults", "finishStreaming", "query"],
 	},
 	{
 		key: "notebooks",
@@ -257,12 +259,12 @@ const SDK_SURFACE: Array<
 	{
 		key: "wiki",
 		ctor: WikiResource,
-		methods: ["settings", "list", "get", "create", "update", "delete", "attach", "detach",],
+		methods: ["settings", "list", "get", "create", "update", "delete", "attach", "detach"],
 	},
 	{
 		key: "analyses",
 		ctor: AnalysesResource,
-		methods: ["list", "get", "create", "delete", "update", "listMlTasks",],
+		methods: ["list", "get", "create", "delete", "update", "listMlTasks"],
 	},
 	{
 		key: "mlTasks",
@@ -302,7 +304,7 @@ const SDK_SURFACE: Array<
 	{
 		key: "modelEvaluationStores",
 		ctor: ModelEvaluationStoresResource,
-		methods: ["list", "get", "create", "listEvaluations", "delete",],
+		methods: ["list", "get", "create", "listEvaluations", "delete"],
 	},
 	{
 		key: "apiServices",
@@ -329,15 +331,16 @@ describe("SDK public surface", () => {
 			url: "http://127.0.0.1:1",
 			apiKey: "test-key",
 			projectKey: "TEST",
-		},);
+		});
 
-		for (const { key, ctor, methods, } of SDK_SURFACE) {
+		for (const { key, ctor, methods } of SDK_SURFACE) {
 			const resource = client[key] as object;
-			expect(resource, key,).toBeInstanceOf(ctor,);
+			expect(resource, key).toBeInstanceOf(ctor);
 			for (const method of methods) {
-				expect(typeof (resource as Record<string, unknown>)[method], `${String(key,)}.${method}`,).toBe(
-					"function",
-				);
+				expect(
+					typeof (resource as Record<string, unknown>)[method],
+					`${String(key)}.${method}`,
+				).toBe("function");
 			}
 		}
 	});
@@ -358,27 +361,27 @@ describe("SDK public surface", () => {
 		];
 
 		for (const schema of schemas) {
-			expect(typeof (schema as { type?: unknown; }).type,).toBe("string",);
+			expect(typeof (schema as { type?: unknown }).type).toBe("string");
 		}
 	});
 
 	it("exposes the project archive inspection API from the barrel", () => {
-		expect(typeof inspectProjectArchive,).toBe("function",);
-		expect(typeof assertImportableProjectArchive,).toBe("function",);
+		expect(typeof inspectProjectArchive).toBe("function");
+		expect(typeof assertImportableProjectArchive).toBe("function");
 		const issue: ProjectArchiveIssue = {
 			severity: "error",
 			code: "barrel_type_surface",
 			message: "barrel type surface",
 		};
-		const severities: ProjectArchiveIssueSeverity[] = ["error", "warning",];
+		const severities: ProjectArchiveIssueSeverity[] = ["error", "warning"];
 		const inspection: ProjectArchiveInspection = {
 			filePath: "",
 			sizeBytes: 0,
 			memberCount: 0,
 			valid: false,
-			issues: [issue,],
+			issues: [issue],
 			credentialFindings: [],
 		};
-		expect(severities,).toContain(inspection.issues[0]?.severity,);
+		expect(severities).toContain(inspection.issues[0]?.severity);
 	});
 });

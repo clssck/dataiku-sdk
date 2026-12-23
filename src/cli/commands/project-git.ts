@@ -1,11 +1,11 @@
-import type { ProjectGitActionResult, } from "../../schemas.js";
-import { validateGitReferencePath, } from "../../utils/git-reference.js";
-import { sanitizeErrorSecrets, sanitizeSecrets, } from "../../utils/secret-sanitize.js";
-import { num, parseBooleanOption, requiredStringFlag, } from "../coerce.js";
-import { CommandResultFailure, } from "../output.js";
-import { commandUsage, withUsage, } from "../syntax.js";
-import type { CommandMeta, } from "../types.js";
-import { requireArgs, requireNoArgs, UsageError, } from "../usage.js";
+import type { ProjectGitActionResult } from "../../schemas.js";
+import { validateGitReferencePath } from "../../utils/git-reference.js";
+import { sanitizeErrorSecrets, sanitizeSecrets } from "../../utils/secret-sanitize.js";
+import { num, parseBooleanOption, requiredStringFlag } from "../coerce.js";
+import { CommandResultFailure } from "../output.js";
+import { commandUsage, withUsage } from "../syntax.js";
+import type { CommandMeta } from "../types.js";
+import { requireArgs, requireNoArgs, UsageError } from "../usage.js";
 
 /** DSS names the default remote `origin`; the remote flag falls back to it. */
 const DEFAULT_REMOTE = "origin";
@@ -27,12 +27,9 @@ function optionalStringFlag(
 	const value = flags[name];
 	if (value === undefined) return undefined;
 	if (typeof value !== "string" || value.trim().length === 0) {
-		throw new UsageError(
-			`--${name} requires a value.`,
-			"invalid_flag_value",
-			undefined,
-			{ flag: `--${name}`, },
-		);
+		throw new UsageError(`--${name} requires a value.`, "invalid_flag_value", undefined, {
+			flag: `--${name}`,
+		});
 	}
 	return value.trim();
 }
@@ -53,8 +50,8 @@ const GIT_SANITIZE_OPTIONS = {
  * error text can echo them. Sanitize every server-derived Project Git value
  * before it reaches stdout or a structured command failure.
  */
-function sanitizeProjectGitOutput<T,>(value: T, secrets: string[] = [],): T {
-	return sanitizeSecrets(value, { ...GIT_SANITIZE_OPTIONS, secrets, },);
+function sanitizeProjectGitOutput<T>(value: T, secrets: string[] = []): T {
+	return sanitizeSecrets(value, { ...GIT_SANITIZE_OPTIONS, secrets });
 }
 
 /**
@@ -66,18 +63,18 @@ function assertGitActionSucceeded(
 	result: ProjectGitActionResult,
 	action: string,
 ): ProjectGitActionResult {
-	const sanitized = sanitizeProjectGitOutput(result,);
+	const sanitized = sanitizeProjectGitOutput(result);
 	if (sanitized.success === false) {
 		throw new CommandResultFailure(
-			{ ...sanitized, resource: "project-git", action, },
+			{ ...sanitized, resource: "project-git", action },
 			GIT_ACTION_FAILURE_EXIT_CODE,
 			"command_result_failure",
 		);
 	}
 	return sanitized;
 }
-function sanitizeProjectGitError(error: unknown,): unknown {
-	return sanitizeErrorSecrets(error, { ...GIT_SANITIZE_OPTIONS, },);
+function sanitizeProjectGitError(error: unknown): unknown {
+	return sanitizeErrorSecrets(error, { ...GIT_SANITIZE_OPTIONS });
 }
 
 /**
@@ -85,7 +82,7 @@ function sanitizeProjectGitError(error: unknown,): unknown {
  * named by `--password-env`. The secret never reaches argv, a mutation plan, a
  * returned payload, or an error message: only the variable name travels.
  */
-function libraryPassword(flags: Record<string, string | boolean>,): string | undefined {
+function libraryPassword(flags: Record<string, string | boolean>): string | undefined {
 	const raw = flags["password-env"];
 	if (raw === undefined) return undefined;
 	if (typeof raw !== "string" || raw.trim().length === 0) {
@@ -93,7 +90,7 @@ function libraryPassword(flags: Record<string, string | boolean>,): string | und
 			"--password-env requires the name of an environment variable holding the password.",
 			"invalid_flag_value",
 			"Pass --password-env DSS_GIT_LIBRARY_PASSWORD, never the password itself.",
-			{ flag: "--password-env", },
+			{ flag: "--password-env" },
 		);
 	}
 	const name = raw.trim();
@@ -104,84 +101,84 @@ function libraryPassword(flags: Record<string, string | boolean>,): string | und
 			`Environment variable ${name} is not set or is empty.`,
 			"missing_required_flag",
 			"--password-env names the environment variable that holds the Git repository password; export that variable before running the command.",
-			{ flag: "--password-env", env: name, },
+			{ flag: "--password-env", env: name },
 		);
 	}
 	return value;
 }
 
-const STATUS_USAGE = commandUsage("project-git", "status",);
-const GET_REMOTE_USAGE = commandUsage("project-git", "get-remote",);
-const SET_REMOTE_USAGE = commandUsage("project-git", "set-remote",);
-const REMOVE_REMOTE_USAGE = commandUsage("project-git", "remove-remote",);
-const BRANCHES_USAGE = commandUsage("project-git", "branches",);
-const CREATE_BRANCH_USAGE = commandUsage("project-git", "create-branch",);
-const DELETE_BRANCH_USAGE = commandUsage("project-git", "delete-branch",);
-const CURRENT_BRANCH_USAGE = commandUsage("project-git", "current-branch",);
-const TAGS_USAGE = commandUsage("project-git", "tags",);
-const CREATE_TAG_USAGE = commandUsage("project-git", "create-tag",);
-const DELETE_TAG_USAGE = commandUsage("project-git", "delete-tag",);
-const SWITCH_USAGE = commandUsage("project-git", "switch",);
-const FETCH_USAGE = commandUsage("project-git", "fetch",);
-const PULL_USAGE = commandUsage("project-git", "pull",);
-const PUSH_USAGE = commandUsage("project-git", "push",);
-const LOG_USAGE = commandUsage("project-git", "log",);
-const DIFF_USAGE = commandUsage("project-git", "diff",);
-const COMMIT_USAGE = commandUsage("project-git", "commit",);
-const REVERT_TO_REVISION_USAGE = commandUsage("project-git", "revert-to-revision",);
-const REVERT_COMMIT_USAGE = commandUsage("project-git", "revert-commit",);
-const RESET_TO_HEAD_USAGE = commandUsage("project-git", "reset-to-head",);
-const RESET_TO_UPSTREAM_USAGE = commandUsage("project-git", "reset-to-upstream",);
-const DROP_AND_REBUILD_USAGE = commandUsage("project-git", "drop-and-rebuild",);
-const LIST_LIBRARIES_USAGE = commandUsage("project-git", "list-libraries",);
-const ADD_LIBRARY_USAGE = commandUsage("project-git", "add-library",);
-const SET_LIBRARY_USAGE = commandUsage("project-git", "set-library",);
-const REMOVE_LIBRARY_USAGE = commandUsage("project-git", "remove-library",);
-const RESET_LIBRARY_USAGE = commandUsage("project-git", "reset-library",);
-const PUSH_LIBRARY_USAGE = commandUsage("project-git", "push-library",);
-const PUSH_ALL_LIBRARIES_USAGE = commandUsage("project-git", "push-all-libraries",);
-const RESET_ALL_LIBRARIES_USAGE = commandUsage("project-git", "reset-all-libraries",);
-const FUTURE_STATUS_USAGE = commandUsage("project-git", "future-status",);
-const FUTURE_WAIT_USAGE = commandUsage("project-git", "future-wait",);
-const FUTURE_ABORT_USAGE = commandUsage("project-git", "future-abort",);
+const STATUS_USAGE = commandUsage("project-git", "status");
+const GET_REMOTE_USAGE = commandUsage("project-git", "get-remote");
+const SET_REMOTE_USAGE = commandUsage("project-git", "set-remote");
+const REMOVE_REMOTE_USAGE = commandUsage("project-git", "remove-remote");
+const BRANCHES_USAGE = commandUsage("project-git", "branches");
+const CREATE_BRANCH_USAGE = commandUsage("project-git", "create-branch");
+const DELETE_BRANCH_USAGE = commandUsage("project-git", "delete-branch");
+const CURRENT_BRANCH_USAGE = commandUsage("project-git", "current-branch");
+const TAGS_USAGE = commandUsage("project-git", "tags");
+const CREATE_TAG_USAGE = commandUsage("project-git", "create-tag");
+const DELETE_TAG_USAGE = commandUsage("project-git", "delete-tag");
+const SWITCH_USAGE = commandUsage("project-git", "switch");
+const FETCH_USAGE = commandUsage("project-git", "fetch");
+const PULL_USAGE = commandUsage("project-git", "pull");
+const PUSH_USAGE = commandUsage("project-git", "push");
+const LOG_USAGE = commandUsage("project-git", "log");
+const DIFF_USAGE = commandUsage("project-git", "diff");
+const COMMIT_USAGE = commandUsage("project-git", "commit");
+const REVERT_TO_REVISION_USAGE = commandUsage("project-git", "revert-to-revision");
+const REVERT_COMMIT_USAGE = commandUsage("project-git", "revert-commit");
+const RESET_TO_HEAD_USAGE = commandUsage("project-git", "reset-to-head");
+const RESET_TO_UPSTREAM_USAGE = commandUsage("project-git", "reset-to-upstream");
+const DROP_AND_REBUILD_USAGE = commandUsage("project-git", "drop-and-rebuild");
+const LIST_LIBRARIES_USAGE = commandUsage("project-git", "list-libraries");
+const ADD_LIBRARY_USAGE = commandUsage("project-git", "add-library");
+const SET_LIBRARY_USAGE = commandUsage("project-git", "set-library");
+const REMOVE_LIBRARY_USAGE = commandUsage("project-git", "remove-library");
+const RESET_LIBRARY_USAGE = commandUsage("project-git", "reset-library");
+const PUSH_LIBRARY_USAGE = commandUsage("project-git", "push-library");
+const PUSH_ALL_LIBRARIES_USAGE = commandUsage("project-git", "push-all-libraries");
+const RESET_ALL_LIBRARIES_USAGE = commandUsage("project-git", "reset-all-libraries");
+const FUTURE_STATUS_USAGE = commandUsage("project-git", "future-status");
+const FUTURE_WAIT_USAGE = commandUsage("project-git", "future-wait");
+const FUTURE_ABORT_USAGE = commandUsage("project-git", "future-abort");
 
 export const projectGitCommands: Record<string, CommandMeta> = withUsage("project-git", {
 	status: {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, STATUS_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, STATUS_USAGE);
 			return sanitizeProjectGitOutput(
-				await c.projectGit.status(requiredStringFlag(f, "project-key", STATUS_USAGE,),),
+				await c.projectGit.status(requiredStringFlag(f, "project-key", STATUS_USAGE)),
 			);
 		},
 		description:
 			"Get the project's Git working-copy status: current branch, remotes, tracking counts, and pending changes.",
-		examples: ["dss project-git status --project-key MYPROJECT",],
+		examples: ["dss project-git status --project-key MYPROJECT"],
 	},
 	"get-remote": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, GET_REMOTE_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, GET_REMOTE_USAGE);
 			return sanitizeProjectGitOutput(
 				await c.projectGit.getRemote(
-					requiredStringFlag(f, "project-key", GET_REMOTE_USAGE,),
-					optionalStringFlag(f, "name",) ?? DEFAULT_REMOTE,
+					requiredStringFlag(f, "project-key", GET_REMOTE_USAGE),
+					optionalStringFlag(f, "name") ?? DEFAULT_REMOTE,
 				),
 			);
 		},
 		description:
 			"Read one configured Git remote, origin by default. DSS answers an empty object when the remote is not configured.",
-		examples: ["dss project-git get-remote --project-key MYPROJECT",],
+		examples: ["dss project-git get-remote --project-key MYPROJECT"],
 	},
 	"set-remote": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, SET_REMOTE_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, SET_REMOTE_USAGE);
 			const result = await c.projectGit.setRemote(
-				requiredStringFlag(f, "project-key", SET_REMOTE_USAGE,),
+				requiredStringFlag(f, "project-key", SET_REMOTE_USAGE),
 				{
-					url: requiredStringFlag(f, "repository", SET_REMOTE_USAGE,),
-					name: optionalStringFlag(f, "name",) ?? DEFAULT_REMOTE,
+					url: requiredStringFlag(f, "repository", SET_REMOTE_USAGE),
+					name: optionalStringFlag(f, "name") ?? DEFAULT_REMOTE,
 				},
 			);
-			return assertGitActionSucceeded(result, "set-remote",);
+			return assertGitActionSucceeded(result, "set-remote");
 		},
 		description:
 			"Create or replace a Git remote. HTTP(S) URLs must not embed credentials; use an SSH remote or DSS-managed Git credentials instead.",
@@ -190,25 +187,25 @@ export const projectGitCommands: Record<string, CommandMeta> = withUsage("projec
 		],
 	},
 	"remove-remote": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, REMOVE_REMOTE_USAGE,);
-			const name = optionalStringFlag(f, "name",) ?? DEFAULT_REMOTE;
+		handler: async (c, a, f) => {
+			requireNoArgs(a, REMOVE_REMOTE_USAGE);
+			const name = optionalStringFlag(f, "name") ?? DEFAULT_REMOTE;
 			await c.projectGit.removeRemote(
-				requiredStringFlag(f, "project-key", REMOVE_REMOTE_USAGE,),
+				requiredStringFlag(f, "project-key", REMOVE_REMOTE_USAGE),
 				name,
 			);
-			return { removed: name, resource: "project-git-remote", };
+			return { removed: name, resource: "project-git-remote" };
 		},
 		description: "Delete a Git remote from the project, origin by default.",
-		examples: ["dss project-git remove-remote --name upstream --project-key MYPROJECT",],
+		examples: ["dss project-git remove-remote --name upstream --project-key MYPROJECT"],
 	},
 	branches: {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, BRANCHES_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, BRANCHES_USAGE);
 			return sanitizeProjectGitOutput(
 				await c.projectGit.listBranches(
-					requiredStringFlag(f, "project-key", BRANCHES_USAGE,),
-					parseBooleanOption(f["remote"], "--remote",),
+					requiredStringFlag(f, "project-key", BRANCHES_USAGE),
+					parseBooleanOption(f["remote"], "--remote"),
 				),
 			);
 		},
@@ -219,19 +216,19 @@ export const projectGitCommands: Record<string, CommandMeta> = withUsage("projec
 		],
 	},
 	"create-branch": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, CREATE_BRANCH_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, CREATE_BRANCH_USAGE);
 			const result = await c.projectGit.createBranch(
-				requiredStringFlag(f, "project-key", CREATE_BRANCH_USAGE,),
+				requiredStringFlag(f, "project-key", CREATE_BRANCH_USAGE),
 				a[0],
 				{
-					commit: optionalStringFlag(f, "commit",),
-					duplicateProject: parseBooleanOption(f["duplicate-project"], "--duplicate-project",),
-					targetProjectKey: optionalStringFlag(f, "target-project-key",),
-					targetProjectFolderId: optionalStringFlag(f, "target-project-folder-id",),
+					commit: optionalStringFlag(f, "commit"),
+					duplicateProject: parseBooleanOption(f["duplicate-project"], "--duplicate-project"),
+					targetProjectKey: optionalStringFlag(f, "target-project-key"),
+					targetProjectFolderId: optionalStringFlag(f, "target-project-folder-id"),
 				},
 			);
-			return assertGitActionSucceeded(result, "create-branch",);
+			return assertGitActionSucceeded(result, "create-branch");
 		},
 		description:
 			"Create a branch, optionally from a specific commit. With --duplicate-project DSS copies the project onto the new branch instead of switching this one.",
@@ -241,56 +238,56 @@ export const projectGitCommands: Record<string, CommandMeta> = withUsage("projec
 		],
 	},
 	"delete-branch": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, DELETE_BRANCH_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, DELETE_BRANCH_USAGE);
 			const result = await c.projectGit.deleteBranch(
-				requiredStringFlag(f, "project-key", DELETE_BRANCH_USAGE,),
+				requiredStringFlag(f, "project-key", DELETE_BRANCH_USAGE),
 				a[0],
 				{
-					remote: parseBooleanOption(f["remote"], "--remote",),
-					deleteRemotely: parseBooleanOption(f["delete-remotely"], "--delete-remotely",),
-					forceDelete: parseBooleanOption(f["force-delete"], "--force-delete",),
+					remote: parseBooleanOption(f["remote"], "--remote"),
+					deleteRemotely: parseBooleanOption(f["delete-remotely"], "--delete-remotely"),
+					forceDelete: parseBooleanOption(f["force-delete"], "--force-delete"),
 				},
 			);
-			return assertGitActionSucceeded(result, "delete-branch",);
+			return assertGitActionSucceeded(result, "delete-branch");
 		},
 		description:
 			"Delete a branch. --remote targets a remote-tracking branch, --delete-remotely also deletes it on the remote, and --force-delete drops unmerged commits.",
-		examples: ["dss project-git delete-branch feature/pricing --project-key MYPROJECT",],
+		examples: ["dss project-git delete-branch feature/pricing --project-key MYPROJECT"],
 	},
 	"current-branch": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, CURRENT_BRANCH_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, CURRENT_BRANCH_USAGE);
 			const branch = await c.projectGit.currentBranch(
-				requiredStringFlag(f, "project-key", CURRENT_BRANCH_USAGE,),
+				requiredStringFlag(f, "project-key", CURRENT_BRANCH_USAGE),
 			);
-			return { branch, };
+			return { branch };
 		},
 		description: "Get the project's current branch name, or null when DSS reports none.",
-		examples: ["dss project-git current-branch --project-key MYPROJECT",],
+		examples: ["dss project-git current-branch --project-key MYPROJECT"],
 	},
 	tags: {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, TAGS_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, TAGS_USAGE);
 			return sanitizeProjectGitOutput(
-				await c.projectGit.listTags(requiredStringFlag(f, "project-key", TAGS_USAGE,),),
+				await c.projectGit.listTags(requiredStringFlag(f, "project-key", TAGS_USAGE)),
 			);
 		},
 		description: "List the project's Git tags.",
-		examples: ["dss project-git tags --project-key MYPROJECT",],
+		examples: ["dss project-git tags --project-key MYPROJECT"],
 	},
 	"create-tag": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, CREATE_TAG_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, CREATE_TAG_USAGE);
 			const result = await c.projectGit.createTag(
-				requiredStringFlag(f, "project-key", CREATE_TAG_USAGE,),
+				requiredStringFlag(f, "project-key", CREATE_TAG_USAGE),
 				a[0],
 				{
-					reference: optionalStringFlag(f, "reference",),
-					message: optionalStringFlag(f, "message",),
+					reference: optionalStringFlag(f, "reference"),
+					message: optionalStringFlag(f, "message"),
 				},
 			);
-			return assertGitActionSucceeded(result, "create-tag",);
+			return assertGitActionSucceeded(result, "create-tag");
 		},
 		description:
 			"Create a Git tag. --reference defaults to HEAD; passing --message creates an annotated tag.",
@@ -299,210 +296,200 @@ export const projectGitCommands: Record<string, CommandMeta> = withUsage("projec
 		],
 	},
 	"delete-tag": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, DELETE_TAG_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, DELETE_TAG_USAGE);
 			const result = await c.projectGit.deleteTag(
-				requiredStringFlag(f, "project-key", DELETE_TAG_USAGE,),
+				requiredStringFlag(f, "project-key", DELETE_TAG_USAGE),
 				a[0],
 			);
-			return assertGitActionSucceeded(result, "delete-tag",);
+			return assertGitActionSucceeded(result, "delete-tag");
 		},
 		description: "Delete a Git tag from the project.",
-		examples: ["dss project-git delete-tag v1.2.0 --project-key MYPROJECT",],
+		examples: ["dss project-git delete-tag v1.2.0 --project-key MYPROJECT"],
 	},
 	switch: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, SWITCH_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, SWITCH_USAGE);
 			const result = await c.projectGit.switchBranch(
-				requiredStringFlag(f, "project-key", SWITCH_USAGE,),
+				requiredStringFlag(f, "project-key", SWITCH_USAGE),
 				a[0],
 			);
-			return assertGitActionSucceeded(result, "switch",);
+			return assertGitActionSucceeded(result, "switch");
 		},
 		description:
 			"Switch the project to another branch. DSS rewrites the project's working copy in place.",
-		examples: ["dss project-git switch main --project-key MYPROJECT",],
+		examples: ["dss project-git switch main --project-key MYPROJECT"],
 	},
 	fetch: {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, FETCH_USAGE,);
-			const result = await c.projectGit.fetch(requiredStringFlag(f, "project-key", FETCH_USAGE,),);
-			return assertGitActionSucceeded(result, "fetch",);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, FETCH_USAGE);
+			const result = await c.projectGit.fetch(requiredStringFlag(f, "project-key", FETCH_USAGE));
+			return assertGitActionSucceeded(result, "fetch");
 		},
 		description: "Fetch from the project's Git remote without changing the working copy.",
-		examples: ["dss project-git fetch --project-key MYPROJECT",],
+		examples: ["dss project-git fetch --project-key MYPROJECT"],
 	},
 	pull: {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, PULL_USAGE,);
-			const result = await c.projectGit.pull(
-				requiredStringFlag(f, "project-key", PULL_USAGE,),
-				{ branchName: optionalStringFlag(f, "branch",), },
-			);
-			return assertGitActionSucceeded(result, "pull",);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, PULL_USAGE);
+			const result = await c.projectGit.pull(requiredStringFlag(f, "project-key", PULL_USAGE), {
+				branchName: optionalStringFlag(f, "branch"),
+			});
+			return assertGitActionSucceeded(result, "pull");
 		},
 		description: "Pull with rebase. DSS exposes no merge variant of pull.",
-		examples: ["dss project-git pull --project-key MYPROJECT",],
+		examples: ["dss project-git pull --project-key MYPROJECT"],
 	},
 	push: {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, PUSH_USAGE,);
-			const result = await c.projectGit.push(
-				requiredStringFlag(f, "project-key", PUSH_USAGE,),
-				{ branchName: optionalStringFlag(f, "branch",), },
-			);
-			return assertGitActionSucceeded(result, "push",);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, PUSH_USAGE);
+			const result = await c.projectGit.push(requiredStringFlag(f, "project-key", PUSH_USAGE), {
+				branchName: optionalStringFlag(f, "branch"),
+			});
+			return assertGitActionSucceeded(result, "push");
 		},
 		description: "Push the project's committed changes to its Git remote.",
-		examples: ["dss project-git push --project-key MYPROJECT",],
+		examples: ["dss project-git push --project-key MYPROJECT"],
 	},
 	log: {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, LOG_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, LOG_USAGE);
 			return sanitizeProjectGitOutput(
-				await c.projectGit.log(requiredStringFlag(f, "project-key", LOG_USAGE,), {
-					path: optionalStringFlag(f, "path",),
-					startCommit: optionalStringFlag(f, "start-commit",),
-					count: num(f["count"], "--count",),
-				},),
+				await c.projectGit.log(requiredStringFlag(f, "project-key", LOG_USAGE), {
+					path: optionalStringFlag(f, "path"),
+					startCommit: optionalStringFlag(f, "start-commit"),
+					count: num(f["count"], "--count"),
+				}),
 			);
 		},
 		description:
 			"Read a page of the project's commit log. Paginate by passing the previous response's nextCommit as --start-commit.",
-		examples: ["dss project-git log --count 20 --project-key MYPROJECT",],
+		examples: ["dss project-git log --count 20 --project-key MYPROJECT"],
 	},
 	diff: {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, DIFF_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, DIFF_USAGE);
 			return sanitizeProjectGitOutput(
-				await c.projectGit.diff(requiredStringFlag(f, "project-key", DIFF_USAGE,), {
-					commitFrom: optionalStringFlag(f, "from",),
-					commitTo: optionalStringFlag(f, "to",),
-				},),
+				await c.projectGit.diff(requiredStringFlag(f, "project-key", DIFF_USAGE), {
+					commitFrom: optionalStringFlag(f, "from"),
+					commitTo: optionalStringFlag(f, "to"),
+				}),
 			);
 		},
 		description:
 			"Diff the project between two commits. Omitting both bounds diffs the working copy against HEAD.",
-		examples: ["dss project-git diff --from 4f1c2ab --to 9de77c1 --project-key MYPROJECT",],
+		examples: ["dss project-git diff --from 4f1c2ab --to 9de77c1 --project-key MYPROJECT"],
 	},
 	commit: {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, COMMIT_USAGE,);
-			const result = await c.projectGit.commit(
-				requiredStringFlag(f, "project-key", COMMIT_USAGE,),
-				{ message: requiredStringFlag(f, "message", COMMIT_USAGE,), },
-			);
-			return assertGitActionSucceeded(result, "commit",);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, COMMIT_USAGE);
+			const result = await c.projectGit.commit(requiredStringFlag(f, "project-key", COMMIT_USAGE), {
+				message: requiredStringFlag(f, "message", COMMIT_USAGE),
+			});
+			return assertGitActionSucceeded(result, "commit");
 		},
 		description: "Commit the project. DSS stages untracked files before committing.",
-		examples: [
-			'dss project-git commit --message "Update pricing recipe" --project-key MYPROJECT',
-		],
+		examples: ['dss project-git commit --message "Update pricing recipe" --project-key MYPROJECT'],
 	},
 	"revert-to-revision": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, REVERT_TO_REVISION_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, REVERT_TO_REVISION_USAGE);
 			const result = await c.projectGit.revertToRevision(
-				requiredStringFlag(f, "project-key", REVERT_TO_REVISION_USAGE,),
+				requiredStringFlag(f, "project-key", REVERT_TO_REVISION_USAGE),
 				a[0],
 			);
-			return assertGitActionSucceeded(result, "revert-to-revision",);
+			return assertGitActionSucceeded(result, "revert-to-revision");
 		},
 		description:
 			"Restore the whole project to the state of a past commit, discarding everything after it in the working copy.",
-		examples: ["dss project-git revert-to-revision 4f1c2ab --project-key MYPROJECT",],
+		examples: ["dss project-git revert-to-revision 4f1c2ab --project-key MYPROJECT"],
 	},
 	"revert-commit": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, REVERT_COMMIT_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, REVERT_COMMIT_USAGE);
 			const result = await c.projectGit.revertCommit(
-				requiredStringFlag(f, "project-key", REVERT_COMMIT_USAGE,),
+				requiredStringFlag(f, "project-key", REVERT_COMMIT_USAGE),
 				a[0],
 			);
-			return assertGitActionSucceeded(result, "revert-commit",);
+			return assertGitActionSucceeded(result, "revert-commit");
 		},
 		description: "Revert a single commit while keeping the commits that follow it.",
-		examples: ["dss project-git revert-commit 4f1c2ab --project-key MYPROJECT",],
+		examples: ["dss project-git revert-commit 4f1c2ab --project-key MYPROJECT"],
 	},
 	"reset-to-head": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, RESET_TO_HEAD_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, RESET_TO_HEAD_USAGE);
 			const result = await c.projectGit.resetToHead(
-				requiredStringFlag(f, "project-key", RESET_TO_HEAD_USAGE,),
+				requiredStringFlag(f, "project-key", RESET_TO_HEAD_USAGE),
 			);
-			return assertGitActionSucceeded(result, "reset-to-head",);
+			return assertGitActionSucceeded(result, "reset-to-head");
 		},
 		description: "Hard reset the project to local HEAD, discarding uncommitted changes.",
-		examples: ["dss project-git reset-to-head --project-key MYPROJECT",],
+		examples: ["dss project-git reset-to-head --project-key MYPROJECT"],
 	},
 	"reset-to-upstream": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, RESET_TO_UPSTREAM_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, RESET_TO_UPSTREAM_USAGE);
 			const result = await c.projectGit.resetToUpstream(
-				requiredStringFlag(f, "project-key", RESET_TO_UPSTREAM_USAGE,),
+				requiredStringFlag(f, "project-key", RESET_TO_UPSTREAM_USAGE),
 			);
-			return assertGitActionSucceeded(result, "reset-to-upstream",);
+			return assertGitActionSucceeded(result, "reset-to-upstream");
 		},
 		description: "Hard reset the project to its tracked upstream branch, discarding local commits.",
-		examples: ["dss project-git reset-to-upstream --project-key MYPROJECT",],
+		examples: ["dss project-git reset-to-upstream --project-key MYPROJECT"],
 	},
 	"drop-and-rebuild": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, DROP_AND_REBUILD_USAGE,);
-			const projectKey = requiredStringFlag(f, "project-key", DROP_AND_REBUILD_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, DROP_AND_REBUILD_USAGE);
+			const projectKey = requiredStringFlag(f, "project-key", DROP_AND_REBUILD_USAGE);
 			// History-destructive and irreversible: refuse before issuing any
 			// request unless the caller acknowledged it on the command line.
-			if (parseBooleanOption(f["i-know-what-i-am-doing"], "--i-know-what-i-am-doing",) !== true) {
+			if (parseBooleanOption(f["i-know-what-i-am-doing"], "--i-know-what-i-am-doing") !== true) {
 				throw new UsageError(
 					"drop-and-rebuild permanently destroys this project's Git history and rebuilds an empty repository.",
 					"missing_required_flag",
 					"Pass --i-know-what-i-am-doing to acknowledge the irreversible history loss.",
-					{ flag: "--i-know-what-i-am-doing", projectKey, },
+					{ flag: "--i-know-what-i-am-doing", projectKey },
 				);
 			}
-			const result = await c.projectGit.dropAndRebuild(projectKey, { confirmed: true, },);
-			return assertGitActionSucceeded(result, "drop-and-rebuild",);
+			const result = await c.projectGit.dropAndRebuild(projectKey, { confirmed: true });
+			return assertGitActionSucceeded(result, "drop-and-rebuild");
 		},
 		description:
 			"Wipe the project's entire Git history and rebuild a fresh repository. Irreversible, so it requires --i-know-what-i-am-doing.",
-		examples: [
-			"dss project-git drop-and-rebuild --i-know-what-i-am-doing --project-key MYPROJECT",
-		],
+		examples: ["dss project-git drop-and-rebuild --i-know-what-i-am-doing --project-key MYPROJECT"],
 	},
 	"list-libraries": {
-		handler: async (c, a, f,) => {
-			requireNoArgs(a, LIST_LIBRARIES_USAGE,);
+		handler: async (c, a, f) => {
+			requireNoArgs(a, LIST_LIBRARIES_USAGE);
 			return sanitizeProjectGitOutput(
 				await c.projectGit.listLibraries(
-					requiredStringFlag(f, "project-key", LIST_LIBRARIES_USAGE,),
+					requiredStringFlag(f, "project-key", LIST_LIBRARIES_USAGE),
 				),
 			);
 		},
 		description: "List the external Git libraries attached to the project's code library.",
-		examples: ["dss project-git list-libraries --project-key MYPROJECT",],
+		examples: ["dss project-git list-libraries --project-key MYPROJECT"],
 	},
 	"add-library": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, ADD_LIBRARY_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, ADD_LIBRARY_USAGE);
 			const excludeFromPythonPath = parseBooleanOption(
 				f["no-add-to-python-path"],
 				"--no-add-to-python-path",
 			);
-			const password = libraryPassword(f,);
+			const password = libraryPassword(f);
 			return sanitizeProjectGitOutput(
-				await c.projectGit.addLibrary(
-					requiredStringFlag(f, "project-key", ADD_LIBRARY_USAGE,),
-					{
-						repository: requiredStringFlag(f, "repository", ADD_LIBRARY_USAGE,),
-						localTargetPath: a[0],
-						checkout: requiredStringFlag(f, "checkout", ADD_LIBRARY_USAGE,),
-						pathInGitRepository: optionalStringFlag(f, "path-in-repository",),
-						addToPythonPath: excludeFromPythonPath === true ? false : undefined,
-						login: optionalStringFlag(f, "login",),
-						password,
-					},
-				),
-				password === undefined ? [] : [password,],
+				await c.projectGit.addLibrary(requiredStringFlag(f, "project-key", ADD_LIBRARY_USAGE), {
+					repository: requiredStringFlag(f, "repository", ADD_LIBRARY_USAGE),
+					localTargetPath: a[0],
+					checkout: requiredStringFlag(f, "checkout", ADD_LIBRARY_USAGE),
+					pathInGitRepository: optionalStringFlag(f, "path-in-repository"),
+					addToPythonPath: excludeFromPythonPath === true ? false : undefined,
+					login: optionalStringFlag(f, "login"),
+					password,
+				}),
+				password === undefined ? [] : [password],
 			);
 		},
 		description:
@@ -512,23 +499,23 @@ export const projectGitCommands: Record<string, CommandMeta> = withUsage("projec
 		],
 	},
 	"set-library": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, SET_LIBRARY_USAGE,);
-			const targetPath = validateGitReferencePath(a[0],);
-			const password = libraryPassword(f,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, SET_LIBRARY_USAGE);
+			const targetPath = validateGitReferencePath(a[0]);
+			const password = libraryPassword(f);
 			return sanitizeProjectGitOutput(
 				await c.projectGit.setLibrary(
-					requiredStringFlag(f, "project-key", SET_LIBRARY_USAGE,),
+					requiredStringFlag(f, "project-key", SET_LIBRARY_USAGE),
 					targetPath,
 					{
-						repository: requiredStringFlag(f, "repository", SET_LIBRARY_USAGE,),
-						pathInGitRepository: optionalStringFlag(f, "path-in-repository",),
-						checkout: requiredStringFlag(f, "checkout", SET_LIBRARY_USAGE,),
-						login: optionalStringFlag(f, "login",),
+						repository: requiredStringFlag(f, "repository", SET_LIBRARY_USAGE),
+						pathInGitRepository: optionalStringFlag(f, "path-in-repository"),
+						checkout: requiredStringFlag(f, "checkout", SET_LIBRARY_USAGE),
+						login: optionalStringFlag(f, "login"),
 						password,
 					},
 				),
-				password === undefined ? [] : [password,],
+				password === undefined ? [] : [password],
 			);
 		},
 		description:
@@ -538,41 +525,41 @@ export const projectGitCommands: Record<string, CommandMeta> = withUsage("projec
 		],
 	},
 	"remove-library": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, REMOVE_LIBRARY_USAGE,);
-			const targetPath = validateGitReferencePath(a[0],);
-			const deleteDirectory = parseBooleanOption(f["delete-directory"], "--delete-directory",)
-				?? false;
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, REMOVE_LIBRARY_USAGE);
+			const targetPath = validateGitReferencePath(a[0]);
+			const deleteDirectory =
+				parseBooleanOption(f["delete-directory"], "--delete-directory") ?? false;
 			await c.projectGit.removeLibrary(
-				requiredStringFlag(f, "project-key", REMOVE_LIBRARY_USAGE,),
+				requiredStringFlag(f, "project-key", REMOVE_LIBRARY_USAGE),
 				targetPath,
 				deleteDirectory,
 			);
-			return { removed: targetPath, resource: "project-git-library", deleteDirectory, };
+			return { removed: targetPath, resource: "project-git-library", deleteDirectory };
 		},
 		description:
 			"Detach an external Git library. --delete-directory also removes its local directory from the project library.",
-		examples: ["dss project-git remove-library shared-utils --project-key MYPROJECT",],
+		examples: ["dss project-git remove-library shared-utils --project-key MYPROJECT"],
 	},
 	"reset-library": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, RESET_LIBRARY_USAGE,);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, RESET_LIBRARY_USAGE);
 			return c.projectGit.resetLibrary(
-				requiredStringFlag(f, "project-key", RESET_LIBRARY_USAGE,),
-				validateGitReferencePath(a[0],),
+				requiredStringFlag(f, "project-key", RESET_LIBRARY_USAGE),
+				validateGitReferencePath(a[0]),
 			);
 		},
 		description:
 			"Reset one attached library to its remote state, discarding local edits. Returns the DSS future that performs the reset.",
-		examples: ["dss project-git reset-library shared-utils --project-key MYPROJECT",],
+		examples: ["dss project-git reset-library shared-utils --project-key MYPROJECT"],
 	},
 	"push-library": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, PUSH_LIBRARY_USAGE,);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, PUSH_LIBRARY_USAGE);
 			return c.projectGit.pushLibrary(
-				requiredStringFlag(f, "project-key", PUSH_LIBRARY_USAGE,),
-				validateGitReferencePath(a[0],),
-				requiredStringFlag(f, "message", PUSH_LIBRARY_USAGE,),
+				requiredStringFlag(f, "project-key", PUSH_LIBRARY_USAGE),
+				validateGitReferencePath(a[0]),
+				requiredStringFlag(f, "message", PUSH_LIBRARY_USAGE),
 			);
 		},
 		description:
@@ -582,11 +569,11 @@ export const projectGitCommands: Record<string, CommandMeta> = withUsage("projec
 		],
 	},
 	"push-all-libraries": {
-		handler: (c, a, f,) => {
-			requireNoArgs(a, PUSH_ALL_LIBRARIES_USAGE,);
+		handler: (c, a, f) => {
+			requireNoArgs(a, PUSH_ALL_LIBRARIES_USAGE);
 			return c.projectGit.pushAllLibraries(
-				requiredStringFlag(f, "project-key", PUSH_ALL_LIBRARIES_USAGE,),
-				requiredStringFlag(f, "message", PUSH_ALL_LIBRARIES_USAGE,),
+				requiredStringFlag(f, "project-key", PUSH_ALL_LIBRARIES_USAGE),
+				requiredStringFlag(f, "message", PUSH_ALL_LIBRARIES_USAGE),
 			);
 		},
 		description:
@@ -596,32 +583,32 @@ export const projectGitCommands: Record<string, CommandMeta> = withUsage("projec
 		],
 	},
 	"reset-all-libraries": {
-		handler: (c, a, f,) => {
-			requireNoArgs(a, RESET_ALL_LIBRARIES_USAGE,);
+		handler: (c, a, f) => {
+			requireNoArgs(a, RESET_ALL_LIBRARIES_USAGE);
 			return c.projectGit.resetAllLibraries(
-				requiredStringFlag(f, "project-key", RESET_ALL_LIBRARIES_USAGE,),
+				requiredStringFlag(f, "project-key", RESET_ALL_LIBRARIES_USAGE),
 			);
 		},
 		description:
 			"Reset every attached library to its remote state. Returns the DSS future that performs the resets.",
-		examples: ["dss project-git reset-all-libraries --project-key MYPROJECT",],
+		examples: ["dss project-git reset-all-libraries --project-key MYPROJECT"],
 	},
 	"future-status": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, FUTURE_STATUS_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, FUTURE_STATUS_USAGE);
 			return sanitizeProjectGitOutput(
 				await c.projectGit.getFutureState(a[0], {
-					peek: parseBooleanOption(f["peek"], "--peek",),
-				},),
+					peek: parseBooleanOption(f["peek"], "--peek"),
+				}),
 			);
 		},
 		description:
 			"Get the state of a Git library future by job id. --peek leaves the result queued for a later read.",
-		examples: ["dss project-git future-status FUTURE_ID --peek",],
+		examples: ["dss project-git future-status FUTURE_ID --peek"],
 	},
 	"future-wait": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, FUTURE_WAIT_USAGE,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, FUTURE_WAIT_USAGE);
 			try {
 				// The official Python client returns the future result verbatim
 				// (wait_for_result never inspects result fields): a completed
@@ -631,24 +618,24 @@ export const projectGitCommands: Record<string, CommandMeta> = withUsage("projec
 				// the {success:false} = failed convention.
 				return sanitizeProjectGitOutput(
 					await c.projectGit.waitForFuture(a[0], {
-						pollIntervalMs: num(f["poll-interval"], "--poll-interval",),
-						timeoutMs: num(f["timeout"], "--timeout",),
-					},),
+						pollIntervalMs: num(f["poll-interval"], "--poll-interval"),
+						timeoutMs: num(f["timeout"], "--timeout"),
+					}),
 				);
 			} catch (error) {
-				throw sanitizeProjectGitError(error,);
+				throw sanitizeProjectGitError(error);
 			}
 		},
 		description: "Wait for a Git library future to finish and return its result.",
-		examples: ["dss project-git future-wait FUTURE_ID --timeout 300000",],
+		examples: ["dss project-git future-wait FUTURE_ID --timeout 300000"],
 	},
 	"future-abort": {
-		handler: async (c, a,) => {
-			requireArgs(a, 1, FUTURE_ABORT_USAGE,);
-			await c.projectGit.abortFuture(a[0],);
-			return { aborted: a[0], resource: "project-git-future", };
+		handler: async (c, a) => {
+			requireArgs(a, 1, FUTURE_ABORT_USAGE);
+			await c.projectGit.abortFuture(a[0]);
+			return { aborted: a[0], resource: "project-git-future" };
 		},
 		description: "Abort a running Git library future by job id.",
-		examples: ["dss project-git future-abort FUTURE_ID",],
+		examples: ["dss project-git future-abort FUTURE_ID"],
 	},
-},);
+});

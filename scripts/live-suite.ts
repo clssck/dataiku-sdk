@@ -20,18 +20,18 @@
  *   only through the guarded LiveRunContext cleanup.
  */
 import * as fsp from "node:fs/promises";
-import { hostname, } from "node:os";
+import { hostname } from "node:os";
 import * as path from "node:path";
 
-import { loadEnvFile, } from "../src/cli/env.js";
-import { resolveCredentials, } from "../src/cli/runtime.js";
-import { DataikuClient, } from "../src/client.js";
-import { DataikuError, } from "../src/errors.js";
-import { resolveAdminManagedStorageConnection, } from "../src/resources/connections.js";
-import { canonicalDssUrl, } from "../src/utils/dss-url.js";
-import { projectIncarnationHash, } from "../src/utils/project-incarnation.js";
-import { sha256Hex, stableHash, } from "../src/utils/stable-hash.js";
-import { LIVE_CASES, matchesLiveCase, } from "../tests/live-cases.js";
+import { loadEnvFile } from "../src/cli/env.js";
+import { resolveCredentials } from "../src/cli/runtime.js";
+import { DataikuClient } from "../src/client.js";
+import { DataikuError } from "../src/errors.js";
+import { resolveAdminManagedStorageConnection } from "../src/resources/connections.js";
+import { canonicalDssUrl } from "../src/utils/dss-url.js";
+import { projectIncarnationHash } from "../src/utils/project-incarnation.js";
+import { sha256Hex, stableHash } from "../src/utils/stable-hash.js";
+import { LIVE_CASES, matchesLiveCase } from "../tests/live-cases.js";
 import {
 	type CaseResult,
 	initializeLiveManifest,
@@ -42,10 +42,10 @@ import {
 	LiveRunContext,
 	loadLiveManifest,
 } from "../tests/live-context.js";
-import { checkLiveCoverageCatalogue, liveCoverage, } from "../tests/live-coverage.js";
+import { checkLiveCoverageCatalogue, liveCoverage } from "../tests/live-coverage.js";
 
 /** Repo root (parent of scripts/). */
-const REPO_ROOT = path.resolve(import.meta.dir, "..",);
+const REPO_ROOT = path.resolve(import.meta.dir, "..");
 
 // ---------------------------------------------------------------------------
 // CLI argument parsing
@@ -82,10 +82,10 @@ function usage(): string {
 		"  --manifest <PATH>           Override the lab manifest path.",
 		"  --state-dir <PATH>          Override the live state root (default .live-tests).",
 		"  --help                      Show this usage (no mutation).",
-	].join("\n",);
+	].join("\n");
 }
 
-export function parseLiveSuiteArgs(argv: string[],): LiveSuiteOptions {
+export function parseLiveSuiteArgs(argv: string[]): LiveSuiteOptions {
 	let verb: LiveVerb | undefined;
 	const cases: string[] = [];
 	let emptyCase = false;
@@ -97,7 +97,7 @@ export function parseLiveSuiteArgs(argv: string[],): LiveSuiteOptions {
 		const arg = argv[i];
 		const value = (): string => {
 			const next = argv[i + 1];
-			if (next === undefined) throw new UsageRequestError(`Option ${arg} requires a value`,);
+			if (next === undefined) throw new UsageRequestError(`Option ${arg} requires a value`);
 			i += 1;
 			return next;
 		};
@@ -107,23 +107,23 @@ export function parseLiveSuiteArgs(argv: string[],): LiveSuiteOptions {
 			case "clean":
 			case "all":
 			case "status":
-				if (verb !== undefined) throw new UsageRequestError("Exactly one verb is required",);
+				if (verb !== undefined) throw new UsageRequestError("Exactly one verb is required");
 				verb = arg;
 				break;
 			case "--case": {
 				const count = cases.length;
-				for (const part of value().split(",",)) {
+				for (const part of value().split(",")) {
 					const id = part.trim();
-					if (id) cases.push(id,);
+					if (id) cases.push(id);
 				}
 				emptyCase ||= cases.length === count;
 				break;
 			}
 			case "--profile": {
 				const name = value();
-				if (name !== "all" && !(LIVE_PROFILES as readonly string[]).includes(name,)) {
+				if (name !== "all" && !(LIVE_PROFILES as readonly string[]).includes(name)) {
 					throw new UsageRequestError(
-						`Unknown profile ${name}; expected one of ${LIVE_PROFILES.join(", ",)}, all`,
+						`Unknown profile ${name}; expected one of ${LIVE_PROFILES.join(", ")}, all`,
 					);
 				}
 				profile = name;
@@ -140,13 +140,13 @@ export function parseLiveSuiteArgs(argv: string[],): LiveSuiteOptions {
 				help = true;
 				break;
 			default:
-				throw new UsageRequestError(`Unknown argument: ${arg}`,);
+				throw new UsageRequestError(`Unknown argument: ${arg}`);
 		}
 	}
-	if (help) return { verb: "status", cases: [], profile: "core", help, manifest, stateDir, };
-	if (emptyCase) throw new UsageRequestError("--case requires at least one case ID or prefix",);
+	if (help) return { verb: "status", cases: [], profile: "core", help, manifest, stateDir };
+	if (emptyCase) throw new UsageRequestError("--case requires at least one case ID or prefix");
 	if (verb === undefined) {
-		throw new UsageRequestError("A verb is required (setup|run|clean|all|status)",);
+		throw new UsageRequestError("A verb is required (setup|run|clean|all|status)");
 	}
 	if (manifest && (verb === "setup" || verb === "all")) {
 		throw new UsageRequestError(
@@ -155,15 +155,18 @@ export function parseLiveSuiteArgs(argv: string[],): LiveSuiteOptions {
 	}
 	if (cases.length) {
 		if (verb !== "run" && verb !== "all") {
-			throw new UsageRequestError("--case is only valid for run/all",);
+			throw new UsageRequestError("--case is only valid for run/all");
 		}
-		const available = Object.entries(LIVE_CASES,).filter(([, c,],) =>
-			c.phase === "run" && (profile === "all" || c.profile === "core" || c.profile === profile),
-		).map(([id,],) => id,);
+		const available = Object.entries(LIVE_CASES)
+			.filter(
+				([, c]) =>
+					c.phase === "run" && (profile === "all" || c.profile === "core" || c.profile === profile),
+			)
+			.map(([id]) => id);
 		for (const selected of cases) {
-			if (!available.some(id => matchesLiveCase(id, selected,),)) {
+			if (!available.some((id) => matchesLiveCase(id, selected))) {
 				throw new UsageRequestError(
-					`Unknown or inactive live case ${selected}; available run cases: ${available.join(", ",)}`,
+					`Unknown or inactive live case ${selected}; available run cases: ${available.join(", ")}`,
 				);
 			}
 		}
@@ -178,12 +181,8 @@ export function parseLiveSuiteArgs(argv: string[],): LiveSuiteOptions {
 	};
 }
 
-function profilesFor(profile: LiveSuiteOptions["profile"],): string[] {
-	return profile === "all"
-		? [...LIVE_PROFILES,]
-		: profile === "core"
-		? ["core",]
-		: ["core", profile,];
+function profilesFor(profile: LiveSuiteOptions["profile"]): string[] {
+	return profile === "all" ? [...LIVE_PROFILES] : profile === "core" ? ["core"] : ["core", profile];
 }
 
 // ---------------------------------------------------------------------------
@@ -197,12 +196,12 @@ function profilesFor(profile: LiveSuiteOptions["profile"],): string[] {
 export function loadLiveCredentials(): LiveCredentials {
 	const invocationDirectory = process.cwd();
 	try {
-		process.chdir(REPO_ROOT,);
+		process.chdir(REPO_ROOT);
 		loadEnvFile();
 	} finally {
-		process.chdir(invocationDirectory,);
+		process.chdir(invocationDirectory);
 	}
-	const resolved = resolveCredentials({},);
+	const resolved = resolveCredentials({});
 	const url = resolved.url.trim();
 	const apiKey = resolved.apiKey.trim();
 	if (!url || !apiKey) {
@@ -210,7 +209,7 @@ export function loadLiveCredentials(): LiveCredentials {
 			"Live tests need credentials: set DATAIKU_URL and DATAIKU_API_KEY in the repo .env (never commit it).",
 		);
 	}
-	const credentials: LiveCredentials = { url, apiKey, };
+	const credentials: LiveCredentials = { url, apiKey };
 	if (resolved.tlsRejectUnauthorized !== undefined) {
 		credentials.tlsRejectUnauthorized = resolved.tlsRejectUnauthorized;
 	}
@@ -244,24 +243,24 @@ export interface LabLayout {
 	lockPath: string;
 }
 
-function stateRootFor(credentials: LiveCredentials, stateDir?: string,): string {
+function stateRootFor(credentials: LiveCredentials, stateDir?: string): string {
 	// Relative --state-dir values are anchored to the repo root so the lab
 	// state root (e.g. .live-tests/verification) never depends on the caller's
 	// working directory.
 	return path.resolve(
 		stateDir
-			? repoAnchoredPath(stateDir,)
-			: path.join(REPO_ROOT, ".live-tests", labIdFor(credentials,),),
+			? repoAnchoredPath(stateDir)
+			: path.join(REPO_ROOT, ".live-tests", labIdFor(credentials)),
 	);
 }
 
 /** Resolve a user-supplied relative path against the repo root. */
-function repoAnchoredPath(candidate: string,): string {
-	return path.isAbsolute(candidate,) ? candidate : path.join(REPO_ROOT, candidate,);
+function repoAnchoredPath(candidate: string): string {
+	return path.isAbsolute(candidate) ? candidate : path.join(REPO_ROOT, candidate);
 }
 
-function labIdFor(credentials: LiveCredentials,): string {
-	return sha256Hex(canonicalDssUrl(credentials.url,),).slice(0, 16,);
+function labIdFor(credentials: LiveCredentials): string {
+	return sha256Hex(canonicalDssUrl(credentials.url)).slice(0, 16);
 }
 
 export function layoutFor(
@@ -269,66 +268,66 @@ export function layoutFor(
 	stateDir?: string,
 	pointer?: LabPointer,
 ): LabLayout {
-	const stateRoot = stateRootFor(credentials, stateDir,);
+	const stateRoot = stateRootFor(credentials, stateDir);
 	const labDir = pointer?.labDir
-		? path.resolve(pointer.labDir,)
-		: path.join(stateRoot, labIdFor(credentials,),);
+		? path.resolve(pointer.labDir)
+		: path.join(stateRoot, labIdFor(credentials));
 	return {
 		stateRoot,
 		labDir,
 		manifestPath: pointer?.manifest
-			? path.resolve(pointer.manifest,)
-			: path.join(labDir, "manifest.json",),
-		pointerPath: path.join(stateRoot, "current.json",),
-		lockPath: path.join(stateRoot, "lock",),
+			? path.resolve(pointer.manifest)
+			: path.join(labDir, "manifest.json"),
+		pointerPath: path.join(stateRoot, "current.json"),
+		lockPath: path.join(stateRoot, "lock"),
 	};
 }
 
 /** A validated pointer: parses, and the lab dir stays inside the state root. */
-export async function readPointer(stateRoot: string,): Promise<LabPointer | undefined> {
-	const pointerPath = path.join(stateRoot, "current.json",);
+export async function readPointer(stateRoot: string): Promise<LabPointer | undefined> {
+	const pointerPath = path.join(stateRoot, "current.json");
 	let raw: string;
 	try {
-		raw = await Bun.file(pointerPath,).text();
+		raw = await Bun.file(pointerPath).text();
 	} catch {
 		return undefined;
 	}
 	let parsed: LabPointer;
 	try {
-		parsed = JSON.parse(raw,) as LabPointer;
+		parsed = JSON.parse(raw) as LabPointer;
 	} catch (error) {
 		throw new Error(
 			`Lab pointer ${pointerPath} is not valid JSON; remove it or run \`clean\` to reset.`,
-			{ cause: error, },
+			{ cause: error },
 		);
 	}
 	if (
-		typeof parsed.dssUrl !== "string"
-		|| typeof parsed.manifest !== "string"
-		|| typeof parsed.labDir !== "string"
+		typeof parsed.dssUrl !== "string" ||
+		typeof parsed.manifest !== "string" ||
+		typeof parsed.labDir !== "string"
 	) {
-		throw new Error(`Lab pointer ${pointerPath} is malformed; remove it to reset the lab.`,);
+		throw new Error(`Lab pointer ${pointerPath} is malformed; remove it to reset the lab.`);
 	}
-	const resolvedLab = path.resolve(parsed.labDir,);
-	if (resolvedLab !== stateRoot && !resolvedLab.startsWith(stateRoot + path.sep,)) {
+	const resolvedLab = path.resolve(parsed.labDir);
+	if (resolvedLab !== stateRoot && !resolvedLab.startsWith(stateRoot + path.sep)) {
 		throw new Error(
 			`Lab pointer escapes the state root (${resolvedLab} not under ${stateRoot}); remove ${pointerPath} to reset.`,
 		);
 	}
-	const resolvedManifest = path.resolve(parsed.manifest,);
-	if (!resolvedManifest.startsWith(resolvedLab + path.sep,)) {
-		throw new Error("Lab manifest escapes its lab directory",);
+	const resolvedManifest = path.resolve(parsed.manifest);
+	if (!resolvedManifest.startsWith(resolvedLab + path.sep)) {
+		throw new Error("Lab manifest escapes its lab directory");
 	}
-	return { ...parsed, labDir: resolvedLab, manifest: resolvedManifest, };
+	return { ...parsed, labDir: resolvedLab, manifest: resolvedManifest };
 }
 
-async function writePointer(stateRoot: string, pointer: LabPointer,): Promise<void> {
-	await fsp.mkdir(stateRoot, { recursive: true, },);
-	const pointerPath = path.join(stateRoot, "current.json",);
-	const target = `${JSON.stringify(pointer, null, "\t",)}\n`;
+async function writePointer(stateRoot: string, pointer: LabPointer): Promise<void> {
+	await fsp.mkdir(stateRoot, { recursive: true });
+	const pointerPath = path.join(stateRoot, "current.json");
+	const target = `${JSON.stringify(pointer, null, "\t")}\n`;
 	const temporary = `${pointerPath}.tmp`;
-	await fsp.writeFile(temporary, target, { mode: 0o600, },);
-	await fsp.rename(temporary, pointerPath,);
+	await fsp.writeFile(temporary, target, { mode: 0o600 });
+	await fsp.rename(temporary, pointerPath);
 }
 
 // ---------------------------------------------------------------------------
@@ -342,22 +341,24 @@ interface LockHandle {
 	owned: boolean;
 }
 
-async function acquireLabLock(stateRoot: string,): Promise<LockHandle> {
-	await fsp.mkdir(stateRoot, { recursive: true, },);
-	const lockPath = path.join(stateRoot, "lock",);
-	const payload = `${
-		JSON.stringify({ pid: process.pid, host: hostname(), startedAt: new Date().toISOString(), },)
-	}\n`;
+async function acquireLabLock(stateRoot: string): Promise<LockHandle> {
+	await fsp.mkdir(stateRoot, { recursive: true });
+	const lockPath = path.join(stateRoot, "lock");
+	const payload = `${JSON.stringify({
+		pid: process.pid,
+		host: hostname(),
+		startedAt: new Date().toISOString(),
+	})}\n`;
 	try {
-		await fsp.writeFile(lockPath, payload, { flag: "wx", mode: 0o600, },);
-		return { path: lockPath, pid: process.pid, owned: true, };
+		await fsp.writeFile(lockPath, payload, { flag: "wx", mode: 0o600 });
+		return { path: lockPath, pid: process.pid, owned: true };
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
 	}
 	// Lock exists: identify the holder. A lock from this pid is reentrant.
-	let holder: { pid?: number; startedAt?: string; } = {};
+	let holder: { pid?: number; startedAt?: string } = {};
 	try {
-		holder = JSON.parse(await Bun.file(lockPath,).text(),) as {
+		holder = JSON.parse(await Bun.file(lockPath).text()) as {
 			pid?: number;
 			startedAt?: string;
 		};
@@ -365,20 +366,21 @@ async function acquireLabLock(stateRoot: string,): Promise<LockHandle> {
 		// Unreadable lock content; treat as foreign.
 	}
 	if (holder.pid === process.pid) {
-		return { path: lockPath, pid: process.pid, owned: true, };
+		return { path: lockPath, pid: process.pid, owned: true };
 	}
 	// Never delete a lock we do not own — not even a provably dead one — silently.
-	const detail = typeof holder.pid === "number"
-		? `pid ${holder.pid}${holder.startedAt ? ` started ${holder.startedAt}` : ""}`
-		: "unknown holder";
+	const detail =
+		typeof holder.pid === "number"
+			? `pid ${holder.pid}${holder.startedAt ? ` started ${holder.startedAt}` : ""}`
+			: "unknown holder";
 	throw new Error(
 		`Live lab is locked (${detail}); remove ${lockPath} if no live-suite process is running.`,
 	);
 }
 
-async function releaseLabLock(lock: LockHandle,): Promise<void> {
+async function releaseLabLock(lock: LockHandle): Promise<void> {
 	if (!lock.owned) return;
-	await fsp.rm(lock.path, { force: true, },);
+	await fsp.rm(lock.path, { force: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -394,12 +396,12 @@ interface CapabilityProbe {
 
 async function probeLiveCapabilities(
 	credentials: LiveCredentials,
-): Promise<{ owner: string; connection: string; capabilities: Record<string, unknown>; }> {
+): Promise<{ owner: string; connection: string; capabilities: Record<string, unknown> }> {
 	const client = new DataikuClient({
 		...credentials,
 		requestTimeoutMs: 30_000,
 		retryMaxAttempts: 2,
-	},);
+	});
 	const capabilities: Record<string, unknown> = {};
 	const probes: CapabilityProbe[] = [];
 
@@ -409,7 +411,7 @@ async function probeLiveCapabilities(
 	const envOwner = process.env.DATAIKU_TEST_OWNER?.trim();
 	let owner = envOwner ?? "";
 	if (envOwner) {
-		probes.push({ name: "owner_source", ok: true, value: "DATAIKU_TEST_OWNER", },);
+		probes.push({ name: "owner_source", ok: true, value: "DATAIKU_TEST_OWNER" });
 	} else {
 		try {
 			const info = await client.get<Record<string, unknown>>(
@@ -419,22 +421,22 @@ async function probeLiveCapabilities(
 			const associated = info["associatedDSSUser"];
 			if (typeof associated === "string" && associated.trim() !== "") {
 				owner = associated.trim();
-				probes.push({ name: "owner_source", ok: true, value: "auth/info.associatedDSSUser", },);
+				probes.push({ name: "owner_source", ok: true, value: "auth/info.associatedDSSUser" });
 			} else {
 				probes.push({
 					name: "owner_source",
 					ok: false,
 					reason: "GET /public/api/auth/info returned no associatedDSSUser; set DATAIKU_TEST_OWNER",
-				},);
+				});
 			}
 		} catch (error) {
 			probes.push({
 				name: "owner_source",
 				ok: false,
 				reason: `GET /public/api/auth/info failed (${
-					error instanceof Error ? error.message : String(error,)
+					error instanceof Error ? error.message : String(error)
 				}); set DATAIKU_TEST_OWNER`,
-			},);
+			});
 		}
 	}
 
@@ -443,48 +445,49 @@ async function probeLiveCapabilities(
 	const envConnection = process.env.DATAIKU_TEST_CONNECTION?.trim();
 	let connection = envConnection ?? "";
 	if (envConnection) {
-		probes.push({ name: "connection_source", ok: true, value: "DATAIKU_TEST_CONNECTION", },);
+		probes.push({ name: "connection_source", ok: true, value: "DATAIKU_TEST_CONNECTION" });
 	} else {
-		const datasets = await resolveAdminManagedStorageConnection(client, "allowManagedDatasets",);
-		const folders = await resolveAdminManagedStorageConnection(client, "allowManagedFolders",);
+		const datasets = await resolveAdminManagedStorageConnection(client, "allowManagedDatasets");
+		const folders = await resolveAdminManagedStorageConnection(client, "allowManagedFolders");
 		connection = datasets ?? folders ?? "";
 		probes.push({
 			name: "connection_source",
 			ok: connection !== "",
-			reason: connection === ""
-				? "No admin-managed writable storage connection with allowManagedDatasets/allowManagedFolders; set DATAIKU_TEST_CONNECTION"
-				: undefined,
+			reason:
+				connection === ""
+					? "No admin-managed writable storage connection with allowManagedDatasets/allowManagedFolders; set DATAIKU_TEST_CONNECTION"
+					: undefined,
 			value: connection || undefined,
-		},);
+		});
 	}
 
 	// Connectivity snapshot with server version headers.
 	try {
-		const meta = await client.getWithMetadata("/public/api/projects/",);
+		const meta = await client.getWithMetadata("/public/api/projects/");
 		capabilities["dssVersion"] = meta.meta.dssVersion;
 		capabilities["dssApiVersion"] = meta.meta.dssApiVersion;
-		probes.push({ name: "connectivity", ok: true, },);
+		probes.push({ name: "connectivity", ok: true });
 	} catch (error) {
 		probes.push({
 			name: "connectivity",
 			ok: false,
-			reason: `Project list failed: ${error instanceof Error ? error.message : String(error,)}`,
-		},);
+			reason: `Project list failed: ${error instanceof Error ? error.message : String(error)}`,
+		});
 	}
 
 	capabilities["owner"] = owner;
 	capabilities["connection"] = connection;
 	capabilities["probes"] = probes;
-	const blockers = probes.filter((probe,) => !probe.ok,);
+	const blockers = probes.filter((probe) => !probe.ok);
 	if (blockers.length > 0 || owner === "" || connection === "") {
-		const reasons = blockers.map((probe,) => `${probe.name}: ${probe.reason ?? "unresolved"}`,);
+		const reasons = blockers.map((probe) => `${probe.name}: ${probe.reason ?? "unresolved"}`);
 		throw new Error(
-			`Live capability preflight failed:\n  - ${
-				reasons.join("\n  - ",)
-			}\nFix the environment or set the overriding variables and retry.`,
+			`Live capability preflight failed:\n  - ${reasons.join(
+				"\n  - ",
+			)}\nFix the environment or set the overriding variables and retry.`,
 		);
 	}
-	return { owner, connection, capabilities, };
+	return { owner, connection, capabilities };
 }
 
 // ---------------------------------------------------------------------------
@@ -495,18 +498,18 @@ async function probeLiveCapabilities(
  * Full-details snapshot: every visible project is fingerprinted from its
  * complete details so external metadata drift is detected, not just identity.
  */
-async function snapshotProjectIdentities(client: DataikuClient,): Promise<Record<string, string>> {
+async function snapshotProjectIdentities(client: DataikuClient): Promise<Record<string, string>> {
 	const snapshot: Record<string, string> = {};
 	for (const summary of await client.projects.list()) {
 		let details: unknown;
 		try {
-			details = await client.projects.get(summary.projectKey,);
+			details = await client.projects.get(summary.projectKey);
 		} catch (error) {
 			// A project that vanished mid-snapshot is not pre-existing state.
 			if (error instanceof DataikuError && error.status === 404) continue;
 			throw error;
 		}
-		snapshot[summary.projectKey] = stableHash(details,);
+		snapshot[summary.projectKey] = stableHash(details);
 	}
 	return snapshot;
 }
@@ -534,24 +537,24 @@ export function evaluateCleanupIntegrity(
 ): IntegrityReport {
 	const deletedOwned = new Set(
 		manifest.projects
-			.filter((project,) => project.state === "deleted",)
-			.map((project,) => project.key,),
+			.filter((project) => project.state === "deleted")
+			.map((project) => project.key),
 	);
-	const deleted = (key: string,): boolean => !Object.hasOwn(after, key,);
-	const missing = Object.keys(beforeCleanup,).filter((key,) =>
-		deleted(key,) && !deletedOwned.has(key,),
+	const deleted = (key: string): boolean => !Object.hasOwn(after, key);
+	const missing = Object.keys(beforeCleanup).filter(
+		(key) => deleted(key) && !deletedOwned.has(key),
 	);
-	const changed = Object.entries(beforeCleanup,)
-		.filter(([key, identity,],) => !deleted(key,) && after[key] !== identity,)
-		.map(([key,],) => key,);
-	const unexplained = Object.keys(after,).filter((key,) => !Object.hasOwn(beforeCleanup, key,),);
+	const changed = Object.entries(beforeCleanup)
+		.filter(([key, identity]) => !deleted(key) && after[key] !== identity)
+		.map(([key]) => key);
+	const unexplained = Object.keys(after).filter((key) => !Object.hasOwn(beforeCleanup, key));
 	return {
 		verified: missing.length === 0 && changed.length === 0 && unexplained.length === 0,
 		missing,
 		changed,
 		unreadable: [],
 		unexplained,
-		deletedOwned: [...deletedOwned,].filter((key,) => deleted(key,),),
+		deletedOwned: [...deletedOwned].filter((key) => deleted(key)),
 	};
 }
 
@@ -565,7 +568,7 @@ export async function verifyProjectIntegrity(
 	manifest: LiveManifest,
 	beforeProjects: Record<string, string>,
 ): Promise<IntegrityReport> {
-	const ownedKeys = new Set(manifest.projects.map((project,) => project.key,),);
+	const ownedKeys = new Set(manifest.projects.map((project) => project.key));
 	const missing: string[] = [];
 	const changed: string[] = [];
 	const unreadable: string[] = [];
@@ -575,25 +578,25 @@ export async function verifyProjectIntegrity(
 	const current = new Map<string, string | undefined>();
 	for (const summary of await client.projects.list()) {
 		try {
-			current.set(summary.projectKey, stableHash(await client.projects.get(summary.projectKey,),),);
+			current.set(summary.projectKey, stableHash(await client.projects.get(summary.projectKey)));
 		} catch (error) {
 			if (error instanceof DataikuError && error.status === 404) continue;
-			current.set(summary.projectKey, undefined,);
-			unreadable.push(summary.projectKey,);
+			current.set(summary.projectKey, undefined);
+			unreadable.push(summary.projectKey);
 		}
 	}
-	for (const [key, identity,] of Object.entries(beforeProjects,)) {
-		if (!current.has(key,)) missing.push(key,);
+	for (const [key, identity] of Object.entries(beforeProjects)) {
+		if (!current.has(key)) missing.push(key);
 		else {
-			const live = current.get(key,);
+			const live = current.get(key);
 			if (live === undefined) continue;
-			if (live !== identity) changed.push(key,);
+			if (live !== identity) changed.push(key);
 		}
 	}
 	for (const key of current.keys()) {
-		if (Object.hasOwn(beforeProjects, key,)) continue;
-		if (ownedKeys.has(key,)) continue;
-		unexplained.push(key,);
+		if (Object.hasOwn(beforeProjects, key)) continue;
+		if (ownedKeys.has(key)) continue;
+		unexplained.push(key);
 	}
 	return {
 		verified: missing.length === 0 && changed.length === 0 && unreadable.length === 0,
@@ -636,7 +639,7 @@ let activeChild: Bun.Subprocess<"ignore", "pipe", "pipe"> | undefined;
  */
 let interruptedBySignal = false;
 
-async function spawnLogged(spec: ChildSpec,): Promise<ChildResult> {
+async function spawnLogged(spec: ChildSpec): Promise<ChildResult> {
 	const started = Date.now();
 	const child = Bun.spawn(spec.argv, {
 		cwd: spec.cwd,
@@ -644,39 +647,37 @@ async function spawnLogged(spec: ChildSpec,): Promise<ChildResult> {
 		stdin: "ignore",
 		stdout: "pipe",
 		stderr: "pipe",
-	},);
+	});
 	activeChild = child;
 	let timedOut = false;
 	const timer = setTimeout(() => {
 		timedOut = true;
-		child.kill("SIGTERM",);
-	}, spec.timeoutMs,);
+		child.kill("SIGTERM");
+	}, spec.timeoutMs);
 	let stdout = "";
 	let stderr = "";
 	try {
-		[stdout, stderr,] = await Promise.all([
-			new Response(child.stdout,).text(),
-			new Response(child.stderr,).text(),
-		],);
+		[stdout, stderr] = await Promise.all([
+			new Response(child.stdout).text(),
+			new Response(child.stderr).text(),
+		]);
 	} finally {
-		clearTimeout(timer,);
+		clearTimeout(timer);
 		activeChild = undefined;
 	}
 	const code = await child.exited;
-	const body = `${
-		[
-			`# ${spec.name} — ${new Date(started,).toISOString()} — exit ${code}${
-				timedOut ? " (timed out)" : ""
-			}`,
-			"# --- stdout ---",
-			stdout,
-			"# --- stderr ---",
-			stderr,
-		].join("\n",)
-	}\n`;
-	await fsp.mkdir(path.dirname(spec.logPath,), { recursive: true, },);
-	await fsp.writeFile(spec.logPath, body, { mode: 0o600, },);
-	return { code, logPath: spec.logPath, durationMs: Date.now() - started, };
+	const body = `${[
+		`# ${spec.name} — ${new Date(started).toISOString()} — exit ${code}${
+			timedOut ? " (timed out)" : ""
+		}`,
+		"# --- stdout ---",
+		stdout,
+		"# --- stderr ---",
+		stderr,
+	].join("\n")}\n`;
+	await fsp.mkdir(path.dirname(spec.logPath), { recursive: true });
+	await fsp.writeFile(spec.logPath, body, { mode: 0o600 });
+	return { code, logPath: spec.logPath, durationMs: Date.now() - started };
 }
 
 function liveChildEnv(
@@ -692,9 +693,9 @@ function liveChildEnv(
 		DATAIKU_LIVE_MANIFEST: manifestPath,
 		RUN_DATAIKU_LIVE: "1",
 		DATAIKU_LIVE_PHASE: phase,
-		DATAIKU_LIVE_CASES: selection.join(",",),
+		DATAIKU_LIVE_CASES: selection.join(","),
 		NODE_TLS_REJECT_UNAUTHORIZED: credentials.tlsRejectUnauthorized === false ? "0" : "1",
-		...(credentials.caCertPath ? { NODE_EXTRA_CA_CERTS: credentials.caCertPath, } : {}),
+		...(credentials.caCertPath ? { NODE_EXTRA_CA_CERTS: credentials.caCertPath } : {}),
 	};
 }
 
@@ -717,7 +718,7 @@ function legacyChildEnv(
 		RUN_DATAIKU_SQL_LIVE: "0",
 		RUN_DATAIKU_INTEGRATION_REPORT: "1",
 		NODE_TLS_REJECT_UNAUTHORIZED: credentials.tlsRejectUnauthorized === false ? "0" : "1",
-		...(credentials.caCertPath ? { NODE_EXTRA_CA_CERTS: credentials.caCertPath, } : {}),
+		...(credentials.caCertPath ? { NODE_EXTRA_CA_CERTS: credentials.caCertPath } : {}),
 	};
 }
 
@@ -755,8 +756,8 @@ interface SuiteReport {
 	completedAt: string;
 }
 
-function redactText(text: string, credentials: LiveCredentials,): string {
-	return credentials.apiKey ? text.split(credentials.apiKey,).join("[redacted]",) : text;
+function redactText(text: string, credentials: LiveCredentials): string {
+	return credentials.apiKey ? text.split(credentials.apiKey).join("[redacted]") : text;
 }
 
 async function writeSuiteReport(
@@ -764,14 +765,14 @@ async function writeSuiteReport(
 	report: SuiteReport,
 	credentials: LiveCredentials,
 ): Promise<void> {
-	await fsp.mkdir(path.dirname(reportPath,), { recursive: true, },);
-	const serialized = JSON.stringify(report, null, "\t",);
-	await fsp.writeFile(reportPath, `${redactText(serialized, credentials,)}\n`, { mode: 0o600, },);
+	await fsp.mkdir(path.dirname(reportPath), { recursive: true });
+	const serialized = JSON.stringify(report, null, "\t");
+	await fsp.writeFile(reportPath, `${redactText(serialized, credentials)}\n`, { mode: 0o600 });
 }
 
-function redactLine(text: string, credentials?: LiveCredentials,): string {
+function redactLine(text: string, credentials?: LiveCredentials): string {
 	const apiKey = credentials?.apiKey ?? process.env.DATAIKU_API_KEY;
-	return apiKey ? text.split(apiKey,).join("[redacted]",) : text;
+	return apiKey ? text.split(apiKey).join("[redacted]") : text;
 }
 
 /**
@@ -786,7 +787,7 @@ async function writeCleanupReport(
 	durationMs: number,
 ): Promise<string> {
 	const stateRoot = state.layout.stateRoot;
-	const reportPath = path.join(stateRoot, "cleanup-report.json",);
+	const reportPath = path.join(stateRoot, "cleanup-report.json");
 	const report = {
 		runId: manifest.runId,
 		iteration: manifest.iteration,
@@ -797,7 +798,7 @@ async function writeCleanupReport(
 		cleanup,
 		integrity,
 	};
-	await fsp.writeFile(reportPath, `${JSON.stringify(report, null, "\t",)}\n`, { mode: 0o600, },);
+	await fsp.writeFile(reportPath, `${JSON.stringify(report, null, "\t")}\n`, { mode: 0o600 });
 	return reportPath;
 }
 
@@ -812,38 +813,35 @@ interface LabState {
 	pointer?: LabPointer;
 }
 
-async function loadLabState(
-	credentials: LiveCredentials,
-	stateDir?: string,
-): Promise<LabState> {
-	const stateRoot = stateRootFor(credentials, stateDir,);
-	const pointer = await readPointer(stateRoot,);
-	const layout = layoutFor(credentials, stateDir, pointer,);
+async function loadLabState(credentials: LiveCredentials, stateDir?: string): Promise<LabState> {
+	const stateRoot = stateRootFor(credentials, stateDir);
+	const pointer = await readPointer(stateRoot);
+	const layout = layoutFor(credentials, stateDir, pointer);
 	let manifest: LiveManifest | undefined;
 	const manifestPath = pointer?.manifest ?? layout.manifestPath;
 	try {
-		manifest = await loadLiveManifest(manifestPath,);
+		manifest = await loadLiveManifest(manifestPath);
 	} catch {
 		manifest = undefined;
 	}
-	return { credentials, layout, manifest, pointer, };
+	return { credentials, layout, manifest, pointer };
 }
 
 async function loadManifestState(
 	credentials: LiveCredentials,
 	options: LiveSuiteOptions,
 ): Promise<LabState> {
-	const manifestPath = repoAnchoredPath(options.manifest!,);
-	const manifest = await loadLiveManifest(manifestPath,);
-	if (canonicalDssUrl(manifest.dssUrl,) !== canonicalDssUrl(credentials.url,)) {
-		throw new Error("Manifest belongs to a different DSS server",);
+	const manifestPath = repoAnchoredPath(options.manifest!);
+	const manifest = await loadLiveManifest(manifestPath);
+	if (canonicalDssUrl(manifest.dssUrl) !== canonicalDssUrl(credentials.url)) {
+		throw new Error("Manifest belongs to a different DSS server");
 	}
-	const labDir = path.dirname(manifestPath,);
+	const labDir = path.dirname(manifestPath);
 	const stateRoot = options.stateDir
-		? stateRootFor(credentials, options.stateDir,)
-		: path.dirname(labDir,);
-	if (!labDir.startsWith(stateRoot + path.sep,)) {
-		throw new Error("Selected manifest is outside the state root",);
+		? stateRootFor(credentials, options.stateDir)
+		: path.dirname(labDir);
+	if (!labDir.startsWith(stateRoot + path.sep)) {
+		throw new Error("Selected manifest is outside the state root");
 	}
 	return {
 		credentials,
@@ -852,16 +850,16 @@ async function loadManifestState(
 			stateRoot,
 			labDir,
 			manifestPath,
-			pointerPath: path.join(stateRoot, "current.json",),
-			lockPath: path.join(stateRoot, "lock",),
+			pointerPath: path.join(stateRoot, "current.json"),
+			lockPath: path.join(stateRoot, "lock"),
 		},
 	};
 }
 
-function printStatus(state: LabState,): void {
+function printStatus(state: LabState): void {
 	const lines: string[] = [];
 	if (!state.manifest) {
-		lines.push("status: unprovisioned", `state root: ${state.layout.stateRoot}`,);
+		lines.push("status: unprovisioned", `state root: ${state.layout.stateRoot}`);
 	} else {
 		const manifest = state.manifest;
 		lines.push(
@@ -869,8 +867,8 @@ function printStatus(state: LabState,): void {
 				manifest.setupComplete
 					? "ready"
 					: manifest.cleanup.status === "passed"
-					? "cleaned"
-					: "incomplete"
+						? "cleaned"
+						: "incomplete"
 			}`,
 			`run id: ${manifest.runId}`,
 			`iteration: ${manifest.iteration}`,
@@ -878,26 +876,26 @@ function printStatus(state: LabState,): void {
 			`main project: ${manifest.projectKey || "(none)"}`,
 			`connection: ${manifest.connection}`,
 			`owner: ${manifest.owner}`,
-			`profiles: ${manifest.profiles.join(",",)}`,
+			`profiles: ${manifest.profiles.join(",")}`,
 			`owned projects: ${manifest.projects.length}`,
 			`lab dir: ${state.layout.labDir}`,
 			`manifest: ${state.layout.manifestPath}`,
 		);
 	}
-	process.stdout.write(`${lines.join("\n",)}\n`,);
+	process.stdout.write(`${lines.join("\n")}\n`);
 }
 
 /** Unique lab directory for a new setup: <stateRoot>/lab-0001, lab-0002, ... */
-async function reserveLabDir(stateRoot: string, credentials: LiveCredentials,): Promise<string> {
-	await fsp.mkdir(stateRoot, { recursive: true, },);
-	const prefix = `lab-${labIdFor(credentials,)}`;
+async function reserveLabDir(stateRoot: string, credentials: LiveCredentials): Promise<string> {
+	await fsp.mkdir(stateRoot, { recursive: true });
+	const prefix = `lab-${labIdFor(credentials)}`;
 	// The lab id is derived from the server; uniqueness comes from a sequence
 	// suffix while the id keeps labs self-describing per DSS server.
 	let index = 1;
 	while (true) {
-		const candidate = path.join(stateRoot, `${prefix}-${String(index,).padStart(3, "0",)}`,);
+		const candidate = path.join(stateRoot, `${prefix}-${String(index).padStart(3, "0")}`);
 		try {
-			await fsp.mkdir(candidate, { recursive: false, },);
+			await fsp.mkdir(candidate, { recursive: false });
 			return candidate;
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -909,12 +907,12 @@ async function reserveLabDir(stateRoot: string, credentials: LiveCredentials,): 
 async function runSetupVerb(
 	state: LabState,
 	options: LiveSuiteOptions,
-): Promise<{ manifest: LiveManifest; reused: boolean; durationMs: number; }> {
+): Promise<{ manifest: LiveManifest; reused: boolean; durationMs: number }> {
 	const started = Date.now();
 	const manifestPath = state.layout.manifestPath;
 	if (
-		state.manifest?.cleanup.status === "passed"
-		&& state.manifest.projects.every(project => project.state === "deleted",)
+		state.manifest?.cleanup.status === "passed" &&
+		state.manifest.projects.every((project) => project.state === "deleted")
 	) {
 		state.manifest = undefined;
 		state.pointer = undefined;
@@ -930,25 +928,25 @@ async function runSetupVerb(
 			const anyOwned = existing.projects.length > 0;
 			if (anyOwned) {
 				throw new Error(
-					`Live lab ${existing.runId} at ${state.layout.labDir} is incomplete but owns projects (${
-						existing.projects.map((p,) => p.key,).join(", ",)
-					}); run \`bun run test:live clean\` before setting up again.`,
+					`Live lab ${existing.runId} at ${state.layout.labDir} is incomplete but owns projects (${existing.projects
+						.map((p) => p.key)
+						.join(", ")}); run \`bun run test:live clean\` before setting up again.`,
 				);
 			}
 			// Safe resume: reuse the same manifest file, no new incarnation.
-			process.stdout.write(`resuming incomplete setup for run ${existing.runId}\n`,);
-			const resumed = await loadLiveManifest(manifestPath,);
-			return finishSetup(state, resumed, started,);
+			process.stdout.write(`resuming incomplete setup for run ${existing.runId}\n`);
+			const resumed = await loadLiveManifest(manifestPath);
+			return finishSetup(state, resumed, started);
 		}
 		// Complete lab: idempotent repeat setup verifies identity, mutates nothing.
 		const client = new DataikuClient({
 			...state.credentials,
 			requestTimeoutMs: 30_000,
 			retryMaxAttempts: 1,
-		},);
-		const details = await client.projects.get(existing.projectKey,);
-		const identity = projectIncarnationHash(existing.projectKey, details,);
-		const bound = existing.projects.find((project,) => project.key === existing.projectKey,);
+		});
+		const details = await client.projects.get(existing.projectKey);
+		const identity = projectIncarnationHash(existing.projectKey, details);
+		const bound = existing.projects.find((project) => project.key === existing.projectKey);
 		if (!identity || (bound?.incarnation !== undefined && bound.incarnation !== identity)) {
 			throw new Error(
 				`Lab identity verification failed for ${existing.projectKey}: the main project was rebuilt or replaced. Run \`bun run test:live clean\` then setup again.`,
@@ -957,92 +955,92 @@ async function runSetupVerb(
 		process.stdout.write(
 			`live lab ready (run ${existing.runId}, iteration ${existing.iteration})\n`,
 		);
-		return { manifest: existing, reused: true, durationMs: Date.now() - started, };
+		return { manifest: existing, reused: true, durationMs: Date.now() - started };
 	}
 
 	// Fresh lab: unique directory, pointer written before any DSS mutation so a
 	// failed setup is resumable (or cleanable) by lab path.
-	const labDir = await reserveLabDir(state.layout.stateRoot, state.credentials,);
+	const labDir = await reserveLabDir(state.layout.stateRoot, state.credentials);
 	const layout: LabLayout = {
 		...state.layout,
 		labDir,
-		manifestPath: path.join(labDir, "manifest.json",),
+		manifestPath: path.join(labDir, "manifest.json"),
 	};
-	const { owner, connection, capabilities, } = await probeLiveCapabilities(state.credentials,);
+	const { owner, connection, capabilities } = await probeLiveCapabilities(state.credentials);
 	const client = new DataikuClient({
 		...state.credentials,
 		requestTimeoutMs: 30_000,
 		retryMaxAttempts: 1,
-	},);
-	const beforeProjects = await snapshotProjectIdentities(client,);
+	});
+	const beforeProjects = await snapshotProjectIdentities(client);
 	const manifest = await initializeLiveManifest(
 		layout.manifestPath,
 		state.credentials,
 		owner,
 		connection,
-		profilesFor(options.profile,),
+		profilesFor(options.profile),
 	);
 	manifest.beforeProjects = beforeProjects;
 	manifest.capabilities = capabilities;
-	await new LiveRunContext(layout.manifestPath, manifest, state.credentials, "setup", [],).save();
+	await new LiveRunContext(layout.manifestPath, manifest, state.credentials, "setup", []).save();
 	await writePointer(layout.stateRoot, {
 		dssUrl: manifest.dssUrl,
 		manifest: layout.manifestPath,
 		labDir,
 		updatedAt: new Date().toISOString(),
-	},);
+	});
 
-	const resumed = await loadLiveManifest(layout.manifestPath,);
+	const resumed = await loadLiveManifest(layout.manifestPath);
 	state.layout = layout;
 	state.manifest = resumed;
-	return finishSetup(state, resumed, started,);
+	return finishSetup(state, resumed, started);
 }
 
 async function finishSetup(
 	state: LabState,
 	manifest: LiveManifest,
 	started: number,
-): Promise<{ manifest: LiveManifest; reused: boolean; durationMs: number; }> {
-	const manifestPath = path.join(state.layout.labDir, "manifest.json",);
-	const ctx = new LiveRunContext(manifestPath, manifest, state.credentials, "setup", [],);
+): Promise<{ manifest: LiveManifest; reused: boolean; durationMs: number }> {
+	const manifestPath = path.join(state.layout.labDir, "manifest.json");
+	const ctx = new LiveRunContext(manifestPath, manifest, state.credentials, "setup", []);
 
 	// Provision the CLI root project before the child collections run.
 	if (!manifest.projectKey) {
-		const rootKey = await ctx.createProject("cli_root",);
+		const rootKey = await ctx.createProject("cli_root");
 		manifest.projectKey = rootKey;
 		await ctx.save();
 	}
 
-	const iterationDir = path.join(state.layout.labDir, "reports", `iteration-${manifest.iteration}`,);
+	const iterationDir = path.join(state.layout.labDir, "reports", `iteration-${manifest.iteration}`);
 	if (interruptedBySignal) {
-		throw new Error("Interrupted before the setup child started; the lab is preserved.",);
+		throw new Error("Interrupted before the setup child started; the lab is preserved.");
 	}
 	const child = await spawnLogged({
 		name: "setup",
-		logPath: path.join(iterationDir, "setup.log",),
+		logPath: path.join(iterationDir, "setup.log"),
 		cwd: LIVE_ROOT,
-		argv: [process.execPath, "test", "tests/live-suite.test.ts",],
-		env: liveChildEnv(state.credentials, manifestPath, "setup", [],),
+		argv: [process.execPath, "test", "tests/live-suite.test.ts"],
+		env: liveChildEnv(state.credentials, manifestPath, "setup", []),
 		timeoutMs: 45 * 60 * 1000,
-	},);
+	});
 	if (child.code !== 0) {
 		throw new Error(
 			`Live setup failed (exit ${child.code}); lab preserved for debugging at ${state.layout.labDir}. Log: ${child.logPath}`,
 		);
 	}
-	const fresh = await loadLiveManifest(manifestPath,);
+	const fresh = await loadLiveManifest(manifestPath);
 	fresh.setupCases = fresh.cases;
 	fresh.cases = [];
 	fresh.setupComplete = true;
-	await new LiveRunContext(manifestPath, fresh, state.credentials, "setup", [],).save();
+	await new LiveRunContext(manifestPath, fresh, state.credentials, "setup", []).save();
 	await writePointer(state.layout.stateRoot, {
 		dssUrl: fresh.dssUrl,
 		manifest: manifestPath,
 		labDir: state.layout.labDir,
 		updatedAt: new Date().toISOString(),
-	},);
-	process.stdout.write(`live lab provisioned (run ${fresh.runId}, project ${fresh.projectKey})\n`,);
-	return { manifest: fresh, reused: false, durationMs: Date.now() - started, };
+	});
+	process.stdout.write(`live lab provisioned (run ${fresh.runId}, project ${fresh.projectKey})\n`);
+	return { manifest: fresh, reused: false, durationMs: Date.now() - started };
 }
 
 interface RunOutcome {
@@ -1053,25 +1051,23 @@ interface RunOutcome {
 	durationMs: number;
 }
 
-export async function verifyLiveRoot(
-	client: DataikuClient,
-	manifest: LiveManifest,
-): Promise<void> {
+export async function verifyLiveRoot(client: DataikuClient, manifest: LiveManifest): Promise<void> {
 	let details;
 	try {
-		details = await client.projects.get(manifest.projectKey,);
+		details = await client.projects.get(manifest.projectKey);
 	} catch (error) {
 		if (!(error instanceof DataikuError) || error.status !== 404) throw error;
 		throw new Error(
 			`Lab main project ${manifest.projectKey} is missing; the baseline cannot be trusted.`,
-			{ cause: error, },
+			{ cause: error },
 		);
 	}
-	const owned = manifest.projects.find(project =>
-		project.key === manifest.projectKey && project.state === "bound",
+	const owned = manifest.projects.find(
+		(project) => project.key === manifest.projectKey && project.state === "bound",
 	);
 	if (
-		!owned?.incarnation || owned.incarnation !== projectIncarnationHash(manifest.projectKey, details,)
+		!owned?.incarnation ||
+		owned.incarnation !== projectIncarnationHash(manifest.projectKey, details)
 	) {
 		throw new Error(
 			`Lab main project ${manifest.projectKey} identity changed or is unconfirmed; refusing to run. Inspect the ownership journal before recovery.`,
@@ -1079,14 +1075,11 @@ export async function verifyLiveRoot(
 	}
 }
 
-async function runRunVerb(
-	state: LabState,
-	options: LiveSuiteOptions,
-): Promise<RunOutcome> {
+async function runRunVerb(state: LabState, options: LiveSuiteOptions): Promise<RunOutcome> {
 	const started = Date.now();
 	const manifestPath = state.layout.manifestPath;
 	// Reload from disk: a sibling process or prior child may have advanced it.
-	const manifest = await loadLiveManifest(manifestPath,);
+	const manifest = await loadLiveManifest(manifestPath);
 	if (!manifest.setupComplete) {
 		throw new Error(
 			`Live lab setup is incomplete (run ${manifest.runId}); rerun \`bun run test:live setup\`. The run verb never rebuilds the baseline.`,
@@ -1096,29 +1089,29 @@ async function runRunVerb(
 		...state.credentials,
 		requestTimeoutMs: 30_000,
 		retryMaxAttempts: 1,
-	},);
-	await verifyLiveRoot(client, manifest,);
+	});
+	await verifyLiveRoot(client, manifest);
 
-	manifest.profiles = profilesFor(options.profile,);
+	manifest.profiles = profilesFor(options.profile);
 	manifest.iteration += 1;
 	manifest.cases = [];
 	manifest.commands = [];
-	manifest.cleanup = { status: "pending", errors: [], };
-	await new LiveRunContext(manifestPath, manifest, state.credentials, "run", options.cases,).save();
+	manifest.cleanup = { status: "pending", errors: [] };
+	await new LiveRunContext(manifestPath, manifest, state.credentials, "run", options.cases).save();
 
-	const iterationDir = path.join(state.layout.labDir, "reports", `iteration-${manifest.iteration}`,);
+	const iterationDir = path.join(state.layout.labDir, "reports", `iteration-${manifest.iteration}`);
 	if (interruptedBySignal) {
-		throw new Error("Interrupted before the case suite started; the lab is preserved.",);
+		throw new Error("Interrupted before the case suite started; the lab is preserved.");
 	}
 	const child = await spawnLogged({
 		name: "run",
-		logPath: path.join(iterationDir, "run.log",),
+		logPath: path.join(iterationDir, "run.log"),
 		cwd: LIVE_ROOT,
-		argv: [process.execPath, "test", "tests/live-suite.test.ts",],
-		env: liveChildEnv(state.credentials, manifestPath, "run", options.cases,),
+		argv: [process.execPath, "test", "tests/live-suite.test.ts"],
+		env: liveChildEnv(state.credentials, manifestPath, "run", options.cases),
 		timeoutMs: 60 * 60 * 1000,
-	},);
-	const fresh = await loadLiveManifest(manifestPath,);
+	});
+	const fresh = await loadLiveManifest(manifestPath);
 
 	// Optional legacy integration suites: full runs only, and never after an
 	// interruption (no further launches once the first signal arrived).
@@ -1127,39 +1120,38 @@ async function runRunVerb(
 		legacy.push(
 			await spawnLogged({
 				name: "legacy-playground",
-				logPath: path.join(iterationDir, "legacy-playground.log",),
+				logPath: path.join(iterationDir, "legacy-playground.log"),
 				cwd: LIVE_ROOT,
-				argv: [process.execPath, "test", "tests/integration-playground.test.ts",],
-				env: legacyChildEnv(state.credentials, fresh.projectKey, fresh.connection, manifestPath,),
+				argv: [process.execPath, "test", "tests/integration-playground.test.ts"],
+				env: legacyChildEnv(state.credentials, fresh.projectKey, fresh.connection, manifestPath),
 				timeoutMs: 45 * 60 * 1000,
-			},),
+			}),
 		);
 		if (!interruptedBySignal) {
 			legacy.push(
 				await spawnLogged({
 					name: "legacy-rigorous",
-					logPath: path.join(iterationDir, "legacy-rigorous.log",),
+					logPath: path.join(iterationDir, "legacy-rigorous.log"),
 					cwd: LIVE_ROOT,
-					argv: [process.execPath, "test", "tests/integration-rigorous.test.ts",],
-					env: legacyChildEnv(state.credentials, fresh.projectKey, fresh.connection, manifestPath,),
+					argv: [process.execPath, "test", "tests/integration-rigorous.test.ts"],
+					env: legacyChildEnv(state.credentials, fresh.projectKey, fresh.connection, manifestPath),
 					timeoutMs: 45 * 60 * 1000,
-				},),
+				}),
 			);
 		}
 	}
 
-	const integrity = await verifyProjectIntegrity(client, fresh, fresh.beforeProjects,);
+	const integrity = await verifyProjectIntegrity(client, fresh, fresh.beforeProjects);
 	// Coverage is a hard dependency: catalogue drift or a missing module fails
 	// here rather than degrading the report.
 	checkLiveCoverageCatalogue();
-	const coverage = liveCoverage([...(fresh.setupCases ?? []), ...fresh.cases,], fresh.profiles,);
+	const coverage = liveCoverage([...(fresh.setupCases ?? []), ...fresh.cases], fresh.profiles);
 	// Mirrors tests/live-suite.test.ts: a required case fails unless it passed.
 	// blocked/unsupported are statuses a required case can legitimately end in
 	// (missing license, unsupported server); they are recorded but only optional
 	// cases may end there without failing the suite.
-	const requiredFailures = fresh.cases.filter((c,) =>
-		c.status === "failed"
-		|| (c.required !== false && c.status !== "passed"),
+	const requiredFailures = fresh.cases.filter(
+		(c) => c.status === "failed" || (c.required !== false && c.status !== "passed"),
 	);
 	const report: SuiteReport = {
 		runId: fresh.runId,
@@ -1169,40 +1161,44 @@ async function runRunVerb(
 		versions: {
 			dss: fresh.capabilities["dssVersion"] ?? null,
 			dssApi: fresh.capabilities["dssApiVersion"] ?? null,
-			sdk: (await import("../package.json", { with: { type: "json", }, }) as {
-				default: { version: string; };
-			}).default.version,
+			sdk: (
+				(await import("../package.json", { with: { type: "json" } })) as {
+					default: { version: string };
+				}
+			).default.version,
 		},
 		phases: {
-			setup: { status: "passed", durationMs: 0, },
-			run: child.code === 0 && legacy.every(result => result.code === 0,) && integrity.verified
-				? {
-					status: requiredFailures.length === 0 ? "passed" : "failed",
-					durationMs: child.durationMs,
-					log: child.logPath,
-				}
-				: {
-					status: "failed",
-					durationMs: child.durationMs,
-					error: `case suite exit ${child.code}; legacy exits ${
-						legacy.map(result => result.code,).join(",",) || "not selected"
-					}; integrity ${
-						integrity.unreadable.length > 0
-							? `unverified (unreadable projects: ${integrity.unreadable.join(",",)})`
-							: integrity.verified
-							? "verified"
-							: "failed"
-					}`,
-					log: child.logPath,
-				},
+			setup: { status: "passed", durationMs: 0 },
+			run:
+				child.code === 0 && legacy.every((result) => result.code === 0) && integrity.verified
+					? {
+							status: requiredFailures.length === 0 ? "passed" : "failed",
+							durationMs: child.durationMs,
+							log: child.logPath,
+						}
+					: {
+							status: "failed",
+							durationMs: child.durationMs,
+							error: `case suite exit ${child.code}; legacy exits ${
+								legacy.map((result) => result.code).join(",") || "not selected"
+							}; integrity ${
+								integrity.unreadable.length > 0
+									? `unverified (unreadable projects: ${integrity.unreadable.join(",")})`
+									: integrity.verified
+										? "verified"
+										: "failed"
+							}`,
+							log: child.logPath,
+						},
 			...Object.fromEntries(
-				legacy.map(
-					result => [path.basename(result.logPath, ".log",), {
+				legacy.map((result) => [
+					path.basename(result.logPath, ".log"),
+					{
 						status: result.code === 0 ? "passed" : "failed",
 						durationMs: result.durationMs,
 						log: result.logPath,
-					},],
-				),
+					},
+				]),
 			),
 		},
 		cases: fresh.cases,
@@ -1215,37 +1211,40 @@ async function runRunVerb(
 		commandCount: fresh.commands.length,
 		timings: {
 			run: child.durationMs,
-			legacy: legacy.reduce((sum, item,) => sum + item.durationMs, 0,),
+			legacy: legacy.reduce((sum, item) => sum + item.durationMs, 0),
 		},
 		cleanup: fresh.cleanup,
 		integrity,
-		startedAt: new Date(started,).toISOString(),
+		startedAt: new Date(started).toISOString(),
 		completedAt: new Date().toISOString(),
 	};
-	await writeSuiteReport(path.join(iterationDir, "report.json",), report, state.credentials,);
+	await writeSuiteReport(path.join(iterationDir, "report.json"), report, state.credentials);
 	process.stdout.write(
 		`live run ${report.phases["run"]?.status}: ${
-			fresh.cases.filter((c,) => c.status === "passed",).length
-		} passed, ${requiredFailures.length} required failures — ${
-			path.join(iterationDir, "report.json",)
-		}\n`,
+			fresh.cases.filter((c) => c.status === "passed").length
+		} passed, ${requiredFailures.length} required failures — ${path.join(
+			iterationDir,
+			"report.json",
+		)}\n`,
 	);
-	return { manifest: fresh, report, child, legacy, durationMs: Date.now() - started, };
+	return { manifest: fresh, report, child, legacy, durationMs: Date.now() - started };
 }
 
 async function runCleanVerb(
 	state: LabState,
-): Promise<{ cleanup: LiveManifest["cleanup"]; integrity: IntegrityReport; durationMs: number; }> {
+): Promise<{ cleanup: LiveManifest["cleanup"]; integrity: IntegrityReport; durationMs: number }> {
 	const started = Date.now();
 	// Reload from disk: a child process may have advanced the manifest (bound
 	// projects, incarnation hashes) after this parent object was captured.
-	const manifest = await loadLiveManifest(state.layout.manifestPath,);
+	const manifest = await loadLiveManifest(state.layout.manifestPath);
 	if (manifest.projects.length === 0) {
-		throw new Error(`Lab manifest ${state.layout.manifestPath} owns no projects; nothing to clean.`,);
+		throw new Error(
+			`Lab manifest ${state.layout.manifestPath} owns no projects; nothing to clean.`,
+		);
 	}
-	const ctx = new LiveRunContext(state.layout.manifestPath, manifest, state.credentials, "run", [],);
+	const ctx = new LiveRunContext(state.layout.manifestPath, manifest, state.credentials, "run", []);
 	const client = ctx.client;
-	const beforeCleanup = await snapshotProjectIdentities(client,);
+	const beforeCleanup = await snapshotProjectIdentities(client);
 	// Delete the ENTIRE owned lab: main project included, guarded by the
 	// bound-incarnation checks inside LiveRunContext.deleteProject.
 	// Once teardown starts, the baseline is no longer reusable, even on partial failure.
@@ -1257,15 +1256,15 @@ async function runCleanVerb(
 	} catch (error) {
 		cleanupError = error;
 	}
-	const after = await snapshotProjectIdentities(client,);
-	const integrity = evaluateCleanupIntegrity(beforeCleanup, after, manifest,);
+	const after = await snapshotProjectIdentities(client);
+	const integrity = evaluateCleanupIntegrity(beforeCleanup, after, manifest);
 	// Reload after cleanup so the manifest's own cleanup errors survive: never
 	// overwrite a failed cleanup with a success-shaped report.
-	const fresh = await loadLiveManifest(state.layout.manifestPath,);
-	await writeCleanupReport(state, fresh, fresh.cleanup, integrity, Date.now() - started,);
+	const fresh = await loadLiveManifest(state.layout.manifestPath);
+	await writeCleanupReport(state, fresh, fresh.cleanup, integrity, Date.now() - started);
 	process.stdout.write(
 		`clean ${fresh.cleanup.status}: ${
-			fresh.projects.filter(project => project.state === "deleted",).length
+			fresh.projects.filter((project) => project.state === "deleted").length
 		}/${fresh.projects.length} owned projects deleted; external projects unchanged: ${
 			integrity.verified ? "yes" : "NO"
 		}\n`,
@@ -1278,9 +1277,9 @@ async function runCleanVerb(
 		);
 	}
 	if (fresh.cleanup.status === "failed") {
-		throw new Error(`Live cleanup failed: ${fresh.cleanup.errors.join("; ",)}`,);
+		throw new Error(`Live cleanup failed: ${fresh.cleanup.errors.join("; ")}`);
 	}
-	return { cleanup: fresh.cleanup, integrity, durationMs: Date.now() - started, };
+	return { cleanup: fresh.cleanup, integrity, durationMs: Date.now() - started };
 }
 
 // ---------------------------------------------------------------------------
@@ -1288,69 +1287,69 @@ async function runCleanVerb(
 // ---------------------------------------------------------------------------
 
 async function main(): Promise<void> {
-	const argv = process.argv.slice(2,);
+	const argv = process.argv.slice(2);
 	if (argv.length === 0) {
-		process.stdout.write(`${usage()}\n`,);
+		process.stdout.write(`${usage()}\n`);
 		return;
 	}
 	let options: LiveSuiteOptions;
 	try {
-		options = parseLiveSuiteArgs(argv,);
+		options = parseLiveSuiteArgs(argv);
 	} catch (error) {
 		if (error instanceof UsageRequestError) {
-			process.stderr.write(`${redactLine(error.message,)}\n\n${usage()}\n`,);
+			process.stderr.write(`${redactLine(error.message)}\n\n${usage()}\n`);
 			process.exitCode = 2;
 			return;
 		}
 		throw error;
 	}
 	if (options.help) {
-		process.stdout.write(`${usage()}\n`,);
+		process.stdout.write(`${usage()}\n`);
 		return;
 	}
 
 	const credentials = loadLiveCredentials();
 	const state = options.manifest
-		? await loadManifestState(credentials, options,)
-		: await loadLabState(credentials, options.stateDir,);
+		? await loadManifestState(credentials, options)
+		: await loadLabState(credentials, options.stateDir);
 
 	if (options.verb === "status") {
-		printStatus(state,);
+		printStatus(state);
 		return;
 	}
 
-	const lock = await acquireLabLock(state.layout.stateRoot,);
+	const lock = await acquireLabLock(state.layout.stateRoot);
 	let exitCode = 0;
 	try {
 		if (options.verb === "setup") {
-			await runSetupVerb(state, options,);
+			await runSetupVerb(state, options);
 		} else if (options.verb === "run") {
-			const outcome = await runRunVerb(state, options,);
+			const outcome = await runRunVerb(state, options);
 			if (outcome.report.phases["run"]?.status === "failed") exitCode = 1;
 		} else if (options.verb === "clean") {
-			await runCleanVerb(state,);
+			await runCleanVerb(state);
 		} else if (options.verb === "all") {
 			// CI lifecycle: clean must run even when setup or run fail. Cleanup
 			// reloads the persisted pointer, so a mid-setup failure still cleans
 			// anything the lab already created.
 			try {
-				await runSetupVerb(state, options,);
-				const outcome = await runRunVerb(state, options,);
+				await runSetupVerb(state, options);
+				const outcome = await runRunVerb(state, options);
 				if (outcome.report.phases["run"]?.status === "failed") exitCode = 1;
 			} catch (error) {
 				process.stderr.write(
-					`${redactLine(error instanceof Error ? error.message : String(error,), credentials,)}\n`,
+					`${redactLine(error instanceof Error ? error.message : String(error), credentials)}\n`,
 				);
 				exitCode = exitCode === 0 ? 1 : exitCode;
 			} finally {
 				try {
-					const labState = await loadLabState(credentials, options.stateDir,);
+					const labState = await loadLabState(credentials, options.stateDir);
 					if (labState.manifest && labState.manifest.projects.length > 0) {
-						await runCleanVerb(labState,);
+						await runCleanVerb(labState);
 					}
 				} catch (error) {
 					process.stderr.write(
-						`${redactLine(error instanceof Error ? error.message : String(error,), credentials,)}\n`,
+						`${redactLine(error instanceof Error ? error.message : String(error), credentials)}\n`,
 					);
 					exitCode = exitCode === 0 ? 1 : exitCode;
 				}
@@ -1358,32 +1357,34 @@ async function main(): Promise<void> {
 		}
 	} catch (error) {
 		process.stderr.write(
-			`${redactLine(error instanceof Error ? error.message : String(error,), credentials,)}\n`,
+			`${redactLine(error instanceof Error ? error.message : String(error), credentials)}\n`,
 		);
 		exitCode = exitCode === 0 ? 1 : exitCode;
 	} finally {
-		await releaseLabLock(lock,);
+		await releaseLabLock(lock);
 	}
 	process.exitCode = exitCode;
 }
 
 if (import.meta.main) {
 	let interruptCount = 0;
-	const onSignal = (signal: "SIGINT" | "SIGTERM",) => {
+	const onSignal = (signal: "SIGINT" | "SIGTERM") => {
 		interruptCount += 1;
 		if (interruptCount > 1) {
 			process.stderr.write(
 				`\nlive-suite: ${signal} received again; forcing exit (the lab lock may remain)\n`,
 			);
-			process.exit(130,);
+			process.exit(130);
 		}
 		interruptedBySignal = true;
-		process.stderr.write(`\nlive-suite: ${signal} received; stopping child and saving state\n`,);
+		process.stderr.write(`\nlive-suite: ${signal} received; stopping child and saving state\n`);
 		const child = activeChild;
 		if (child) {
 			try {
-				child.kill("SIGTERM",);
-			} catch { /* already gone */ }
+				child.kill("SIGTERM");
+			} catch {
+				/* already gone */
+			}
 		}
 		// Deliberately no process.exit here: the active child intercepts the
 		// signal, stops its CLI subprocesses via stopLiveCommands(), saves the
@@ -1391,8 +1392,8 @@ if (import.meta.main) {
 		// releases the lab lock before the process exits 130. A second signal
 		// force-exits and may retain the lock for manual recovery.
 	};
-	for (const signal of ["SIGINT", "SIGTERM",] as const) {
-		process.on(signal, () => onSignal(signal,),);
+	for (const signal of ["SIGINT", "SIGTERM"] as const) {
+		process.on(signal, () => onSignal(signal));
 	}
 
 	await main();

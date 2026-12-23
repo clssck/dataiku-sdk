@@ -1,7 +1,7 @@
-import { type DssCredentials, loadCredentials, } from "../config.js";
-import { dataikuEnvironmentEnabled, envFileProvenance, } from "./env.js";
-import { enqueueCliWarning, } from "./output.js";
-import { UsageError, } from "./usage.js";
+import { type DssCredentials, loadCredentials } from "../config.js";
+import { dataikuEnvironmentEnabled, envFileProvenance } from "./env.js";
+import { enqueueCliWarning } from "./output.js";
+import { UsageError } from "./usage.js";
 
 export type TlsSettings = Pick<DssCredentials, "tlsRejectUnauthorized" | "caCertPath">;
 
@@ -20,8 +20,8 @@ export type CredentialSources = {
 	caCertPath?: CredentialSource;
 };
 
-function envVarSource(name: string,): CredentialSource {
-	return envFileProvenance(name,) ?? "env";
+function envVarSource(name: string): CredentialSource {
+	return envFileProvenance(name) ?? "env";
 }
 
 /**
@@ -31,11 +31,12 @@ function envVarSource(name: string,): CredentialSource {
  * together stays supported, as does `DATAIKU_DISABLE_ENV=1`, which stops the
  * loader from recording any project provenance.
  */
-export function assertCredentialBinding(sources: CredentialSources,): void {
+export function assertCredentialBinding(sources: CredentialSources): void {
 	if (sources.apiKey === undefined || sources.apiKey === "project") return;
-	const projectEndpoint = sources.url === "project"
-		|| sources.tlsRejectUnauthorized === "project"
-		|| sources.caCertPath === "project";
+	const projectEndpoint =
+		sources.url === "project" ||
+		sources.tlsRejectUnauthorized === "project" ||
+		sources.caCertPath === "project";
 	if (!projectEndpoint) return;
 	throw new UsageError(
 		"Refusing to pair credentials: the DSS URL/TLS configuration comes from the project .env, but the API key comes from another source.",
@@ -45,16 +46,14 @@ export function assertCredentialBinding(sources: CredentialSources,): void {
 			url: sources.url,
 			apiKey: sources.apiKey,
 			...(sources.tlsRejectUnauthorized === "project"
-				? { tlsRejectUnauthorized: sources.tlsRejectUnauthorized, }
+				? { tlsRejectUnauthorized: sources.tlsRejectUnauthorized }
 				: {}),
-			...(sources.caCertPath === "project"
-				? { caCertPath: sources.caCertPath, }
-				: {}),
+			...(sources.caCertPath === "project" ? { caCertPath: sources.caCertPath } : {}),
 		},
 	);
 }
 
-function parseTlsRejectUnauthorizedEnv(value: string | undefined,): boolean | undefined {
+function parseTlsRejectUnauthorizedEnv(value: string | undefined): boolean | undefined {
 	if (value === undefined) return undefined;
 	const normalized = value.trim().toLowerCase();
 	if (normalized === "0" || normalized === "false" || normalized === "no") return false;
@@ -74,17 +73,17 @@ export function resolveTlsSettings(
 
 	if (tlsRejectUnauthorized === undefined) {
 		const envValue = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
-		const parsed = parseTlsRejectUnauthorizedEnv(envValue,);
+		const parsed = parseTlsRejectUnauthorizedEnv(envValue);
 		if (envValue !== undefined && parsed !== undefined) {
 			tlsRejectUnauthorized = parsed;
-			sources.tlsRejectUnauthorized = envVarSource("NODE_TLS_REJECT_UNAUTHORIZED",);
+			sources.tlsRejectUnauthorized = envVarSource("NODE_TLS_REJECT_UNAUTHORIZED");
 		}
 	}
 	if (caCertPath === undefined) {
 		const envCaCert = process.env.NODE_EXTRA_CA_CERTS;
 		if (envCaCert !== undefined) {
 			caCertPath = envCaCert;
-			sources.caCertPath = envVarSource("NODE_EXTRA_CA_CERTS",);
+			sources.caCertPath = envVarSource("NODE_EXTRA_CA_CERTS");
 		}
 	}
 	if (tlsRejectUnauthorized === undefined) {
@@ -96,7 +95,7 @@ export function resolveTlsSettings(
 		if (caCertPath !== undefined) sources.caCertPath = "saved";
 	}
 
-	return { tlsRejectUnauthorized, caCertPath, };
+	return { tlsRejectUnauthorized, caCertPath };
 }
 
 const LOOPBACK_IPV4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
@@ -109,13 +108,13 @@ const LOOPBACK_IPV4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
  */
 export function inspectTransport(
 	url: string,
-): { protocol: string; host: string; loopback: boolean; } | undefined {
+): { protocol: string; host: string; loopback: boolean } | undefined {
 	try {
-		const { protocol, host, hostname, } = new URL(url,);
+		const { protocol, host, hostname } = new URL(url);
 		return {
 			protocol,
 			host,
-			loopback: hostname === "localhost" || hostname === "[::1]" || LOOPBACK_IPV4.test(hostname,),
+			loopback: hostname === "localhost" || hostname === "[::1]" || LOOPBACK_IPV4.test(hostname),
 		};
 	} catch {
 		return undefined;
@@ -124,10 +123,10 @@ export function inspectTransport(
 
 const emittedTransportWarnings = new Set<string>();
 
-function warnTransportOnce(code: string, warning: Record<string, unknown>,): void {
-	if (emittedTransportWarnings.has(code,)) return;
-	emittedTransportWarnings.add(code,);
-	enqueueCliWarning({ code, ...warning, },);
+function warnTransportOnce(code: string, warning: Record<string, unknown>): void {
+	if (emittedTransportWarnings.has(code)) return;
+	emittedTransportWarnings.add(code);
+	enqueueCliWarning({ code, ...warning });
 }
 
 /**
@@ -141,48 +140,48 @@ function warnAboutTransport(
 	tlsRejectUnauthorized: boolean | undefined,
 	tlsSource: CredentialSource | undefined,
 ): void {
-	const transport = inspectTransport(url,);
+	const transport = inspectTransport(url);
 	const cleartext = transport?.protocol === "http:";
 	if (transport && cleartext && !transport.loopback) {
 		warnTransportOnce("insecure_transport", {
 			host: transport.host,
 			hint: "API key is sent in cleartext; use https.",
-		},);
+		});
 	}
 	// Verification is irrelevant without TLS; the cleartext warning covers it.
 	if (tlsRejectUnauthorized === false && !cleartext) {
-		const source = tlsSource === "flag" || tlsSource === "saved"
-			? tlsSource
-			: "NODE_TLS_REJECT_UNAUTHORIZED";
+		const source =
+			tlsSource === "flag" || tlsSource === "saved" ? tlsSource : "NODE_TLS_REJECT_UNAUTHORIZED";
 		warnTransportOnce("tls_verification_disabled", {
 			source,
-			hint: source === "saved"
-				? "Server identity is not checked; re-enable with `dss auth login` without --insecure."
-				: "Server identity is not checked; unset it or use --ca-cert.",
-		},);
+			hint:
+				source === "saved"
+					? "Server identity is not checked; re-enable with `dss auth login` without --insecure."
+					: "Server identity is not checked; unset it or use --ca-cert.",
+		});
 	}
 }
 
-export const currentCommandContext: { resource?: string; action?: string; projectKey?: string; } =
+export const currentCommandContext: { resource?: string; action?: string; projectKey?: string } =
 	{};
 
 // ---------------------------------------------------------------------------
 // Credential resolution
 // ---------------------------------------------------------------------------
 
-export function resolveCredentials(flags: Record<string, string | boolean>,): {
+export function resolveCredentials(flags: Record<string, string | boolean>): {
 	url: string;
 	apiKey: string;
 	projectKey?: string;
 	tlsRejectUnauthorized?: boolean;
 	caCertPath?: string;
 } {
-	const hasUrlFlag = Object.hasOwn(flags, "url",);
-	const hasApiKeyFlag = Object.hasOwn(flags, "api-key",);
-	const hasProjectKeyFlag = Object.hasOwn(flags, "project-key",);
-	let url = hasUrlFlag ? flags["url"] as string | undefined : undefined;
-	let apiKey = hasApiKeyFlag ? flags["api-key"] as string | undefined : undefined;
-	let projectKey = hasProjectKeyFlag ? flags["project-key"] as string | undefined : undefined;
+	const hasUrlFlag = Object.hasOwn(flags, "url");
+	const hasApiKeyFlag = Object.hasOwn(flags, "api-key");
+	const hasProjectKeyFlag = Object.hasOwn(flags, "project-key");
+	let url = hasUrlFlag ? (flags["url"] as string | undefined) : undefined;
+	let apiKey = hasApiKeyFlag ? (flags["api-key"] as string | undefined) : undefined;
+	let projectKey = hasProjectKeyFlag ? (flags["project-key"] as string | undefined) : undefined;
 	const sources: CredentialSources = {};
 	if (hasUrlFlag) sources.url = "flag";
 	if (hasApiKeyFlag) sources.apiKey = "flag";
@@ -192,11 +191,11 @@ export function resolveCredentials(flags: Record<string, string | boolean>,): {
 	if (useEnv) {
 		if (!hasUrlFlag && process.env.DATAIKU_URL !== undefined) {
 			url = process.env.DATAIKU_URL;
-			sources.url = envVarSource("DATAIKU_URL",);
+			sources.url = envVarSource("DATAIKU_URL");
 		}
 		if (!hasApiKeyFlag && process.env.DATAIKU_API_KEY !== undefined) {
 			apiKey = process.env.DATAIKU_API_KEY;
-			sources.apiKey = envVarSource("DATAIKU_API_KEY",);
+			sources.apiKey = envVarSource("DATAIKU_API_KEY");
 		}
 		if (!hasProjectKeyFlag && process.env.DATAIKU_PROJECT_KEY !== undefined) {
 			projectKey = process.env.DATAIKU_PROJECT_KEY;
@@ -217,9 +216,9 @@ export function resolveCredentials(flags: Record<string, string | boolean>,): {
 		}
 	}
 
-	const tlsSettings = resolveTlsSettings(flags, saved ?? undefined, sources,);
-	assertCredentialBinding(sources,);
-	warnAboutTransport(url ?? "", tlsSettings.tlsRejectUnauthorized, sources.tlsRejectUnauthorized,);
+	const tlsSettings = resolveTlsSettings(flags, saved ?? undefined, sources);
+	assertCredentialBinding(sources);
+	warnAboutTransport(url ?? "", tlsSettings.tlsRejectUnauthorized, sources.tlsRejectUnauthorized);
 
 	return {
 		url: url ?? "",
@@ -242,7 +241,7 @@ export function resolveCredentials(flags: Record<string, string | boolean>,): {
  * `NODE_TLS_REJECT_UNAUTHORIZED=0` cannot switch verification off for every
  * later command.
  */
-export function resolveLoginCredentials(flags: Record<string, string | boolean>,): {
+export function resolveLoginCredentials(flags: Record<string, string | boolean>): {
 	url: string;
 	apiKey: string;
 	projectKey?: string;
@@ -252,9 +251,9 @@ export function resolveLoginCredentials(flags: Record<string, string | boolean>,
 	const hasUrlFlag = typeof flags["url"] === "string";
 	const hasApiKeyFlag = typeof flags["api-key"] === "string";
 	const hasProjectKeyFlag = typeof flags["project-key"] === "string";
-	let url = hasUrlFlag ? flags["url"] as string | undefined : undefined;
-	let apiKey = hasApiKeyFlag ? flags["api-key"] as string | undefined : undefined;
-	let projectKey = hasProjectKeyFlag ? flags["project-key"] as string | undefined : undefined;
+	let url = hasUrlFlag ? (flags["url"] as string | undefined) : undefined;
+	let apiKey = hasApiKeyFlag ? (flags["api-key"] as string | undefined) : undefined;
+	let projectKey = hasProjectKeyFlag ? (flags["project-key"] as string | undefined) : undefined;
 	const sources: CredentialSources = {};
 	if (hasUrlFlag) sources.url = "flag";
 	if (hasApiKeyFlag) sources.apiKey = "flag";
@@ -263,23 +262,24 @@ export function resolveLoginCredentials(flags: Record<string, string | boolean>,
 	if (useEnv) {
 		if (!hasUrlFlag && process.env.DATAIKU_URL !== undefined) {
 			url = process.env.DATAIKU_URL;
-			sources.url = envVarSource("DATAIKU_URL",);
+			sources.url = envVarSource("DATAIKU_URL");
 		}
 		if (!hasApiKeyFlag && process.env.DATAIKU_API_KEY !== undefined) {
 			apiKey = process.env.DATAIKU_API_KEY;
-			sources.apiKey = envVarSource("DATAIKU_API_KEY",);
+			sources.apiKey = envVarSource("DATAIKU_API_KEY");
 		}
 		if (!hasProjectKeyFlag && process.env.DATAIKU_PROJECT_KEY !== undefined) {
 			projectKey = process.env.DATAIKU_PROJECT_KEY;
 		}
 	}
 
-	const effectiveTlsSettings = resolveTlsSettings(flags, undefined, sources,);
-	assertCredentialBinding(sources,);
+	const effectiveTlsSettings = resolveTlsSettings(flags, undefined, sources);
+	assertCredentialBinding(sources);
 	const tlsSettings: TlsSettings = {
-		tlsRejectUnauthorized: sources.tlsRejectUnauthorized === "flag"
-			? effectiveTlsSettings.tlsRejectUnauthorized
-			: undefined,
+		tlsRejectUnauthorized:
+			sources.tlsRejectUnauthorized === "flag"
+				? effectiveTlsSettings.tlsRejectUnauthorized
+				: undefined,
 		caCertPath: sources.caCertPath === "flag" ? effectiveTlsSettings.caCertPath : undefined,
 	};
 	return {

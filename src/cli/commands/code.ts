@@ -1,16 +1,16 @@
-import { readFileSync, } from "node:fs";
+import { readFileSync } from "node:fs";
 import type {
 	ScenarioScriptRunCleanupFailure,
 	ScenarioScriptRunResult,
 } from "../../resources/scenarios.js";
-import { num, readStdinText, stripUtf8Bom, } from "../coerce.js";
-import { scenarioTrackingReads, } from "../helpers/scenario-tracking.js";
-import { enqueueCliWarning, } from "../output.js";
-import { commandUsage, withUsage, } from "../syntax.js";
-import type { CommandMeta, } from "../types.js";
-import { UsageError, } from "../usage.js";
+import { num, readStdinText, stripUtf8Bom } from "../coerce.js";
+import { scenarioTrackingReads } from "../helpers/scenario-tracking.js";
+import { enqueueCliWarning } from "../output.js";
+import { commandUsage, withUsage } from "../syntax.js";
+import type { CommandMeta } from "../types.js";
+import { UsageError } from "../usage.js";
 
-const CODE_RUN_USAGE = commandUsage("code", "run",);
+const CODE_RUN_USAGE = commandUsage("code", "run");
 
 export interface CodeInputSource {
 	kind: "file" | "stdin";
@@ -22,18 +22,18 @@ export interface ResolvedCodeInput {
 	source: CodeInputSource;
 }
 
-function previewFlagValue(value: unknown,): string {
-	const text = typeof value === "string" ? value : String(value,);
-	return text.length <= 32 ? text : `${text.slice(0, 32,)}…`;
+function previewFlagValue(value: unknown): string {
+	const text = typeof value === "string" ? value : String(value);
+	return text.length <= 32 ? text : `${text.slice(0, 32)}…`;
 }
 
 /** Read a local Python source file, mapping read failures to usage validation. */
-function readCodeSourceFile(filePath: string,): string {
+function readCodeSourceFile(filePath: string): string {
 	try {
-		return readFileSync(filePath, "utf-8",);
+		return readFileSync(filePath, "utf-8");
 	} catch (error) {
 		throw new UsageError(
-			`Could not read --file ${filePath}: ${error instanceof Error ? error.message : String(error,)}.`,
+			`Could not read --file ${filePath}: ${error instanceof Error ? error.message : String(error)}.`,
 			"not_found",
 			"Verify the file path and that it is readable.",
 		);
@@ -67,11 +67,11 @@ export function resolveCodeInputWithSource(
 			kind: "file",
 			label: "--file",
 			path: flags["file"],
-			read: () => readCodeSourceFile(flags["file"] as string,),
-		},);
+			read: () => readCodeSourceFile(flags["file"] as string),
+		});
 	}
 	if (flags["stdin"] === true) {
-		sources.push({ kind: "stdin", label: "--stdin", read: readStdinText, },);
+		sources.push({ kind: "stdin", label: "--stdin", read: readStdinText });
 	}
 	if (sources.length === 0) {
 		throw new UsageError(
@@ -84,7 +84,7 @@ export function resolveCodeInputWithSource(
 		);
 	}
 	const source = sources[0];
-	const script = stripUtf8Bom(source.read(),);
+	const script = stripUtf8Bom(source.read());
 	if (script.trim().length === 0) {
 		throw new UsageError(
 			`Python source from ${source.label} must not be empty. Usage: ${CODE_RUN_USAGE}`,
@@ -92,12 +92,12 @@ export function resolveCodeInputWithSource(
 	}
 	return {
 		script,
-		source: source.kind === "file" ? { kind: "file", path: source.path, } : { kind: "stdin", },
+		source: source.kind === "file" ? { kind: "file", path: source.path } : { kind: "stdin" },
 	};
 }
 
-export function resolveCodeInput(args: string[], flags: Record<string, string | boolean>,): string {
-	return resolveCodeInputWithSource(args, flags,).script;
+export function resolveCodeInput(args: string[], flags: Record<string, string | boolean>): string {
+	return resolveCodeInputWithSource(args, flags).script;
 }
 
 /** Parse an integer flag value, rejecting negative and fractional values before any DSS request. */
@@ -105,34 +105,33 @@ export function parseCodeRunIntegerFlag(
 	value: string | boolean | undefined,
 	flagName: string,
 ): number | undefined {
-	const parsed = num(value, flagName,);
+	const parsed = num(value, flagName);
 	if (parsed === undefined) return undefined;
-	if (!Number.isInteger(parsed,) || parsed < 0) {
-		const valuePreview = previewFlagValue(value,);
+	if (!Number.isInteger(parsed) || parsed < 0) {
+		const valuePreview = previewFlagValue(value);
 		throw new UsageError(
 			`Invalid value for ${flagName}: expected a non-negative integer, got ${valuePreview}.`,
 			"invalid_flag_value",
 			undefined,
-			{ flag: flagName, value: valuePreview, },
+			{ flag: flagName, value: valuePreview },
 		);
 	}
 	return parsed;
 }
 
-function reportCleanupFailure(cleanupFailure: ScenarioScriptRunCleanupFailure,): void {
+function reportCleanupFailure(cleanupFailure: ScenarioScriptRunCleanupFailure): void {
 	enqueueCliWarning({
 		type: "code_run_cleanup_failed",
 		scenarioId: cleanupFailure.scenarioId,
 		error: cleanupFailure.error,
-	},);
+	});
 }
 
-function unwrapCodeRunError(error: unknown,): unknown {
-	const { ScenarioScriptRunWithCleanupFailureError, } = require(
-		"../../resources/scenarios.js",
-	) as typeof import("../../resources/scenarios.js");
+function unwrapCodeRunError(error: unknown): unknown {
+	const { ScenarioScriptRunWithCleanupFailureError } =
+		require("../../resources/scenarios.js") as typeof import("../../resources/scenarios.js");
 	if (error instanceof ScenarioScriptRunWithCleanupFailureError) {
-		reportCleanupFailure(error.cleanupFailure,);
+		reportCleanupFailure(error.cleanupFailure);
 		return error.cause;
 	}
 	return error;
@@ -140,10 +139,10 @@ function unwrapCodeRunError(error: unknown,): unknown {
 
 export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 	run: {
-		handler: async (c, a, f,) => {
-			const timeoutMs = parseCodeRunIntegerFlag(f["timeout"], "--timeout",);
-			const maxLogBytes = parseCodeRunIntegerFlag(f["max-log-bytes"], "--max-log-bytes",);
-			const script = resolveCodeInput(a, f,);
+		handler: async (c, a, f) => {
+			const timeoutMs = parseCodeRunIntegerFlag(f["timeout"], "--timeout");
+			const maxLogBytes = parseCodeRunIntegerFlag(f["max-log-bytes"], "--max-log-bytes");
+			const script = resolveCodeInput(a, f);
 			const projectKey = f["project-key"] as string | undefined;
 			let run: ScenarioScriptRunResult;
 			try {
@@ -153,9 +152,9 @@ export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 					timeoutMs,
 					keepScenario: f["keep"] === true,
 					maxLogBytes,
-				},);
+				});
 			} catch (error) {
-				throw unwrapCodeRunError(error,);
+				throw unwrapCodeRunError(error);
 			}
 			const result: Record<string, unknown> = {
 				outcome: run.outcome,
@@ -163,8 +162,8 @@ export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 				scenarioId: run.scenarioId,
 				triggerId: run.triggerId,
 				triggerRunId: run.triggerRunId,
-				...(run.runId ? { runId: run.runId, } : {}),
-				...(run.cancelled ? { cancelled: true, } : {}),
+				...(run.runId ? { runId: run.runId } : {}),
+				...(run.cancelled ? { cancelled: true } : {}),
 				elapsedMs: run.elapsedMs,
 				pollCount: run.pollCount,
 				cleanup: run.cleanup,
@@ -172,15 +171,15 @@ export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 				maxLogBytes: run.maxLogBytes,
 				...(run.timedOut
 					? {
-						timedOut: true,
-						timeoutMs: run.timeoutMs,
-						next: scenarioTrackingReads(run.scenarioId, run, projectKey,),
-					}
+							timedOut: true,
+							timeoutMs: run.timeoutMs,
+							next: scenarioTrackingReads(run.scenarioId, run, projectKey),
+						}
 					: {}),
 				output: run.output ?? "",
-				...(run.outputTruncated === true ? { outputTruncated: true, } : {}),
+				...(run.outputTruncated === true ? { outputTruncated: true } : {}),
 				...(run.outputOmittedBytes !== undefined
-					? { outputOmittedBytes: run.outputOmittedBytes, }
+					? { outputOmittedBytes: run.outputOmittedBytes }
 					: {}),
 			};
 			if (f["full-log"] === true || run.output === undefined) {
@@ -189,15 +188,16 @@ export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 			if (run.outputTruncated === true) {
 				enqueueCliWarning({
 					code: "code_run_output_truncated",
-					hint: run.outputOmittedBytes !== undefined
-						? `Script output exceeded the capture budget; the first ${run.outputOmittedBytes} bytes were dropped and \`output\` holds the last part. Raise --max-log-bytes (the budget is a quarter of it) or print less.`
-						: "The log cap cut the script output markers. `output` may be partial or empty. Raise --max-log-bytes or print less.",
-					...(run.outputOmittedBytes !== undefined ? { omittedBytes: run.outputOmittedBytes, } : {}),
+					hint:
+						run.outputOmittedBytes !== undefined
+							? `Script output exceeded the capture budget; the first ${run.outputOmittedBytes} bytes were dropped and \`output\` holds the last part. Raise --max-log-bytes (the budget is a quarter of it) or print less.`
+							: "The log cap cut the script output markers. `output` may be partial or empty. Raise --max-log-bytes or print less.",
+					...(run.outputOmittedBytes !== undefined ? { omittedBytes: run.outputOmittedBytes } : {}),
 					maxLogBytes: run.maxLogBytes,
-				},);
+				});
 			}
 			if (run.cleanup.status === "failed") {
-				reportCleanupFailure({ scenarioId: run.scenarioId, error: run.cleanup.error ?? "unknown", },);
+				reportCleanupFailure({ scenarioId: run.scenarioId, error: run.cleanup.error ?? "unknown" });
 			}
 			return result;
 		},
@@ -210,4 +210,4 @@ export const codeCommands: Record<string, CommandMeta> = withUsage("code", {
 			"dss code run --file inspect.py --full-log",
 		],
 	},
-},);
+});

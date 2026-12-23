@@ -1,5 +1,5 @@
-import { ClientValidationError, } from "../errors.js";
-import { BaseResource, requireArrayResponse, requireObject, requirePathSegment, } from "./base.js";
+import { ClientValidationError } from "../errors.js";
+import { BaseResource, requireArrayResponse, requireObject, requirePathSegment } from "./base.js";
 
 /**
  * Object types a global tag category can apply to (DSS 15 REST docs, "Create
@@ -85,8 +85,8 @@ export interface GlobalTagUpdateRequest extends Record<string, unknown> {
  * leaves them as plain tags, `REMOVE` strips them, `REASSIGN` merges them into
  * `reassignTo`.
  */
-export const GLOBAL_TAG_DELETION_MODES = ["KEEP", "REMOVE", "REASSIGN",] as const;
-export type GlobalTagDeletionMode = typeof GLOBAL_TAG_DELETION_MODES[number];
+export const GLOBAL_TAG_DELETION_MODES = ["KEEP", "REMOVE", "REASSIGN"] as const;
+export type GlobalTagDeletionMode = (typeof GLOBAL_TAG_DELETION_MODES)[number];
 
 export interface GlobalTagDeleteOptions {
 	/** Omitted: DSS applies its default (`KEEP`). */
@@ -99,22 +99,22 @@ export interface GlobalTagDeleteOptions {
 export const GLOBAL_TAG_CATEGORIES_PATH = "/public/api/admin/global-tag-categories";
 
 /** `/public/api/admin/global-tag-categories/{categoryName}`, validated and encoded. */
-export function globalTagCategoryEndpoint(categoryName: unknown,): string {
-	return `${GLOBAL_TAG_CATEGORIES_PATH}/${
-		encodeURIComponent(requirePathSegment(categoryName, "categoryName",),)
-	}`;
+export function globalTagCategoryEndpoint(categoryName: unknown): string {
+	return `${GLOBAL_TAG_CATEGORIES_PATH}/${encodeURIComponent(
+		requirePathSegment(categoryName, "categoryName"),
+	)}`;
 }
 
 /** `.../{categoryName}/tags`: the collection route (tag create); never a tag item. */
-export function globalTagTagsEndpoint(categoryName: unknown,): string {
-	return `${globalTagCategoryEndpoint(categoryName,)}/tags`;
+export function globalTagTagsEndpoint(categoryName: unknown): string {
+	return `${globalTagCategoryEndpoint(categoryName)}/tags`;
 }
 
 /** `.../{categoryName}/tags/{tagName}`; `tagName` is required, so a missing one can never reach the collection. */
-export function globalTagEndpoint(categoryName: unknown, tagName: unknown,): string {
-	return `${globalTagTagsEndpoint(categoryName,)}/${
-		encodeURIComponent(requirePathSegment(tagName, "tagName",),)
-	}`;
+export function globalTagEndpoint(categoryName: unknown, tagName: unknown): string {
+	return `${globalTagTagsEndpoint(categoryName)}/${encodeURIComponent(
+		requirePathSegment(tagName, "tagName"),
+	)}`;
 }
 
 /**
@@ -131,16 +131,16 @@ export function globalTagDeleteQuery(
 	kind: "category" | "tag",
 ): string {
 	if (options === undefined) return "";
-	requireObject(options, "delete options",);
-	const { deletionMode, reassignTo, } = options;
+	requireObject(options, "delete options");
+	const { deletionMode, reassignTo } = options;
 	if (
-		deletionMode !== undefined
-		&& !(GLOBAL_TAG_DELETION_MODES as readonly unknown[]).includes(deletionMode,)
+		deletionMode !== undefined &&
+		!(GLOBAL_TAG_DELETION_MODES as readonly unknown[]).includes(deletionMode)
 	) {
 		throw new ClientValidationError(
-			`deletionMode must be one of ${GLOBAL_TAG_DELETION_MODES.join(", ",)}; got ${
-				JSON.stringify(deletionMode,)
-			}.`,
+			`deletionMode must be one of ${GLOBAL_TAG_DELETION_MODES.join(", ")}; got ${JSON.stringify(
+				deletionMode,
+			)}.`,
 			"invalid_flag_value",
 		);
 	}
@@ -153,9 +153,9 @@ export function globalTagDeleteQuery(
 		}
 		if (kind === "category" && reassignTo === deletedName) {
 			throw new ClientValidationError(
-				`reassignTo must name another category than the deleted category ${
-					JSON.stringify(deletedName,)
-				}.`,
+				`reassignTo must name another category than the deleted category ${JSON.stringify(
+					deletedName,
+				)}.`,
 				"invalid_flag_value",
 			);
 		}
@@ -166,25 +166,25 @@ export function globalTagDeleteQuery(
 		);
 	}
 	const params: string[] = [];
-	if (deletionMode !== undefined) params.push(`deletionMode=${encodeURIComponent(deletionMode,)}`,);
-	if (reassignTo !== undefined) params.push(`reassignTo=${encodeURIComponent(reassignTo,)}`,);
-	return params.length > 0 ? `?${params.join("&",)}` : "";
+	if (deletionMode !== undefined) params.push(`deletionMode=${encodeURIComponent(deletionMode)}`);
+	if (reassignTo !== undefined) params.push(`reassignTo=${encodeURIComponent(reassignTo)}`);
+	return params.length > 0 ? `?${params.join("&")}` : "";
 }
 
-function validateName(record: Record<string, unknown>, method: string, required: boolean,): void {
+function validateName(record: Record<string, unknown>, method: string, required: boolean): void {
 	if (record.name === undefined && !required) return;
 	if (typeof record.name !== "string" || record.name.trim().length === 0) {
-		throw new ClientValidationError(`${method}: body.name must be a non-empty string.`,);
+		throw new ClientValidationError(`${method}: body.name must be a non-empty string.`);
 	}
 	// The name becomes a path segment of every later get/update/delete.
-	requirePathSegment(record.name, `${method}: body.name`,);
+	requirePathSegment(record.name, `${method}: body.name`);
 }
 
-function validateTag(tag: unknown, method: string, required: boolean,): Record<string, unknown> {
-	const record = requireObject(tag, `${method} tag`,);
-	validateName(record, method, required,);
+function validateTag(tag: unknown, method: string, required: boolean): Record<string, unknown> {
+	const record = requireObject(tag, `${method} tag`);
+	validateName(record, method, required);
 	if (record.color !== undefined && typeof record.color !== "string") {
-		throw new ClientValidationError(`${method}: color must be a string such as "#0f6d82".`,);
+		throw new ClientValidationError(`${method}: color must be a string such as "#0f6d82".`);
 	}
 	return record;
 }
@@ -194,18 +194,18 @@ function validateCategory(
 	method: string,
 	required: boolean,
 ): Record<string, unknown> {
-	const record = requireObject(body, `${method} body`,);
-	validateName(record, method, required,);
+	const record = requireObject(body, `${method} body`);
+	validateName(record, method, required);
 	if (record.globalTags !== undefined) {
-		if (!Array.isArray(record.globalTags,)) {
-			throw new ClientValidationError(`${method}: globalTags must be an array of tags.`,);
+		if (!Array.isArray(record.globalTags)) {
+			throw new ClientValidationError(`${method}: globalTags must be an array of tags.`);
 		}
-		for (const tag of record.globalTags) validateTag(tag, method, true,);
+		for (const tag of record.globalTags) validateTag(tag, method, true);
 	}
 	if (
-		record.appliesTo !== undefined
-		&& (!Array.isArray(record.appliesTo,)
-			|| record.appliesTo.some((type,) => typeof type !== "string" || type.trim().length === 0,))
+		record.appliesTo !== undefined &&
+		(!Array.isArray(record.appliesTo) ||
+			record.appliesTo.some((type) => typeof type !== "string" || type.trim().length === 0))
 	) {
 		throw new ClientValidationError(
 			`${method}: appliesTo must be an array of object types such as "PROJECT".`,
@@ -214,9 +214,9 @@ function validateCategory(
 	return record;
 }
 
-function requireNonEmptyBody(record: Record<string, unknown>, method: string,): void {
-	if (Object.keys(record,).length === 0) {
-		throw new ClientValidationError(`${method}: body must set at least one property.`,);
+function requireNonEmptyBody(record: Record<string, unknown>, method: string): void {
+	if (Object.keys(record).length === 0) {
+		throw new ClientValidationError(`${method}: body must set at least one property.`);
 	}
 }
 
@@ -224,32 +224,32 @@ function requireNonEmptyPayload(
 	record: Record<string, unknown>,
 	method: string,
 ): Record<string, unknown> {
-	requireNonEmptyBody(record, method,);
+	requireNonEmptyBody(record, method);
 	return record;
 }
 
 /** Validated body of `POST /admin/global-tag-categories`. */
-export function globalTagCategoryCreatePayload(body: unknown,): Record<string, unknown> {
-	return validateCategory(body, "globalTags.createCategory", true,);
+export function globalTagCategoryCreatePayload(body: unknown): Record<string, unknown> {
+	return validateCategory(body, "globalTags.createCategory", true);
 }
 
 /** Validated body of the category PUT: at least one property, `name` optional. */
-export function globalTagCategoryUpdatePayload(body: unknown,): Record<string, unknown> {
+export function globalTagCategoryUpdatePayload(body: unknown): Record<string, unknown> {
 	return requireNonEmptyPayload(
-		validateCategory(body, "globalTags.updateCategory", false,),
+		validateCategory(body, "globalTags.updateCategory", false),
 		"globalTags.updateCategory",
 	);
 }
 
 /** Validated body of `POST .../{categoryName}/tags`. */
-export function globalTagCreatePayload(body: unknown,): Record<string, unknown> {
-	return validateTag(body, "globalTags.createTag", true,);
+export function globalTagCreatePayload(body: unknown): Record<string, unknown> {
+	return validateTag(body, "globalTags.createTag", true);
 }
 
 /** Validated body of the tag PUT: at least one property, `name` optional. */
-export function globalTagUpdatePayload(body: unknown,): Record<string, unknown> {
+export function globalTagUpdatePayload(body: unknown): Record<string, unknown> {
 	return requireNonEmptyPayload(
-		validateTag(body, "globalTags.updateTag", false,),
+		validateTag(body, "globalTags.updateTag", false),
 		"globalTags.updateTag",
 	);
 }
@@ -265,8 +265,8 @@ function deleteEcho(
 	options: GlobalTagDeleteOptions | undefined,
 ): Omit<GlobalTagDeleteResult, "deleted"> {
 	return {
-		...(options?.deletionMode !== undefined ? { deletionMode: options.deletionMode, } : {}),
-		...(options?.reassignTo !== undefined ? { reassignTo: options.reassignTo, } : {}),
+		...(options?.deletionMode !== undefined ? { deletionMode: options.deletionMode } : {}),
+		...(options?.reassignTo !== undefined ? { reassignTo: options.reassignTo } : {}),
 	};
 }
 
@@ -274,20 +274,20 @@ function deleteEcho(
 export class GlobalTagsResource extends BaseResource {
 	/** List every global tag category with its tags. */
 	async listCategories(): Promise<GlobalTagCategory[]> {
-		const raw = await this.client.get(GLOBAL_TAG_CATEGORIES_PATH,);
-		return requireArrayResponse<GlobalTagCategory>(raw, "globalTags.listCategories",);
+		const raw = await this.client.get(GLOBAL_TAG_CATEGORIES_PATH);
+		return requireArrayResponse<GlobalTagCategory>(raw, "globalTags.listCategories");
 	}
 
 	/** Get one global tag category. */
-	async getCategory(categoryName: string,): Promise<GlobalTagCategory> {
-		return this.client.get<GlobalTagCategory>(globalTagCategoryEndpoint(categoryName,),);
+	async getCategory(categoryName: string): Promise<GlobalTagCategory> {
+		return this.client.get<GlobalTagCategory>(globalTagCategoryEndpoint(categoryName));
 	}
 
 	/** Create a global tag category; DSS echoes the category with assigned colors. */
-	async createCategory(body: GlobalTagCategoryCreateRequest,): Promise<GlobalTagCategory> {
+	async createCategory(body: GlobalTagCategoryCreateRequest): Promise<GlobalTagCategory> {
 		return this.client.post<GlobalTagCategory>(
 			GLOBAL_TAG_CATEGORIES_PATH,
-			globalTagCategoryCreatePayload(body,),
+			globalTagCategoryCreatePayload(body),
 		);
 	}
 
@@ -296,10 +296,10 @@ export class GlobalTagsResource extends BaseResource {
 		categoryName: string,
 		body: GlobalTagCategoryUpdateRequest,
 	): Promise<GlobalTagCategory | undefined> {
-		const path = globalTagCategoryEndpoint(categoryName,);
+		const path = globalTagCategoryEndpoint(categoryName);
 		return this.client.put<GlobalTagCategory | undefined>(
 			path,
-			globalTagCategoryUpdatePayload(body,),
+			globalTagCategoryUpdatePayload(body),
 		);
 	}
 
@@ -308,20 +308,20 @@ export class GlobalTagsResource extends BaseResource {
 		categoryName: string,
 		options?: GlobalTagDeleteOptions,
 	): Promise<GlobalTagDeleteResult> {
-		const path = globalTagCategoryEndpoint(categoryName,);
-		await this.client.del(`${path}${globalTagDeleteQuery(options, categoryName, "category",)}`,);
-		return { deleted: categoryName, ...deleteEcho(options,), };
+		const path = globalTagCategoryEndpoint(categoryName);
+		await this.client.del(`${path}${globalTagDeleteQuery(options, categoryName, "category")}`);
+		return { deleted: categoryName, ...deleteEcho(options) };
 	}
 
 	/** Add a tag to a global tag category; DSS assigns a random color when none is given. */
-	async createTag(categoryName: string, body: GlobalTagCreateRequest,): Promise<GlobalTag> {
-		const path = globalTagTagsEndpoint(categoryName,);
-		return this.client.post<GlobalTag>(path, globalTagCreatePayload(body,),);
+	async createTag(categoryName: string, body: GlobalTagCreateRequest): Promise<GlobalTag> {
+		const path = globalTagTagsEndpoint(categoryName);
+		return this.client.post<GlobalTag>(path, globalTagCreatePayload(body));
 	}
 
 	/** Get one tag of a global tag category. */
-	async getTag(categoryName: string, tagName: string,): Promise<GlobalTag> {
-		return this.client.get<GlobalTag>(globalTagEndpoint(categoryName, tagName,),);
+	async getTag(categoryName: string, tagName: string): Promise<GlobalTag> {
+		return this.client.get<GlobalTag>(globalTagEndpoint(categoryName, tagName));
 	}
 
 	/** Update (or rename) a tag of a global tag category. */
@@ -330,8 +330,8 @@ export class GlobalTagsResource extends BaseResource {
 		tagName: string,
 		body: GlobalTagUpdateRequest,
 	): Promise<GlobalTag | undefined> {
-		const path = globalTagEndpoint(categoryName, tagName,);
-		return this.client.put<GlobalTag | undefined>(path, globalTagUpdatePayload(body,),);
+		const path = globalTagEndpoint(categoryName, tagName);
+		return this.client.put<GlobalTag | undefined>(path, globalTagUpdatePayload(body));
 	}
 
 	/** Delete a tag from a global tag category; `options` decide what happens to tagged objects. */
@@ -339,9 +339,9 @@ export class GlobalTagsResource extends BaseResource {
 		categoryName: string,
 		tagName: string,
 		options?: GlobalTagDeleteOptions,
-	): Promise<GlobalTagDeleteResult & { category: string; }> {
-		const path = globalTagEndpoint(categoryName, tagName,);
-		await this.client.del(`${path}${globalTagDeleteQuery(options, tagName, "tag",)}`,);
-		return { deleted: tagName, category: categoryName, ...deleteEcho(options,), };
+	): Promise<GlobalTagDeleteResult & { category: string }> {
+		const path = globalTagEndpoint(categoryName, tagName);
+		await this.client.del(`${path}${globalTagDeleteQuery(options, tagName, "tag")}`);
+		return { deleted: tagName, category: categoryName, ...deleteEcho(options) };
 	}
 }

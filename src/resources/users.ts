@@ -1,7 +1,7 @@
-import { ClientValidationError, DataikuError, } from "../errors.js";
-import type { FutureState, } from "../schemas.js";
-import { FutureStateSchema, } from "../schemas.js";
-import { BaseResource, requireArrayResponse, requireNonEmpty, } from "./base.js";
+import { ClientValidationError, DataikuError } from "../errors.js";
+import type { FutureState } from "../schemas.js";
+import { FutureStateSchema } from "../schemas.js";
+import { BaseResource, requireArrayResponse, requireNonEmpty } from "./base.js";
 
 /** Route DSS 14+/15 documents and the official Python client calls. */
 const EXTERNAL_USERS_PATH = "/public/api/admin/external-users";
@@ -26,17 +26,16 @@ export interface ExternalGroupsOptions {
 	userSourceType?: string;
 }
 
-function externalQuery(
-	label: string,
-	values: Record<string, string | undefined>,
-): string {
+function externalQuery(label: string, values: Record<string, string | undefined>): string {
 	const query = new URLSearchParams();
-	for (const [name, value,] of Object.entries(values,)) {
+	for (const [name, value] of Object.entries(values)) {
 		if (value === undefined) continue;
 		if (typeof value !== "string" || value.trim() === "") {
-			throw new ClientValidationError(`${label}: ${name} must be a non-empty string when provided.`,);
+			throw new ClientValidationError(
+				`${label}: ${name} must be a non-empty string when provided.`,
+			);
 		}
-		query.set(name, value,);
+		query.set(name, value);
 	}
 	const text = query.toString();
 	return text === "" ? "" : `?${text}`;
@@ -112,9 +111,9 @@ export interface ProvisionRequest extends Record<string, unknown> {
 	}>;
 }
 
-function validateGroupsBody(body: Record<string, unknown>, method: string,): void {
-	if (body.groups !== undefined && !Array.isArray(body.groups,)) {
-		throw new ClientValidationError(`${method}: groups must be an array of group names.`,);
+function validateGroupsBody(body: Record<string, unknown>, method: string): void {
+	if (body.groups !== undefined && !Array.isArray(body.groups)) {
+		throw new ClientValidationError(`${method}: groups must be an array of group names.`);
 	}
 }
 
@@ -126,34 +125,30 @@ export class UsersResource extends BaseResource {
 	 * connected. The connected status is detected over WebSockets per the docs;
 	 * disabled WebSockets make some or all connected users report as offline.
 	 */
-	async list(opts?: { connected?: boolean; },): Promise<DssUser[]> {
+	async list(opts?: { connected?: boolean }): Promise<DssUser[]> {
 		const params = new URLSearchParams();
-		if (opts?.connected !== undefined) params.set("connected", String(opts.connected,),);
+		if (opts?.connected !== undefined) params.set("connected", String(opts.connected));
 		const query = params.toString();
-		const raw = await this.client.get(
-			`/public/api/admin/users/${query ? `?${query}` : ""}`,
-		);
-		return requireArrayResponse<DssUser>(raw, "users.list",);
+		const raw = await this.client.get(`/public/api/admin/users/${query ? `?${query}` : ""}`);
+		return requireArrayResponse<DssUser>(raw, "users.list");
 	}
 
 	/** Retrieves a User object describing a DSS user (Admin required). */
-	async get(login: string,): Promise<DssUser> {
-		const enc = requireNonEmpty(login, "login",).trim();
-		return this.client.get<DssUser>(`/public/api/admin/users/${encodeURIComponent(enc,)}`,);
+	async get(login: string): Promise<DssUser> {
+		const enc = requireNonEmpty(login, "login").trim();
+		return this.client.get<DssUser>(`/public/api/admin/users/${encodeURIComponent(enc)}`);
 	}
 
 	/**
 	 * Adds a user account on DSS (Admin required). DSS answers 201 with
 	 * `{msg: "Created user <login>"}`; the raw server record is returned as-is.
 	 */
-	async create(body: UserCreateRequest,): Promise<Record<string, unknown>> {
-		if (
-			typeof body?.login !== "string" || body.login.trim().length === 0
-		) {
-			throw new ClientValidationError("users.create: body.login is required.",);
+	async create(body: UserCreateRequest): Promise<Record<string, unknown>> {
+		if (typeof body?.login !== "string" || body.login.trim().length === 0) {
+			throw new ClientValidationError("users.create: body.login is required.");
 		}
-		validateGroupsBody(body, "users.create",);
-		return this.client.post<Record<string, unknown>>("/public/api/admin/users", body,);
+		validateGroupsBody(body, "users.create");
+		return this.client.post<Record<string, unknown>>("/public/api/admin/users", body);
 	}
 
 	/**
@@ -161,55 +156,53 @@ export class UsersResource extends BaseResource {
 	 * obtained from a prior GET at the same URL; undocumented attributes should
 	 * be passed through unmodified. DSS answers with `{msg: "Edited user ..."}`.
 	 */
-	async update(login: string, body: DssUser,): Promise<Record<string, unknown>> {
-		const enc = requireNonEmpty(login, "login",).trim();
-		if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body,)) {
-			throw new ClientValidationError("users.update: body must be a User object.",);
+	async update(login: string, body: DssUser): Promise<Record<string, unknown>> {
+		const enc = requireNonEmpty(login, "login").trim();
+		if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body)) {
+			throw new ClientValidationError("users.update: body must be a User object.");
 		}
-		validateGroupsBody(body, "users.update",);
+		validateGroupsBody(body, "users.update");
 		return this.client.put<Record<string, unknown>>(
-			`/public/api/admin/users/${encodeURIComponent(enc,)}`,
+			`/public/api/admin/users/${encodeURIComponent(enc)}`,
 			body,
 		);
 	}
 
 	/** Deletes a DSS user (Admin required). */
-	async delete(login: string,): Promise<{ deleted: string; }> {
-		const enc = requireNonEmpty(login, "login",).trim();
-		await this.client.del(`/public/api/admin/users/${encodeURIComponent(enc,)}`,);
-		return { deleted: enc, };
+	async delete(login: string): Promise<{ deleted: string }> {
+		const enc = requireNonEmpty(login, "login").trim();
+		await this.client.del(`/public/api/admin/users/${encodeURIComponent(enc)}`);
+		return { deleted: enc };
 	}
 
 	/**
 	 * Resyncs one user (Admin required). Returns a DSS future reference; poll
 	 * with `client.futures` when the result is not inline.
 	 */
-	async resync(login: string,): Promise<FutureState> {
-		const enc = requireNonEmpty(login, "login",).trim();
+	async resync(login: string): Promise<FutureState> {
+		const enc = requireNonEmpty(login, "login").trim();
 		const raw = await this.client.post(
-			`/public/api/admin/users/${encodeURIComponent(enc,)}/actions/resync`,
+			`/public/api/admin/users/${encodeURIComponent(enc)}/actions/resync`,
 		);
-		return this.client.safeParse(FutureStateSchema, raw, "users.resync",);
+		return this.client.safeParse(FutureStateSchema, raw, "users.resync");
 	}
 
 	/**
 	 * Resyncs multiple users (Admin required). Body is a plain array of logins
 	 * per the docs. Returns a future reference.
 	 */
-	async resyncMulti(logins: string[],): Promise<FutureState> {
+	async resyncMulti(logins: string[]): Promise<FutureState> {
 		if (
-			!Array.isArray(logins,) || logins.length === 0
-			|| logins.some((l,) => typeof l !== "string" || l.trim().length === 0,)
+			!Array.isArray(logins) ||
+			logins.length === 0 ||
+			logins.some((l) => typeof l !== "string" || l.trim().length === 0)
 		) {
 			throw new ClientValidationError(
 				"users.resyncMulti: logins must be a non-empty array of logins.",
 			);
 		}
-		const raw = await this.client.post(
-			"/public/api/admin/users/actions/resync-multi",
-			logins,
-		);
-		return this.client.safeParse(FutureStateSchema, raw, "users.resyncMulti",);
+		const raw = await this.client.post("/public/api/admin/users/actions/resync-multi", logins);
+		return this.client.safeParse(FutureStateSchema, raw, "users.resyncMulti");
 	}
 
 	/**
@@ -222,19 +215,19 @@ export class UsersResource extends BaseResource {
 	 * A 404 means the instance predates that route, so the read is repeated once
 	 * on `GET /admin/users/actions/external-users`; every other error surfaces.
 	 */
-	async externalUsers(opts: ExternalUsersOptions = {},): Promise<FutureState> {
+	async externalUsers(opts: ExternalUsersOptions = {}): Promise<FutureState> {
 		const query = externalQuery("users.externalUsers", {
 			userSourceType: opts.userSourceType,
 			login: opts.login,
 			email: opts.email,
 			groupName: opts.groupName,
-		},);
+		});
 		const raw = await this.getWithLegacyFallback(
 			EXTERNAL_USERS_PATH,
 			LEGACY_EXTERNAL_USERS_PATH,
 			query,
 		);
-		return this.client.safeParse(FutureStateSchema, raw, "users.externalUsers",);
+		return this.client.safeParse(FutureStateSchema, raw, "users.externalUsers");
 	}
 
 	/**
@@ -243,14 +236,14 @@ export class UsersResource extends BaseResource {
 	 * `client.futures` when `hasResult` is false. Route and 404 fallback as in
 	 * {@link externalUsers}.
 	 */
-	async externalGroups(opts: ExternalGroupsOptions = {},): Promise<FutureState> {
-		const query = externalQuery("users.externalGroups", { userSourceType: opts.userSourceType, },);
+	async externalGroups(opts: ExternalGroupsOptions = {}): Promise<FutureState> {
+		const query = externalQuery("users.externalGroups", { userSourceType: opts.userSourceType });
 		const raw = await this.getWithLegacyFallback(
 			EXTERNAL_GROUPS_PATH,
 			LEGACY_EXTERNAL_GROUPS_PATH,
 			query,
 		);
-		return this.client.safeParse(FutureStateSchema, raw, "users.externalGroups",);
+		return this.client.safeParse(FutureStateSchema, raw, "users.externalGroups");
 	}
 
 	/** Read-only GET: current route first, legacy route once on 404 only. */
@@ -260,10 +253,10 @@ export class UsersResource extends BaseResource {
 		query: string,
 	): Promise<unknown> {
 		try {
-			return await this.client.get(`${path}${query}`,);
+			return await this.client.get(`${path}${query}`);
 		} catch (error) {
 			if (!(error instanceof DataikuError) || error.status !== 404) throw error;
-			return this.client.get(`${legacyPath}${query}`,);
+			return this.client.get(`${legacyPath}${query}`);
 		}
 	}
 
@@ -272,34 +265,31 @@ export class UsersResource extends BaseResource {
 	 * documented `{userSourceType, users[]}` request. Returns a future whose
 	 * result carries a provisioning summary; poll with `client.futures`.
 	 */
-	async provision(body: ProvisionRequest,): Promise<FutureState> {
-		if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body,)) {
-			throw new ClientValidationError("users.provision: body must be an object.",);
+	async provision(body: ProvisionRequest): Promise<FutureState> {
+		if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body)) {
+			throw new ClientValidationError("users.provision: body must be an object.");
 		}
 		if (typeof body.userSourceType !== "string" || body.userSourceType.trim().length === 0) {
-			throw new ClientValidationError("users.provision: body.userSourceType is required.",);
+			throw new ClientValidationError("users.provision: body.userSourceType is required.");
 		}
-		if (!Array.isArray(body.users,)) {
-			throw new ClientValidationError("users.provision: body.users must be an array.",);
+		if (!Array.isArray(body.users)) {
+			throw new ClientValidationError("users.provision: body.users must be an array.");
 		}
-		const raw = await this.client.post(
-			"/public/api/admin/users/actions/provision",
-			body,
-		);
-		return this.client.safeParse(FutureStateSchema, raw, "users.provision",);
+		const raw = await this.client.post("/public/api/admin/users/actions/provision", body);
+		return this.client.safeParse(FutureStateSchema, raw, "users.provision");
 	}
 
 	/** Gets the last activity timestamps for all users (Admin required). */
 	async activityAll(): Promise<UserActivity[]> {
-		const raw = await this.client.get("/public/api/admin/users-activity",);
-		return requireArrayResponse<UserActivity>(raw, "users.activityAll",);
+		const raw = await this.client.get("/public/api/admin/users-activity");
+		return requireArrayResponse<UserActivity>(raw, "users.activityAll");
 	}
 
 	/** Gets the last activity timestamps for one user (Admin required). */
-	async activity(login: string,): Promise<UserActivity> {
-		const enc = requireNonEmpty(login, "login",).trim();
+	async activity(login: string): Promise<UserActivity> {
+		const enc = requireNonEmpty(login, "login").trim();
 		return this.client.get<UserActivity>(
-			`/public/api/admin/users/${encodeURIComponent(enc,)}/activity`,
+			`/public/api/admin/users/${encodeURIComponent(enc)}/activity`,
 		);
 	}
 }

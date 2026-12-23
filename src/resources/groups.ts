@@ -1,5 +1,5 @@
-import { ClientValidationError, } from "../errors.js";
-import { BaseResource, requireArrayResponse, requireNonEmpty, } from "./base.js";
+import { ClientValidationError } from "../errors.js";
+import { BaseResource, requireArrayResponse, requireNonEmpty } from "./base.js";
 
 /**
  * A DSS group as returned by the admin Security endpoints. The documented
@@ -25,13 +25,13 @@ export interface GroupCreateRequest extends Record<string, unknown> {
 	admin?: boolean;
 }
 
-function validateGroupBody(body: unknown, method: string,): Record<string, unknown> {
-	if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body,)) {
-		throw new ClientValidationError(`${method}: body must be a Group object.`,);
+function validateGroupBody(body: unknown, method: string): Record<string, unknown> {
+	if (body === null || body === undefined || typeof body !== "object" || Array.isArray(body)) {
+		throw new ClientValidationError(`${method}: body must be a Group object.`);
 	}
 	const record = body as Record<string, unknown>;
 	if (record.admin !== undefined && typeof record.admin !== "boolean") {
-		throw new ClientValidationError(`${method}: admin must be a boolean.`,);
+		throw new ClientValidationError(`${method}: admin must be a boolean.`);
 	}
 	return record;
 }
@@ -39,33 +39,36 @@ function validateGroupBody(body: unknown, method: string,): Record<string, unkno
 export class GroupsResource extends BaseResource {
 	/** Retrieves the list of DSS groups (Admin required). */
 	async list(): Promise<DssGroup[]> {
-		const raw = await this.client.get("/public/api/admin/groups",);
-		return requireArrayResponse<DssGroup>(raw, "groups.list",);
+		const raw = await this.client.get("/public/api/admin/groups");
+		return requireArrayResponse<DssGroup>(raw, "groups.list");
 	}
 
 	/**
 	 * Retrieves a Group object describing a DSS user group, used for access
 	 * control on connections and projects (Admin required).
 	 */
-	async get(groupName: string,): Promise<DssGroup> {
-		const enc = requireNonEmpty(groupName, "groupName",).trim();
-		return this.client.get<DssGroup>(`/public/api/admin/groups/${encodeURIComponent(enc,)}`,);
+	async get(groupName: string): Promise<DssGroup> {
+		const enc = requireNonEmpty(groupName, "groupName").trim();
+		return this.client.get<DssGroup>(`/public/api/admin/groups/${encodeURIComponent(enc)}`);
 	}
 
 	/**
 	 * Creates a group (Admin required). DSS answers with
 	 * `{msg: "Created group <name>"}`; the raw server record is returned as-is.
 	 */
-	async create(body: GroupCreateRequest,): Promise<Record<string, unknown>> {
+	async create(body: GroupCreateRequest): Promise<Record<string, unknown>> {
 		if (
-			body === null || body === undefined || typeof body !== "object" || Array.isArray(body,)
-			|| typeof body.name !== "string"
-			|| body.name.trim().length === 0
+			body === null ||
+			body === undefined ||
+			typeof body !== "object" ||
+			Array.isArray(body) ||
+			typeof body.name !== "string" ||
+			body.name.trim().length === 0
 		) {
-			throw new ClientValidationError("groups.create: body.name is required.",);
+			throw new ClientValidationError("groups.create: body.name is required.");
 		}
-		validateGroupBody(body, "groups.create",);
-		return this.client.post<Record<string, unknown>>("/public/api/admin/groups", body,);
+		validateGroupBody(body, "groups.create");
+		return this.client.post<Record<string, unknown>>("/public/api/admin/groups", body);
 	}
 
 	/**
@@ -73,19 +76,19 @@ export class GroupsResource extends BaseResource {
 	 * obtained from a prior GET at the same URL; undocumented attributes should
 	 * be passed through unmodified. DSS answers with `{msg: "Edited group ..."}`.
 	 */
-	async update(groupName: string, body: DssGroup,): Promise<Record<string, unknown>> {
-		const enc = requireNonEmpty(groupName, "groupName",).trim();
-		const validated = validateGroupBody(body, "groups.update",);
+	async update(groupName: string, body: DssGroup): Promise<Record<string, unknown>> {
+		const enc = requireNonEmpty(groupName, "groupName").trim();
+		const validated = validateGroupBody(body, "groups.update");
 		return this.client.put<Record<string, unknown>>(
-			`/public/api/admin/groups/${encodeURIComponent(enc,)}`,
+			`/public/api/admin/groups/${encodeURIComponent(enc)}`,
 			validated,
 		);
 	}
 
 	/** Deletes a DSS users group (Admin required). */
-	async delete(groupName: string,): Promise<{ deleted: string; }> {
-		const enc = requireNonEmpty(groupName, "groupName",).trim();
-		await this.client.del(`/public/api/admin/groups/${encodeURIComponent(enc,)}`,);
-		return { deleted: enc, };
+	async delete(groupName: string): Promise<{ deleted: string }> {
+		const enc = requireNonEmpty(groupName, "groupName").trim();
+		await this.client.del(`/public/api/admin/groups/${encodeURIComponent(enc)}`);
+		return { deleted: enc };
 	}
 }

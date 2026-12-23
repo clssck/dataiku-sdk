@@ -39,26 +39,10 @@
 				]
 			}
 		],
-		"admin.get-general-settings": [
-			"dss",
-			"admin",
-			"get-general-settings"
-		],
-		"admin.get-internal-metrics": [
-			"dss",
-			"admin",
-			"get-internal-metrics"
-		],
-		"admin.get-license-status": [
-			"dss",
-			"admin",
-			"get-license-status"
-		],
-		"admin.get-llm-cost-counters": [
-			"dss",
-			"admin",
-			"get-llm-cost-counters"
-		],
+		"admin.get-general-settings": ["dss", "admin", "get-general-settings"],
+		"admin.get-internal-metrics": ["dss", "admin", "get-internal-metrics"],
+		"admin.get-license-status": ["dss", "admin", "get-license-status"],
+		"admin.get-llm-cost-counters": ["dss", "admin", "get-llm-cost-counters"],
 		"admin.get-log": [
 			"dss",
 			"admin",
@@ -71,10 +55,7 @@
 					[
 						{
 							"flag": "format",
-							"values": [
-								"json",
-								"text"
-							]
+							"values": ["json", "text"]
 						}
 					]
 				]
@@ -109,26 +90,14 @@
 					[
 						{
 							"flag": "verbosity",
-							"values": [
-								"default",
-								"full",
-								"minimal"
-							]
+							"values": ["default", "full", "minimal"]
 						}
 					]
 				]
 			}
 		],
-		"admin.get-variables": [
-			"dss",
-			"admin",
-			"get-variables"
-		],
-		"admin.list-logs": [
-			"dss",
-			"admin",
-			"list-logs"
-		],
+		"admin.get-variables": ["dss", "admin", "get-variables"],
+		"admin.list-logs": ["dss", "admin", "list-logs"],
 		"admin.save-general-settings": [
 			"dss",
 			"admin",
@@ -621,26 +590,10 @@
 				"arg": "serviceId"
 			}
 		],
-		"api-deployer.list-deployments": [
-			"dss",
-			"api-deployer",
-			"list-deployments"
-		],
-		"api-deployer.list-infras": [
-			"dss",
-			"api-deployer",
-			"list-infras"
-		],
-		"api-deployer.list-services": [
-			"dss",
-			"api-deployer",
-			"list-services"
-		],
-		"api-deployer.list-stages": [
-			"dss",
-			"api-deployer",
-			"list-stages"
-		],
+		"api-deployer.list-deployments": ["dss", "api-deployer", "list-deployments"],
+		"api-deployer.list-infras": ["dss", "api-deployer", "list-infras"],
+		"api-deployer.list-services": ["dss", "api-deployer", "list-services"],
+		"api-deployer.list-stages": ["dss", "api-deployer", "list-stages"],
 		"api-deployer.publish-version": [
 			"dss",
 			"api-deployer",
@@ -1861,10 +1814,7 @@
 					[
 						{
 							"flag": "evaluate-standards-checks",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -2392,10 +2342,7 @@
 					[
 						{
 							"flag": "lang",
-							"values": [
-								"PYTHON",
-								"R"
-							]
+							"values": ["PYTHON", "R"]
 						}
 					]
 				]
@@ -2504,10 +2451,7 @@
 			},
 			{
 				"flag": "active",
-				"values": [
-					"true",
-					"false"
-				]
+				"values": ["true", "false"]
 			},
 			{
 				"optional": [
@@ -2565,10 +2509,7 @@
 					[
 						{
 							"flag": "install-core-packages",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -2836,11 +2777,7 @@
 				]
 			}
 		],
-		"connection.admin-list": [
-			"dss",
-			"connection",
-			"admin-list"
-		],
+		"connection.admin-list": ["dss", "connection", "admin-list"],
 		"connection.create": [
 			"dss",
 			"connection",
@@ -2964,10 +2901,7 @@
 					[
 						{
 							"flag": "mode",
-							"values": [
-								"fast",
-								"rich"
-							]
+							"values": ["fast", "rich"]
 						}
 					]
 				]
@@ -3339,10 +3273,7 @@
 					[
 						{
 							"flag": "listed",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -3438,10 +3369,7 @@
 					[
 						{
 							"flag": "orientation",
-							"values": [
-								"PORTRAIT",
-								"LANDSCAPE"
-							]
+							"values": ["PORTRAIT", "LANDSCAPE"]
 						}
 					]
 				]
@@ -3566,10 +3494,7 @@
 					[
 						{
 							"flag": "listed",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					],
 					[
@@ -4165,11 +4090,7 @@
 				]
 			}
 		],
-		"data-quality.instance-status": [
-			"dss",
-			"data-quality",
-			"instance-status"
-		],
+		"data-quality.instance-status": ["dss", "data-quality", "instance-status"],
 		"data-quality.last-results": [
 			"dss",
 			"data-quality",
@@ -4260,10 +4181,7 @@
 					[
 						{
 							"flag": "only-monitored",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -4977,15 +4895,7 @@
 					[
 						{
 							"flag": "format",
-							"values": [
-								"csv",
-								"tsv",
-								"csv-semicolon",
-								"json",
-								"jsonl",
-								"xlsx",
-								"parquet"
-							]
+							"values": ["csv", "tsv", "csv-semicolon", "json", "jsonl", "xlsx", "parquet"]
 						}
 					]
 				]
@@ -5973,11 +5883,7 @@
 				]
 			}
 		],
-		"feature-store.list-feature-groups": [
-			"dss",
-			"feature-store",
-			"list-feature-groups"
-		],
+		"feature-store.list-feature-groups": ["dss", "feature-store", "list-feature-groups"],
 		"fixtures.run": [
 			"dss",
 			"fixtures",
@@ -7339,10 +7245,7 @@
 								[
 									{
 										"flag": "listed",
-										"values": [
-											"true",
-											"false"
-										]
+										"values": ["true", "false"]
 									}
 								]
 							]
@@ -7525,10 +7428,7 @@
 					[
 						{
 							"flag": "listed",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					],
 					[
@@ -7693,10 +7593,7 @@
 					[
 						{
 							"flag": "target-type",
-							"values": [
-								"dataset",
-								"managed-folder"
-							]
+							"values": ["dataset", "managed-folder"]
 						}
 					]
 				]
@@ -7706,10 +7603,7 @@
 					[
 						{
 							"flag": "type",
-							"values": [
-								"DATASET",
-								"MANAGED_FOLDER"
-							]
+							"values": ["DATASET", "MANAGED_FOLDER"]
 						}
 					]
 				]
@@ -7804,10 +7698,7 @@
 					[
 						{
 							"flag": "target-type",
-							"values": [
-								"dataset",
-								"managed-folder"
-							]
+							"values": ["dataset", "managed-folder"]
 						}
 					]
 				]
@@ -7817,10 +7708,7 @@
 					[
 						{
 							"flag": "type",
-							"values": [
-								"DATASET",
-								"MANAGED_FOLDER"
-							]
+							"values": ["DATASET", "MANAGED_FOLDER"]
 						}
 					]
 				]
@@ -7849,12 +7737,7 @@
 					[
 						{
 							"flag": "log-filter",
-							"values": [
-								"stdout",
-								"stderr",
-								"user",
-								"errors"
-							]
+							"values": ["stdout", "stderr", "user", "errors"]
 						}
 					]
 				]
@@ -8069,12 +7952,7 @@
 					[
 						{
 							"flag": "log-filter",
-							"values": [
-								"stdout",
-								"stderr",
-								"user",
-								"errors"
-							]
+							"values": ["stdout", "stderr", "user", "errors"]
 						}
 					]
 				]
@@ -8179,12 +8057,7 @@
 					[
 						{
 							"flag": "log-filter",
-							"values": [
-								"stdout",
-								"stderr",
-								"user",
-								"errors"
-							]
+							"values": ["stdout", "stderr", "user", "errors"]
 						}
 					]
 				]
@@ -8315,12 +8188,7 @@
 					[
 						{
 							"flag": "log-filter",
-							"values": [
-								"stdout",
-								"stderr",
-								"user",
-								"errors"
-							]
+							"values": ["stdout", "stderr", "user", "errors"]
 						}
 					]
 				]
@@ -8396,12 +8264,7 @@
 					[
 						{
 							"flag": "log-filter",
-							"values": [
-								"stdout",
-								"stderr",
-								"user",
-								"errors"
-							]
+							"values": ["stdout", "stderr", "user", "errors"]
 						}
 					]
 				]
@@ -9045,11 +8908,7 @@
 					[
 						{
 							"flag": "deletion-mode",
-							"values": [
-								"KEEP",
-								"REMOVE",
-								"REASSIGN"
-							]
+							"values": ["KEEP", "REMOVE", "REASSIGN"]
 						}
 					]
 				]
@@ -9098,11 +8957,7 @@
 					[
 						{
 							"flag": "deletion-mode",
-							"values": [
-								"KEEP",
-								"REMOVE",
-								"REASSIGN"
-							]
+							"values": ["KEEP", "REMOVE", "REASSIGN"]
 						}
 					]
 				]
@@ -9932,11 +9787,7 @@
 			},
 			{
 				"flag": "kind",
-				"values": [
-					"subpopulation-analyses",
-					"partial-dependencies",
-					"timeseries-residuals"
-				]
+				"values": ["subpopulation-analyses", "partial-dependencies", "timeseries-residuals"]
 			},
 			{
 				"optional": [
@@ -10027,10 +9878,7 @@
 			},
 			{
 				"flag": "task-type",
-				"values": [
-					"PREDICTION",
-					"CLUSTERING"
-				]
+				"values": ["PREDICTION", "CLUSTERING"]
 			},
 			{
 				"optional": [
@@ -10092,10 +9940,7 @@
 			},
 			{
 				"flag": "task-type",
-				"values": [
-					"PREDICTION",
-					"CLUSTERING"
-				]
+				"values": ["PREDICTION", "CLUSTERING"]
 			},
 			{
 				"optional": [
@@ -10337,10 +10182,7 @@
 					[
 						{
 							"flag": "include-libs",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -10672,10 +10514,7 @@
 					[
 						{
 							"flag": "full-reguess",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -10973,11 +10812,7 @@
 					[
 						{
 							"flag": "view-type",
-							"values": [
-								"ACTIVE_ONLY",
-								"DELETED_ONLY",
-								"ALL"
-							]
+							"values": ["ACTIVE_ONLY", "DELETED_ONLY", "ALL"]
 						}
 					]
 				]
@@ -10997,10 +10832,7 @@
 					[
 						{
 							"flag": "format",
-							"values": [
-								"LONG",
-								"JSON"
-							]
+							"values": ["LONG", "JSON"]
 						}
 					]
 				]
@@ -11091,10 +10923,7 @@
 					[
 						{
 							"flag": "set-active",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -11114,10 +10943,7 @@
 					[
 						{
 							"flag": "use-optimal-threshold",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -11127,10 +10953,7 @@
 					[
 						{
 							"flag": "skip-expensive-reports",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -11197,12 +11020,7 @@
 			},
 			{
 				"flag": "prediction-type",
-				"values": [
-					"REGRESSION",
-					"BINARY_CLASSIFICATION",
-					"MULTICLASS",
-					"OTHER"
-				]
+				"values": ["REGRESSION", "BINARY_CLASSIFICATION", "MULTICLASS", "OTHER"]
 			},
 			{
 				"optional": [
@@ -11804,10 +11622,7 @@
 					[
 						{
 							"flag": "active",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -12264,11 +12079,7 @@
 					[
 						{
 							"flag": "creation-mode",
-							"values": [
-								"EMPTY",
-								"GIT_CLONE",
-								"GIT_EXPORT"
-							]
+							"values": ["EMPTY", "GIT_CLONE", "GIT_EXPORT"]
 						}
 					]
 				]
@@ -13213,26 +13024,10 @@
 				"arg": "infraId"
 			}
 		],
-		"project-deployer.list-deployments": [
-			"dss",
-			"project-deployer",
-			"list-deployments"
-		],
-		"project-deployer.list-infras": [
-			"dss",
-			"project-deployer",
-			"list-infras"
-		],
-		"project-deployer.list-projects": [
-			"dss",
-			"project-deployer",
-			"list-projects"
-		],
-		"project-deployer.list-stages": [
-			"dss",
-			"project-deployer",
-			"list-stages"
-		],
+		"project-deployer.list-deployments": ["dss", "project-deployer", "list-deployments"],
+		"project-deployer.list-infras": ["dss", "project-deployer", "list-infras"],
+		"project-deployer.list-projects": ["dss", "project-deployer", "list-projects"],
+		"project-deployer.list-stages": ["dss", "project-deployer", "list-stages"],
 		"project-deployer.project-settings": [
 			"dss",
 			"project-deployer",
@@ -13506,11 +13301,7 @@
 				]
 			}
 		],
-		"project-folder.root": [
-			"dss",
-			"project-folder",
-			"root"
-		],
+		"project-folder.root": ["dss", "project-folder", "root"],
 		"project-folder.settings-get": [
 			"dss",
 			"project-folder",
@@ -14908,10 +14699,7 @@
 					[
 						{
 							"flag": "render",
-							"values": [
-								"ascii",
-								"mermaid"
-							]
+							"values": ["ascii", "mermaid"]
 						}
 					]
 				]
@@ -15176,10 +14964,7 @@
 					[
 						{
 							"flag": "format",
-							"values": [
-								"junit",
-								"html"
-							]
+							"values": ["junit", "html"]
 						}
 					]
 				]
@@ -15593,12 +15378,7 @@
 					[
 						{
 							"flag": "join-type",
-							"values": [
-								"LEFT",
-								"INNER",
-								"RIGHT",
-								"FULL"
-							]
+							"values": ["LEFT", "INNER", "RIGHT", "FULL"]
 						}
 					]
 				]
@@ -15998,11 +15778,7 @@
 				]
 			}
 		],
-		"recipe.list-types": [
-			"dss",
-			"recipe",
-			"list-types"
-		],
+		"recipe.list-types": ["dss", "recipe", "list-types"],
 		"recipe.metadata": [
 			"dss",
 			"recipe",
@@ -16203,12 +15979,7 @@
 					[
 						{
 							"flag": "log-filter",
-							"values": [
-								"stdout",
-								"stderr",
-								"user",
-								"errors"
-							]
+							"values": ["stdout", "stderr", "user", "errors"]
 						}
 					]
 				]
@@ -16477,11 +16248,7 @@
 			},
 			{
 				"flag": "kind",
-				"values": [
-					"subpopulation-analyses",
-					"partial-dependencies",
-					"timeseries-residuals"
-				]
+				"values": ["subpopulation-analyses", "partial-dependencies", "timeseries-residuals"]
 			},
 			{
 				"optional": [
@@ -16572,10 +16339,7 @@
 			},
 			{
 				"flag": "type",
-				"values": [
-					"MLFLOW_PYFUNC",
-					"PROXY_MODEL"
-				]
+				"values": ["MLFLOW_PYFUNC", "PROXY_MODEL"]
 			},
 			{
 				"optional": [
@@ -16678,10 +16442,7 @@
 					[
 						{
 							"flag": "remove-intermediate",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -16788,10 +16549,7 @@
 					[
 						{
 							"flag": "include-libs",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -16871,10 +16629,7 @@
 					[
 						{
 							"flag": "use-optimal-threshold",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -16884,10 +16639,7 @@
 					[
 						{
 							"flag": "skip-expensive-reports",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -17140,10 +16892,7 @@
 					[
 						{
 							"flag": "set-active",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -17221,10 +16970,7 @@
 					[
 						{
 							"flag": "set-active",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -17564,10 +17310,7 @@
 					[
 						{
 							"flag": "type",
-							"values": [
-								"step_based",
-								"custom_python"
-							]
+							"values": ["step_based", "custom_python"]
 						}
 					]
 				]
@@ -18040,10 +17783,7 @@
 					[
 						{
 							"flag": "phase",
-							"values": [
-								"START",
-								"END"
-							]
+							"values": ["START", "END"]
 						}
 					]
 				]
@@ -18063,10 +17803,7 @@
 					[
 						{
 							"flag": "active",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -18462,13 +18199,7 @@
 					[
 						{
 							"flag": "frequency",
-							"values": [
-								"minutely",
-								"hourly",
-								"daily",
-								"weekly",
-								"monthly"
-							]
+							"values": ["minutely", "hourly", "daily", "weekly", "monthly"]
 						}
 					],
 					[
@@ -18594,10 +18325,7 @@
 					[
 						{
 							"flag": "active",
-							"values": [
-								"true",
-								"false"
-							]
+							"values": ["true", "false"]
 						}
 					]
 				]
@@ -19501,11 +19229,7 @@
 				]
 			}
 		],
-		"user.activity": [
-			"dss",
-			"user",
-			"activity"
-		],
+		"user.activity": ["dss", "user", "activity"],
 		"user.activity-get": [
 			"dss",
 			"user",
@@ -19874,10 +19598,7 @@
 				]
 			}
 		],
-		"version.run": [
-			"dss",
-			"version"
-		],
+		"version.run": ["dss", "version"],
 		"webapp.backend-state": [
 			"dss",
 			"webapp",

@@ -1,5 +1,5 @@
-import { ClientValidationError, unexpectedResponseError, } from "../errors.js";
-import { isRecord, } from "../utils/records.js";
+import { ClientValidationError, unexpectedResponseError } from "../errors.js";
+import { isRecord } from "../utils/records.js";
 import {
 	BaseResource,
 	requireArrayResponse,
@@ -65,11 +65,11 @@ export interface EvaluationComparisonCreateOptions extends ComparisonCreateCommo
 }
 
 /** `{ refId }` entries from full ids; rejects empty ids instead of sending them. */
-export function comparedModelRefs(ids: string[],): ComparedModelRef[] {
-	if (!Array.isArray(ids,)) {
-		throw new ClientValidationError("comparedModels must be an array of ids.", "validation_failed",);
+export function comparedModelRefs(ids: string[]): ComparedModelRef[] {
+	if (!Array.isArray(ids)) {
+		throw new ClientValidationError("comparedModels must be an array of ids.", "validation_failed");
 	}
-	return ids.map((id, index,) => ({ refId: requireNonEmpty(id, `comparedModels[${index}]`,), }),);
+	return ids.map((id, index) => ({ refId: requireNonEmpty(id, `comparedModels[${index}]`) }));
 }
 
 /** The POST body shared by both comparison kinds; `typeFields` carries the kind's type field(s). */
@@ -80,10 +80,10 @@ function comparisonCreateBody(
 ): Record<string, unknown> {
 	return {
 		projectKey,
-		displayName: requireNonEmpty(opts.displayName, "displayName",),
+		displayName: requireNonEmpty(opts.displayName, "displayName"),
 		...typeFields,
 		...(opts.comparedModels !== undefined
-			? { comparedModels: comparedModelRefs(opts.comparedModels,), }
+			? { comparedModels: comparedModelRefs(opts.comparedModels) }
 			: {}),
 	};
 }
@@ -94,8 +94,8 @@ export function modelComparisonCreateBody(
 	projectKey: string,
 ): Record<string, unknown> {
 	return comparisonCreateBody(opts, projectKey, {
-		predictionType: requireNonEmpty(opts.predictionType, "predictionType",),
-	},);
+		predictionType: requireNonEmpty(opts.predictionType, "predictionType"),
+	});
 }
 
 /**
@@ -107,8 +107,8 @@ export function evaluationComparisonCreateBody(
 	opts: EvaluationComparisonCreateOptions,
 	projectKey: string,
 ): Record<string, unknown> {
-	const modelTaskType = requireNonEmpty(opts.modelTaskType, "modelTaskType",);
-	return comparisonCreateBody(opts, projectKey, { modelTaskType, predictionType: modelTaskType, },);
+	const modelTaskType = requireNonEmpty(opts.modelTaskType, "modelTaskType");
+	return comparisonCreateBody(opts, projectKey, { modelTaskType, predictionType: modelTaskType });
 }
 
 /**
@@ -121,34 +121,34 @@ export function comparisonUpdateBody(
 	projectKey: string,
 	definition: unknown,
 ): Record<string, unknown> {
-	const body = requireObject(definition, "definition",);
+	const body = requireObject(definition, "definition");
 	if (body.id !== undefined && body.id !== comparisonId) {
 		throw new ClientValidationError(
-			`definition.id ${JSON.stringify(body.id,)} does not match comparison id ${
-				JSON.stringify(comparisonId,)
-			}.`,
+			`definition.id ${JSON.stringify(body.id)} does not match comparison id ${JSON.stringify(
+				comparisonId,
+			)}.`,
 			"validation_failed",
 		);
 	}
 	if (body.projectKey !== undefined && body.projectKey !== projectKey) {
 		throw new ClientValidationError(
-			`definition.projectKey ${JSON.stringify(body.projectKey,)} does not match project ${
-				JSON.stringify(projectKey,)
-			}.`,
+			`definition.projectKey ${JSON.stringify(body.projectKey)} does not match project ${JSON.stringify(
+				projectKey,
+			)}.`,
 			"validation_failed",
 		);
 	}
-	return { ...body, projectKey, id: comparisonId, };
+	return { ...body, projectKey, id: comparisonId };
 }
 
-abstract class ComparisonsResourceBase<T extends ComparisonDefinition,> extends BaseResource {
+abstract class ComparisonsResourceBase<T extends ComparisonDefinition> extends BaseResource {
 	/** URL segment under the project: `modelcomparisons` or `evaluationcomparisons`. */
 	protected abstract readonly segment: string;
 	protected abstract readonly idName: string;
 
 	/** Get a comparison definition. */
-	async get(comparisonId: string, projectKey?: string,): Promise<T> {
-		return this.client.get<T>(this.itemPath(comparisonId, projectKey,),);
+	async get(comparisonId: string, projectKey?: string): Promise<T> {
+		return this.client.get<T>(this.itemPath(comparisonId, projectKey));
 	}
 
 	/**
@@ -160,42 +160,42 @@ abstract class ComparisonsResourceBase<T extends ComparisonDefinition,> extends 
 		definition: T,
 		projectKey?: string,
 	): Promise<ComparisonMessage> {
-		const pk = this.resolveProjectKey(projectKey,);
+		const pk = this.resolveProjectKey(projectKey);
 		const text = await this.client.putText(
-			this.itemPath(comparisonId, pk,),
-			comparisonUpdateBody(comparisonId, pk, definition,),
+			this.itemPath(comparisonId, pk),
+			comparisonUpdateBody(comparisonId, pk, definition),
 		);
 		// DSS 15.3 calls both model and evaluation updates "model comparison".
 		// Only the exact receipt for this project and item counts as success.
 		const expected = `Updated model comparison ${pk}.${comparisonId}`;
-		if (text.trim() === expected) return { msg: expected, };
+		if (text.trim() === expected) return { msg: expected };
 		let receipt: unknown;
 		try {
-			receipt = JSON.parse(text,);
+			receipt = JSON.parse(text);
 		} catch {
-			throw unexpectedResponseError("Unexpected comparison update acknowledgement.",);
+			throw unexpectedResponseError("Unexpected comparison update acknowledgement.");
 		}
-		if (!isRecord(receipt,) || (receipt.msg !== undefined && typeof receipt.msg !== "string")) {
-			throw unexpectedResponseError("Invalid comparison update receipt.",);
+		if (!isRecord(receipt) || (receipt.msg !== undefined && typeof receipt.msg !== "string")) {
+			throw unexpectedResponseError("Invalid comparison update receipt.");
 		}
 		return receipt;
 	}
 
 	/** Delete a comparison. Compared models and evaluations are not deleted. */
-	async delete(comparisonId: string, projectKey?: string,): Promise<void> {
-		await this.client.del(this.itemPath(comparisonId, projectKey,),);
+	async delete(comparisonId: string, projectKey?: string): Promise<void> {
+		await this.client.del(this.itemPath(comparisonId, projectKey));
 	}
 
-	protected collectionPath(projectKey?: string,): string {
+	protected collectionPath(projectKey?: string): string {
 		const project = encodeURIComponent(
-			requirePathSegment(this.resolveProjectKey(projectKey,), "projectKey",),
+			requirePathSegment(this.resolveProjectKey(projectKey), "projectKey"),
 		);
 		return `/public/api/projects/${project}/${this.segment}/`;
 	}
 
-	protected itemPath(comparisonId: string, projectKey?: string,): string {
-		const id = encodeURIComponent(requirePathSegment(comparisonId, this.idName,),);
-		return `${this.collectionPath(projectKey,)}${id}`;
+	protected itemPath(comparisonId: string, projectKey?: string): string {
+		const id = encodeURIComponent(requirePathSegment(comparisonId, this.idName));
+		return `${this.collectionPath(projectKey)}${id}`;
 	}
 }
 
@@ -204,19 +204,19 @@ export class ModelComparisonsResource extends ComparisonsResourceBase<ModelCompa
 	protected readonly idName = "modelComparisonId";
 
 	/** List model comparisons in a project. */
-	async list(projectKey?: string,): Promise<ModelComparison[]> {
+	async list(projectKey?: string): Promise<ModelComparison[]> {
 		return requireArrayResponse<ModelComparison>(
-			await this.client.get(this.collectionPath(projectKey,),),
+			await this.client.get(this.collectionPath(projectKey)),
 			"model comparison list",
 		);
 	}
 
 	/** Create a model comparison; DSS returns the generated id. */
-	async create(opts: ModelComparisonCreateOptions,): Promise<ComparisonCreateResult> {
-		const projectKey = this.resolveProjectKey(opts.projectKey,);
+	async create(opts: ModelComparisonCreateOptions): Promise<ComparisonCreateResult> {
+		const projectKey = this.resolveProjectKey(opts.projectKey);
 		return this.client.post<ComparisonCreateResult>(
-			this.collectionPath(projectKey,),
-			modelComparisonCreateBody(opts, projectKey,),
+			this.collectionPath(projectKey),
+			modelComparisonCreateBody(opts, projectKey),
 		);
 	}
 }
@@ -229,37 +229,37 @@ export class EvaluationComparisonsResource extends ComparisonsResourceBase<Evalu
 	 * List evaluation comparisons in a project. `modelTaskTypes` filters by
 	 * type; without it DSS returns every type except AGENT.
 	 */
-	async list(projectKey?: string, modelTaskTypes?: string[],): Promise<EvaluationComparison[]> {
+	async list(projectKey?: string, modelTaskTypes?: string[]): Promise<EvaluationComparison[]> {
 		return requireArrayResponse<EvaluationComparison>(
 			await this.client.get(
-				`${this.collectionPath(projectKey,)}${evaluationComparisonListQuery(modelTaskTypes,)}`,
+				`${this.collectionPath(projectKey)}${evaluationComparisonListQuery(modelTaskTypes)}`,
 			),
 			"evaluation comparison list",
 		);
 	}
 
 	/** Create an evaluation comparison; DSS returns the generated id. */
-	async create(opts: EvaluationComparisonCreateOptions,): Promise<ComparisonCreateResult> {
-		const projectKey = this.resolveProjectKey(opts.projectKey,);
+	async create(opts: EvaluationComparisonCreateOptions): Promise<ComparisonCreateResult> {
+		const projectKey = this.resolveProjectKey(opts.projectKey);
 		return this.client.post<ComparisonCreateResult>(
-			this.collectionPath(projectKey,),
-			evaluationComparisonCreateBody(opts, projectKey,),
+			this.collectionPath(projectKey),
+			evaluationComparisonCreateBody(opts, projectKey),
 		);
 	}
 }
 
 /** `?modelTaskTypes=A&modelTaskTypes=B`, or empty when no filter is supplied. */
-export function evaluationComparisonListQuery(modelTaskTypes?: string[],): string {
+export function evaluationComparisonListQuery(modelTaskTypes?: string[]): string {
 	if (modelTaskTypes === undefined) return "";
-	if (!Array.isArray(modelTaskTypes,) || modelTaskTypes.length === 0) {
+	if (!Array.isArray(modelTaskTypes) || modelTaskTypes.length === 0) {
 		throw new ClientValidationError(
 			"modelTaskTypes must be a non-empty array when supplied.",
 			"validation_failed",
 		);
 	}
 	const query = new URLSearchParams();
-	modelTaskTypes.forEach((type, index,) =>
-		query.append("modelTaskTypes", requireNonEmpty(type, `modelTaskTypes[${index}]`,),),
+	modelTaskTypes.forEach((type, index) =>
+		query.append("modelTaskTypes", requireNonEmpty(type, `modelTaskTypes[${index}]`)),
 	);
 	return `?${query.toString()}`;
 }

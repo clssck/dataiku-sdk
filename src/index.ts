@@ -42,8 +42,8 @@ export {
 	type PrometheusVerbosity,
 } from "./resources/admin.js";
 export * from "./resources/analyses.js";
-export { ApiDeployerResource, } from "./resources/api-deployer.js";
-export { ApiServicesResource, } from "./resources/api-services.js";
+export { ApiDeployerResource } from "./resources/api-deployer.js";
+export { ApiServicesResource } from "./resources/api-services.js";
 export type {
 	AppTileAddInput,
 	AppTileEditSummary,
@@ -61,8 +61,8 @@ export {
 	type AppManifestSnapshot,
 	type AppTileWriteResult,
 } from "./resources/applications.js";
-export { BundlesResource, ProjectDeployerResource, } from "./resources/bundles.js";
-export { CodeEnvsResource, } from "./resources/code-envs.js";
+export { BundlesResource, ProjectDeployerResource } from "./resources/bundles.js";
+export { CodeEnvsResource } from "./resources/code-envs.js";
 export * from "./resources/comparisons.js";
 export {
 	type ConnectionAdminInput,
@@ -70,8 +70,8 @@ export {
 	ConnectionsResource,
 	type ConnectionTableListOptions,
 } from "./resources/connections.js";
-export { ContinuousActivitiesResource, } from "./resources/continuous-activities.js";
-export { DashboardsResource, } from "./resources/dashboards.js";
+export { ContinuousActivitiesResource } from "./resources/continuous-activities.js";
+export { DashboardsResource } from "./resources/dashboards.js";
 export {
 	type DataCollectionCreateRequest,
 	type DataCollectionObject,
@@ -81,7 +81,7 @@ export {
 	DataCollectionsResource,
 	type DataCollectionSummary,
 } from "./resources/data-collections.js";
-export { DataQualityResource, } from "./resources/data-quality.js";
+export { DataQualityResource } from "./resources/data-quality.js";
 export {
 	KNOWN_DSS_FORMAT_TYPES,
 	NATIVE_IMPORT_FORMAT_TYPES,
@@ -103,14 +103,14 @@ export {
 	type UploadDatasetFileResult,
 	type UploadedFileMetadata,
 } from "./resources/datasets.js";
-export { DiscussionsResource, } from "./resources/discussions.js";
-export { type DocumentationTemplate, } from "./resources/documentation.js";
+export { DiscussionsResource } from "./resources/discussions.js";
+export { type DocumentationTemplate } from "./resources/documentation.js";
 export * from "./resources/environment.js";
-export { FeatureStoreResource, } from "./resources/feature-store.js";
-export { type FlowZoneItemInput, FlowZonesResource, } from "./resources/flow-zones.js";
-export { FlowResource, type SchemaPropagationOptions, } from "./resources/flow.js";
-export { FoldersResource, } from "./resources/folders.js";
-export { type DssTask, FuturesResource, type FutureWaitOptions, } from "./resources/futures.js";
+export { FeatureStoreResource } from "./resources/feature-store.js";
+export { type FlowZoneItemInput, FlowZonesResource } from "./resources/flow-zones.js";
+export { FlowResource, type SchemaPropagationOptions } from "./resources/flow.js";
+export { FoldersResource } from "./resources/folders.js";
+export { type DssTask, FuturesResource, type FutureWaitOptions } from "./resources/futures.js";
 export {
 	GLOBAL_TAG_DELETION_MODES,
 	type GlobalTag,
@@ -125,8 +125,8 @@ export {
 	GlobalTagsResource,
 	type GlobalTagUpdateRequest,
 } from "./resources/global-tags.js";
-export { type DssGroup, type GroupCreateRequest, GroupsResource, } from "./resources/groups.js";
-export { InsightsResource, } from "./resources/insights.js";
+export { type DssGroup, type GroupCreateRequest, GroupsResource } from "./resources/groups.js";
+export { InsightsResource } from "./resources/insights.js";
 export {
 	type JobBuildAndWaitOptions,
 	type JobBuildOptions,
@@ -152,9 +152,9 @@ export {
 	MacrosResource,
 	type MacroWaitOptions,
 } from "./resources/macros.js";
-export { MeaningsResource, } from "./resources/meanings.js";
+export { MeaningsResource } from "./resources/meanings.js";
 export * from "./resources/messaging-channels.js";
-export { MetricsResource, } from "./resources/metrics.js";
+export { MetricsResource } from "./resources/metrics.js";
 export * from "./resources/ml-tasks.js";
 export {
 	type MlflowDeployRunOptions,
@@ -164,7 +164,7 @@ export {
 	type MlflowPredictionType,
 } from "./resources/mlflow-extension.js";
 export * from "./resources/model-evaluation-stores.js";
-export { NotebooksResource, } from "./resources/notebooks.js";
+export { NotebooksResource } from "./resources/notebooks.js";
 export {
 	type PluginCodeEnvCreateOptions,
 	type PluginContentItem,
@@ -201,7 +201,7 @@ export {
 	ProjectFoldersResource,
 } from "./resources/project-folders.js";
 export * from "./resources/project-git.js";
-export { ProjectLibraryResource, } from "./resources/project-library.js";
+export { ProjectLibraryResource } from "./resources/project-library.js";
 export {
 	type FlowMapResult,
 	type ProjectImportProcessResult,
@@ -239,9 +239,9 @@ export {
 	scenarioUpdatePreview,
 	type ScenarioUpdateResult,
 } from "./resources/scenarios.js";
-export { SqlResource, } from "./resources/sql.js";
-export { StatisticsResource, } from "./resources/statistics.js";
-export { StreamingEndpointsResource, } from "./resources/streaming-endpoints.js";
+export { SqlResource } from "./resources/sql.js";
+export { StatisticsResource } from "./resources/statistics.js";
+export { StreamingEndpointsResource } from "./resources/streaming-endpoints.js";
 export * from "./resources/trained-model.js";
 export {
 	type DssUser,
@@ -253,17 +253,17 @@ export {
 	type UserCreateRequest,
 	UsersResource,
 } from "./resources/users.js";
-export { VariablesResource, } from "./resources/variables.js";
-export { WebappsResource, } from "./resources/webapps.js";
-export { WikiResource, } from "./resources/wiki.js";
-export { WorkspacesResource, } from "./resources/workspaces.js";
-export { computeNextPollDelayMs, } from "./utils/polling.js";
+export { VariablesResource } from "./resources/variables.js";
+export { WebappsResource } from "./resources/webapps.js";
+export { WikiResource } from "./resources/wiki.js";
+export { WorkspacesResource } from "./resources/workspaces.js";
+export { computeNextPollDelayMs } from "./utils/polling.js";
 
 // Schemas, derived types, and parse helpers
 export * from "./schemas.js";
 
 // Utilities
-export { deepMerge, } from "./utils/deep-merge.js";
+export { deepMerge } from "./utils/deep-merge.js";
 export {
 	type AnalyzedFlowMap,
 	type AnalyzedFlowNode,
@@ -283,7 +283,7 @@ export {
 	normalizeFlowGraph,
 } from "./utils/flow-map.js";
 export * from "./utils/project-archive.js";
-export { sanitizeFileName, } from "./utils/sanitize.js";
+export { sanitizeFileName } from "./utils/sanitize.js";
 
 // Stream validation
-export { validateStreamColumns, } from "./resources/datasets.js";
+export { validateStreamColumns } from "./resources/datasets.js";

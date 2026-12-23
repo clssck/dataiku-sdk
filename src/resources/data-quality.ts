@@ -1,5 +1,5 @@
-import { isDeepStrictEqual, } from "node:util";
-import { DataikuError, unexpectedResponseError, } from "../errors.js";
+import { isDeepStrictEqual } from "node:util";
+import { DataikuError, unexpectedResponseError } from "../errors.js";
 import type {
 	DataQualityComputeResult,
 	DataQualityCurrentStatus,
@@ -24,9 +24,9 @@ import {
 	DataQualityStatusSchema,
 	DataQualityTimelineSchema,
 } from "../schemas.js";
-import { deepMerge, } from "../utils/deep-merge.js";
-import { BaseResource, requirePathSegment, } from "./base.js";
-import { validateDataQualityRule, } from "./data-quality-rule-types.js";
+import { deepMerge } from "../utils/deep-merge.js";
+import { BaseResource, requirePathSegment } from "./base.js";
+import { validateDataQualityRule } from "./data-quality-rule-types.js";
 
 export interface DataQualityProjectOptions {
 	projectKey?: string;
@@ -74,12 +74,12 @@ export interface DataQualityProjectTimelineOptions extends DataQualityProjectOpt
 	maxTimestamp?: number;
 }
 
-function dataQualityPath(projectKey: string, datasetName: string,): string {
-	const pk = requirePathSegment(projectKey, "projectKey",);
-	const dataset = requirePathSegment(datasetName, "datasetName",);
-	return `/public/api/projects/${encodeURIComponent(pk,)}/datasets/${
-		encodeURIComponent(dataset,)
-	}/data-quality`;
+function dataQualityPath(projectKey: string, datasetName: string): string {
+	const pk = requirePathSegment(projectKey, "projectKey");
+	const dataset = requirePathSegment(datasetName, "datasetName");
+	return `/public/api/projects/${encodeURIComponent(pk)}/datasets/${encodeURIComponent(
+		dataset,
+	)}/data-quality`;
 }
 
 function addQuery(
@@ -87,20 +87,20 @@ function addQuery(
 	name: string,
 	value: string | number | boolean | undefined,
 ): void {
-	if (value !== undefined) params.set(name, String(value,),);
+	if (value !== undefined) params.set(name, String(value));
 }
 
-function queryString(params: URLSearchParams,): string {
+function queryString(params: URLSearchParams): string {
 	const raw = params.toString();
 	return raw ? `?${raw}` : "";
 }
 
-function partitionValue(partition: string | undefined,): string {
+function partitionValue(partition: string | undefined): string {
 	return partition && partition.trim().length > 0 ? partition : "NP";
 }
 
-function projectPath(projectKey: string,): string {
-	return `/public/api/projects/${encodeURIComponent(projectKey,)}/data-quality`;
+function projectPath(projectKey: string): string {
+	return `/public/api/projects/${encodeURIComponent(projectKey)}/data-quality`;
 }
 
 /**
@@ -110,15 +110,15 @@ function projectPath(projectKey: string,): string {
  * types. A rule of a kind whose id DSS derives (numericRange, valueSet, python)
  * created without an explicit id collides with the previous one.
  */
-async function withRuleWriteHint<T,>(write: () => Promise<T>,): Promise<T> {
+async function withRuleWriteHint<T>(write: () => Promise<T>): Promise<T> {
 	try {
 		return await write();
 	} catch (error) {
 		if (error instanceof DataikuError && error.status === 400) {
-			if (error.body.includes("Could not parse a DataQualityRule",)) {
+			if (error.body.includes("Could not parse a DataQualityRule")) {
 				error.retryHint =
 					"DSS could not parse the rule JSON: its type is not a DSS data quality rule type or a field has the wrong JSON shape (DSS's own message lists only its legacy types). Run `dss data-quality list-rule-types` for valid types, required fields, and examples.";
-			} else if (error.body.includes("A rule with the provided id already exists",)) {
+			} else if (error.body.includes("A rule with the provided id already exists")) {
 				error.retryHint =
 					'Rule ids are unique per dataset. numericRange, valueSet, and python rules without an explicit id get an id derived from their kind or metric, so a second one collides: set a unique "id" in the rule JSON.';
 			}
@@ -128,35 +128,35 @@ async function withRuleWriteHint<T,>(write: () => Promise<T>,): Promise<T> {
 }
 
 export class DataQualityResource extends BaseResource {
-	async rules(datasetName: string, projectKey?: string,): Promise<DataQualityRules> {
-		const pk = this.resolveProjectKey(projectKey,);
-		const raw = await this.client.get(`${dataQualityPath(pk, datasetName,)}/rules`,);
-		return this.client.safeParse(DataQualityRulesSchema, raw, "dataQuality.rules",);
+	async rules(datasetName: string, projectKey?: string): Promise<DataQualityRules> {
+		const pk = this.resolveProjectKey(projectKey);
+		const raw = await this.client.get(`${dataQualityPath(pk, datasetName)}/rules`);
+		return this.client.safeParse(DataQualityRulesSchema, raw, "dataQuality.rules");
 	}
 
-	async listRules(datasetName: string, projectKey?: string,): Promise<DataQualityRule[]> {
-		const rules = await this.rules(datasetName, projectKey,);
-		return this.client.safeParse(DataQualityRuleArraySchema, rules.checks, "dataQuality.listRules",);
+	async listRules(datasetName: string, projectKey?: string): Promise<DataQualityRule[]> {
+		const rules = await this.rules(datasetName, projectKey);
+		return this.client.safeParse(DataQualityRuleArraySchema, rules.checks, "dataQuality.listRules");
 	}
 
 	async createRule(
 		datasetName: string,
 		opts: DataQualityRuleCreateOptions,
 	): Promise<DataQualityRule> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
-		const path = `${dataQualityPath(pk, datasetName,)}/rules`;
-		validateDataQualityRule(opts.config,);
-		const raw = await withRuleWriteHint(() => this.client.post(path, opts.config,),);
+		const pk = this.resolveProjectKey(opts.projectKey);
+		const path = `${dataQualityPath(pk, datasetName)}/rules`;
+		validateDataQualityRule(opts.config);
+		const raw = await withRuleWriteHint(() => this.client.post(path, opts.config));
 		if (raw && typeof raw === "object" && !("id" in raw && typeof raw.id === "string")) {
 			// numericRange, valueSet, and python rules created without an id get a
 			// server-derived id that the create response omits: read the stored rule back.
-			const stored = (await this.listRules(datasetName, pk,)).filter((rule,) => {
+			const stored = (await this.listRules(datasetName, pk)).filter((rule) => {
 				const { id: _id, ...fields } = rule;
-				return isDeepStrictEqual(fields, raw,);
-			},);
+				return isDeepStrictEqual(fields, raw);
+			});
 			if (stored.length === 1) return stored[0];
 		}
-		return this.client.safeParse(DataQualityRuleSchema, raw, "dataQuality.createRule",);
+		return this.client.safeParse(DataQualityRuleSchema, raw, "dataQuality.createRule");
 	}
 
 	async updateRule(
@@ -164,32 +164,29 @@ export class DataQualityResource extends BaseResource {
 		ruleId: string,
 		opts: DataQualityRuleUpdateOptions,
 	): Promise<DataQualityRule> {
-		const current = await this.getRule(datasetName, ruleId, opts.projectKey,);
-		const next = deepMerge(
-			current,
-			opts.data,
-		);
-		validateDataQualityRule(next,);
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const current = await this.getRule(datasetName, ruleId, opts.projectKey);
+		const next = deepMerge(current, opts.data);
+		validateDataQualityRule(next);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		await withRuleWriteHint(() =>
 			this.client.putVoid(
-				`${dataQualityPath(pk, datasetName,)}/rules/${encodeURIComponent(ruleId,)}`,
+				`${dataQualityPath(pk, datasetName)}/rules/${encodeURIComponent(ruleId)}`,
 				next,
 			),
 		);
 		// DSS drops fields and enum values it does not know and fills defaults:
 		// return the stored rule, not the merged request body.
-		return this.getRule(datasetName, typeof next.id === "string" ? next.id : ruleId, pk,);
+		return this.getRule(datasetName, typeof next.id === "string" ? next.id : ruleId, pk);
 	}
 
-	async deleteRule(datasetName: string, ruleId: string, projectKey?: string,): Promise<void> {
-		const pk = this.resolveProjectKey(projectKey,);
+	async deleteRule(datasetName: string, ruleId: string, projectKey?: string): Promise<void> {
+		const pk = this.resolveProjectKey(projectKey);
 		const params = new URLSearchParams();
-		params.set("ruleId", ruleId,);
+		params.set("ruleId", ruleId);
 		await this.client.del(
-			`${dataQualityPath(pk, datasetName,)}/rules/${encodeURIComponent(ruleId,)}${
-				queryString(params,)
-			}`,
+			`${dataQualityPath(pk, datasetName)}/rules/${encodeURIComponent(ruleId)}${queryString(
+				params,
+			)}`,
 		);
 	}
 
@@ -198,24 +195,22 @@ export class DataQualityResource extends BaseResource {
 		ruleId: string,
 		projectKey?: string,
 	): Promise<DataQualityRule> {
-		const rules = await this.listRules(datasetName, projectKey,);
-		const rule = rules.find((candidate,) => candidate.id === ruleId,);
+		const rules = await this.listRules(datasetName, projectKey);
+		const rule = rules.find((candidate) => candidate.id === ruleId);
 		if (!rule) {
 			throw new DataikuError(
 				404,
 				"Not Found",
-				JSON.stringify({ message: `Data quality rule not found: ${ruleId}`, },),
+				JSON.stringify({ message: `Data quality rule not found: ${ruleId}` }),
 			);
 		}
 		return rule;
 	}
 
-	async status(datasetName: string, projectKey?: string,): Promise<DataQualityStatus> {
-		const pk = this.resolveProjectKey(projectKey,);
-		const raw = await this.client.get(
-			`${dataQualityPath(pk, datasetName,)}/status-by-partition`,
-		);
-		return this.client.safeParse(DataQualityStatusSchema, raw, "dataQuality.status",);
+	async status(datasetName: string, projectKey?: string): Promise<DataQualityStatus> {
+		const pk = this.resolveProjectKey(projectKey);
+		const raw = await this.client.get(`${dataQualityPath(pk, datasetName)}/status-by-partition`);
+		return this.client.safeParse(DataQualityStatusSchema, raw, "dataQuality.status");
 	}
 
 	/**
@@ -227,24 +222,26 @@ export class DataQualityResource extends BaseResource {
 	 * DSS answers 404 when the dataset has no computed status (and for an unknown
 	 * dataset); {@link status} keeps the earlier per-partition summary behaviour.
 	 */
-	async currentStatus(datasetName: string, projectKey?: string,): Promise<DataQualityCurrentStatus> {
-		const pk = this.resolveProjectKey(projectKey,);
-		const raw = await this.client.get(`${dataQualityPath(pk, datasetName,)}/status`,);
+	async currentStatus(datasetName: string, projectKey?: string): Promise<DataQualityCurrentStatus> {
+		const pk = this.resolveProjectKey(projectKey);
+		const raw = await this.client.get(`${dataQualityPath(pk, datasetName)}/status`);
 		if (typeof raw !== "string") {
-			throw unexpectedResponseError("dataQuality.currentStatus: DSS did not return a status string.",);
+			throw unexpectedResponseError(
+				"dataQuality.currentStatus: DSS did not return a status string.",
+			);
 		}
-		return this.client.safeParse(DataQualityCurrentStatusSchema, raw, "dataQuality.currentStatus",);
+		return this.client.safeParse(DataQualityCurrentStatusSchema, raw, "dataQuality.currentStatus");
 	}
 
 	async statusByPartition(
 		datasetName: string,
 		opts: DataQualityStatusByPartitionOptions = {},
 	): Promise<DataQualityStatusByPartition> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const params = new URLSearchParams();
-		addQuery(params, "includeAllPartitions", opts.includeAllPartitions,);
+		addQuery(params, "includeAllPartitions", opts.includeAllPartitions);
 		const raw = await this.client.get(
-			`${dataQualityPath(pk, datasetName,)}/status-by-partition${queryString(params,)}`,
+			`${dataQualityPath(pk, datasetName)}/status-by-partition${queryString(params)}`,
 		);
 		return this.client.safeParse(
 			DataQualityStatusByPartitionSchema,
@@ -257,82 +254,80 @@ export class DataQualityResource extends BaseResource {
 		datasetName: string,
 		opts: DataQualityHistoryOptions = {},
 	): Promise<DataQualityRuleResult[]> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const params = new URLSearchParams();
-		addQuery(params, "partition", partitionValue(opts.partition,),);
-		addQuery(params, "ruleId", opts.ruleId,);
+		addQuery(params, "partition", partitionValue(opts.partition));
+		addQuery(params, "ruleId", opts.ruleId);
 		const raw = await this.client.get(
-			`${dataQualityPath(pk, datasetName,)}/last-rules-result${queryString(params,)}`,
+			`${dataQualityPath(pk, datasetName)}/last-rules-result${queryString(params)}`,
 		);
-		return this.client.safeParse(DataQualityRuleResultArraySchema, raw, "dataQuality.lastResults",);
+		return this.client.safeParse(DataQualityRuleResultArraySchema, raw, "dataQuality.lastResults");
 	}
 
 	async history(
 		datasetName: string,
 		opts: DataQualityHistoryOptions = {},
 	): Promise<DataQualityRuleResult[]> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const params = new URLSearchParams();
-		addQuery(params, "minTimestamp", opts.minTimestamp,);
-		addQuery(params, "maxTimestamp", opts.maxTimestamp,);
-		addQuery(params, "resultsPerPage", opts.resultsPerPage,);
-		addQuery(params, "page", opts.page,);
-		addQuery(params, "ruleId", opts.ruleId,);
+		addQuery(params, "minTimestamp", opts.minTimestamp);
+		addQuery(params, "maxTimestamp", opts.maxTimestamp);
+		addQuery(params, "resultsPerPage", opts.resultsPerPage);
+		addQuery(params, "page", opts.page);
+		addQuery(params, "ruleId", opts.ruleId);
 		const raw = await this.client.get(
-			`${dataQualityPath(pk, datasetName,)}/rules-history${queryString(params,)}`,
+			`${dataQualityPath(pk, datasetName)}/rules-history${queryString(params)}`,
 		);
-		return this.client.safeParse(DataQualityRuleResultArraySchema, raw, "dataQuality.history",);
+		return this.client.safeParse(DataQualityRuleResultArraySchema, raw, "dataQuality.history");
 	}
 
 	async computeRules(
 		datasetName: string,
 		opts: DataQualityComputeOptions = {},
 	): Promise<DataQualityComputeResult> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const params = new URLSearchParams();
-		addQuery(params, "partition", partitionValue(opts.partition,),);
-		addQuery(params, "ruleId", opts.ruleId,);
+		addQuery(params, "partition", partitionValue(opts.partition));
+		addQuery(params, "ruleId", opts.ruleId);
 		const raw = await this.client.post(
-			`${dataQualityPath(pk, datasetName,)}/actions/compute-rules${queryString(params,)}`,
+			`${dataQualityPath(pk, datasetName)}/actions/compute-rules${queryString(params)}`,
 		);
-		return this.client.safeParse(DataQualityComputeResultSchema, raw, "dataQuality.computeRules",);
+		return this.client.safeParse(DataQualityComputeResultSchema, raw, "dataQuality.computeRules");
 	}
 
 	async computeRulesAndWait(
 		datasetName: string,
 		opts: DataQualityComputeAndWaitOptions = {},
 	): Promise<FutureWaitResult> {
-		const future = await this.computeRules(datasetName, opts,);
+		const future = await this.computeRules(datasetName, opts);
 		if (!future.jobId) {
-			throw unexpectedResponseError("Data quality compute did not return a future jobId.",);
+			throw unexpectedResponseError("Data quality compute did not return a future jobId.");
 		}
 		return this.client.futures.wait(future.jobId, {
 			pollIntervalMs: opts.pollIntervalMs,
 			timeoutMs: opts.timeoutMs,
-		},);
+		});
 	}
 
 	async projectStatus(
 		opts: DataQualityProjectStatusOptions = {},
 	): Promise<DataQualityProjectStatus> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const params = new URLSearchParams();
-		addQuery(params, "onlyMonitored", opts.onlyMonitored,);
-		const raw = await this.client.get(`${projectPath(pk,)}/status${queryString(params,)}`,);
-		return this.client.safeParse(DataQualityProjectStatusSchema, raw, "dataQuality.projectStatus",);
+		addQuery(params, "onlyMonitored", opts.onlyMonitored);
+		const raw = await this.client.get(`${projectPath(pk)}/status${queryString(params)}`);
+		return this.client.safeParse(DataQualityProjectStatusSchema, raw, "dataQuality.projectStatus");
 	}
 
 	async projectTimeline(
 		opts: DataQualityProjectTimelineOptions = {},
 	): Promise<DataQualityTimeline> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const params = new URLSearchParams();
-		addQuery(params, "minTimestamp", opts.minTimestamp,);
-		addQuery(params, "maxTimestamp", opts.maxTimestamp,);
-		const raw = await this.client.get(
-			`${projectPath(pk,)}/timeline${queryString(params,)}`,
-		);
-		return this.client.safeParse(DataQualityTimelineSchema, raw, "dataQuality.projectTimeline",);
+		addQuery(params, "minTimestamp", opts.minTimestamp);
+		addQuery(params, "maxTimestamp", opts.maxTimestamp);
+		const raw = await this.client.get(`${projectPath(pk)}/timeline${queryString(params)}`);
+		return this.client.safeParse(DataQualityTimelineSchema, raw, "dataQuality.projectTimeline");
 	}
 
 	/**
@@ -340,7 +335,7 @@ export class DataQualityResource extends BaseResource {
 	 * read (GET /data-quality/status), keyed by project key.
 	 */
 	async instanceStatus(): Promise<Record<string, unknown>> {
-		return this.client.get<Record<string, unknown>>("/public/api/data-quality/status",);
+		return this.client.get<Record<string, unknown>>("/public/api/data-quality/status");
 	}
 
 	/**
@@ -351,14 +346,14 @@ export class DataQualityResource extends BaseResource {
 	 */
 	async partitionsStatus(
 		datasetName: string,
-		opts: DataQualityProjectOptions & { partitions?: string[]; } = {},
+		opts: DataQualityProjectOptions & { partitions?: string[] } = {},
 	): Promise<Record<string, unknown>> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const params = new URLSearchParams();
-		const partitions = opts.partitions?.length ? opts.partitions : ["NP",];
-		for (const partition of partitions) params.append("partitions", partition,);
+		const partitions = opts.partitions?.length ? opts.partitions : ["NP"];
+		for (const partition of partitions) params.append("partitions", partition);
 		return this.client.post<Record<string, unknown>>(
-			`${dataQualityPath(pk, datasetName,)}/get-partitions-status${queryString(params,)}`,
+			`${dataQualityPath(pk, datasetName)}/get-partitions-status${queryString(params)}`,
 		);
 	}
 
@@ -367,10 +362,10 @@ export class DataQualityResource extends BaseResource {
 	 * non-partitioned dataset, `ALL` for every partition): DELETE
 	 * /data-quality/history/{partition}.
 	 */
-	async deleteHistory(datasetName: string, opts: DataQualityPartitionOptions = {},): Promise<void> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+	async deleteHistory(datasetName: string, opts: DataQualityPartitionOptions = {}): Promise<void> {
+		const pk = this.resolveProjectKey(opts.projectKey);
 		await this.client.del(
-			`${dataQualityPath(pk, datasetName,)}/history/${encodeURIComponent(opts.partition ?? "NP",)}`,
+			`${dataQualityPath(pk, datasetName)}/history/${encodeURIComponent(opts.partition ?? "NP")}`,
 		);
 	}
 }

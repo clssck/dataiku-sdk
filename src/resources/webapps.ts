@@ -1,8 +1,8 @@
-import { ClientValidationError, } from "../errors.js";
-import type { FutureWaitResult, } from "../schemas.js";
-import { deepMerge, } from "../utils/deep-merge.js";
-import { SHA256_HEX_PATTERN, stableHash, } from "../utils/stable-hash.js";
-import { BaseResource, } from "./base.js";
+import { ClientValidationError } from "../errors.js";
+import type { FutureWaitResult } from "../schemas.js";
+import { deepMerge } from "../utils/deep-merge.js";
+import { SHA256_HEX_PATTERN, stableHash } from "../utils/stable-hash.js";
+import { BaseResource } from "./base.js";
 
 export interface WebappListItem {
 	id?: string;
@@ -38,18 +38,18 @@ function assertExpectedHash(
 	current: Record<string, unknown>,
 	projectKey: string | undefined,
 ): void {
-	if (!SHA256_HEX_PATTERN.test(expectHash,)) {
+	if (!SHA256_HEX_PATTERN.test(expectHash)) {
 		throw new ClientValidationError(
 			"Expected webapp hash must be a 64-character SHA-256 hex digest.",
 			"validation_failed",
 			"Use the hash value returned by a previous read.",
-			{ projectKey, id, },
+			{ projectKey, id },
 		);
 	}
-	const actual = stableHash(current,);
+	const actual = stableHash(current);
 	if (actual !== expectHash.toLowerCase()) {
 		throw new ClientValidationError(
-			`The webapp ${JSON.stringify(id,)} changed since it was read.`,
+			`The webapp ${JSON.stringify(id)} changed since it was read.`,
 			"validation_failed",
 			"Re-read the webapp settings and retry with the current hash value.",
 			{
@@ -64,24 +64,24 @@ function assertExpectedHash(
 
 export class WebappsResource extends BaseResource {
 	/** List all webapps in a project. */
-	async list(projectKey?: string,): Promise<WebappListItem[]> {
+	async list(projectKey?: string): Promise<WebappListItem[]> {
 		return this.client.get<WebappListItem[]>(
-			`/public/api/projects/${this.enc(projectKey,)}/webapps/`,
+			`/public/api/projects/${this.enc(projectKey)}/webapps/`,
 		);
 	}
 
 	/** Get one webapp's settings. */
-	async getSettings(webappId: string, projectKey?: string,): Promise<Record<string, unknown>> {
-		const id = encodeURIComponent(webappId,);
+	async getSettings(webappId: string, projectKey?: string): Promise<Record<string, unknown>> {
+		const id = encodeURIComponent(webappId);
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/webapps/${id}`,
+			`/public/api/projects/${this.enc(projectKey)}/webapps/${id}`,
 		);
 	}
 
 	/** Create a webapp. */
-	async create(body: Record<string, unknown>, projectKey?: string,): Promise<WebappCreateResult> {
+	async create(body: Record<string, unknown>, projectKey?: string): Promise<WebappCreateResult> {
 		return this.client.post<WebappCreateResult>(
-			`/public/api/projects/${this.enc(projectKey,)}/webapps/`,
+			`/public/api/projects/${this.enc(projectKey)}/webapps/`,
 			body,
 		);
 	}
@@ -103,23 +103,23 @@ export class WebappsResource extends BaseResource {
 		projectKey?: string,
 		options: WebappUpdateOptions = {},
 	): Promise<Record<string, unknown>> {
-		const current = await this.getSettings(webappId, projectKey,);
+		const current = await this.getSettings(webappId, projectKey);
 		if (options.expectHash !== undefined) {
-			assertExpectedHash(webappId, options.expectHash, current, projectKey,);
+			assertExpectedHash(webappId, options.expectHash, current, projectKey);
 		}
-		const next = deepMerge(current, body,);
-		const id = encodeURIComponent(webappId,);
+		const next = deepMerge(current, body);
+		const id = encodeURIComponent(webappId);
 		return this.client.put<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/webapps/${id}`,
+			`/public/api/projects/${this.enc(projectKey)}/webapps/${id}`,
 			next,
 		);
 	}
 
 	/** Stop a webapp backend. */
-	async stopBackend(webappId: string, projectKey?: string,): Promise<void> {
-		const id = encodeURIComponent(webappId,);
+	async stopBackend(webappId: string, projectKey?: string): Promise<void> {
+		const id = encodeURIComponent(webappId);
 		await this.client.putVoid(
-			`/public/api/projects/${this.enc(projectKey,)}/webapps/${id}/backend/actions/stop`,
+			`/public/api/projects/${this.enc(projectKey)}/webapps/${id}/backend/actions/stop`,
 			{},
 		);
 	}
@@ -136,9 +136,9 @@ export class WebappsResource extends BaseResource {
 		webappId: string,
 		projectKey?: string,
 	): Promise<Record<string, unknown>> {
-		const id = encodeURIComponent(webappId,);
+		const id = encodeURIComponent(webappId);
 		const future = await this.client.put<Record<string, unknown> | undefined>(
-			`/public/api/projects/${this.enc(projectKey,)}/webapps/${id}/backend/actions/restart`,
+			`/public/api/projects/${this.enc(projectKey)}/webapps/${id}/backend/actions/restart`,
 			{},
 		);
 		return future ?? {};
@@ -160,27 +160,27 @@ export class WebappsResource extends BaseResource {
 		projectKey?: string,
 		options: WebappWaitOptions = {},
 	): Promise<FutureWaitResult> {
-		const future = await this.startOrRestartBackend(webappId, projectKey,);
+		const future = await this.startOrRestartBackend(webappId, projectKey);
 		const jobId = future.jobId;
 		if (typeof jobId !== "string" || jobId.length === 0) {
 			throw new ClientValidationError(
 				"Webapp backend restart returned no future jobId, so there is nothing to wait on.",
 				"validation_failed",
 				"The restart endpoint returns a future reference only when it starts an async job (a webapp with an enabled Python backend). Enable the backend before restarting with --wait.",
-				{ webappId, restartResponseKeys: Object.keys(future,), },
+				{ webappId, restartResponseKeys: Object.keys(future) },
 			);
 		}
 		return this.client.futures.wait(jobId, {
 			pollIntervalMs: options.pollIntervalMs,
 			timeoutMs: options.timeoutMs,
-		},);
+		});
 	}
 
 	/** Get a webapp backend's state. */
-	async getBackendState(webappId: string, projectKey?: string,): Promise<Record<string, unknown>> {
-		const id = encodeURIComponent(webappId,);
+	async getBackendState(webappId: string, projectKey?: string): Promise<Record<string, unknown>> {
+		const id = encodeURIComponent(webappId);
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/webapps/${id}/backend/state`,
+			`/public/api/projects/${this.enc(projectKey)}/webapps/${id}/backend/state`,
 		);
 	}
 
@@ -190,15 +190,14 @@ export class WebappsResource extends BaseResource {
 	 */
 	async trust(
 		webappId: string,
-		opts: { projectKey?: string; trustForEverybody?: boolean; } = {},
+		opts: { projectKey?: string; trustForEverybody?: boolean } = {},
 	): Promise<Record<string, unknown>> {
-		const query = opts.trustForEverybody === undefined
-			? ""
-			: `?trustForEverybody=${opts.trustForEverybody}`;
+		const query =
+			opts.trustForEverybody === undefined ? "" : `?trustForEverybody=${opts.trustForEverybody}`;
 		return this.client.post<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(opts.projectKey,)}/webapps/${
-				encodeURIComponent(webappId,)
-			}/actions/trust${query}`,
+			`/public/api/projects/${this.enc(opts.projectKey)}/webapps/${encodeURIComponent(
+				webappId,
+			)}/actions/trust${query}`,
 		);
 	}
 }

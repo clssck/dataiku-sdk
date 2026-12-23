@@ -1,8 +1,8 @@
-import { ClientValidationError, } from "../errors.js";
-import type { FutureWaitResult, } from "../schemas.js";
-import { BaseResource, } from "./base.js";
-import { type DocumentationTemplate, startDocumentation, } from "./documentation.js";
-import { type DssTask, dssTask, type FutureWaitOptions, } from "./futures.js";
+import { ClientValidationError } from "../errors.js";
+import type { FutureWaitResult } from "../schemas.js";
+import { BaseResource } from "./base.js";
+import { type DocumentationTemplate, startDocumentation } from "./documentation.js";
+import { type DssTask, dssTask, type FutureWaitOptions } from "./futures.js";
 
 /** Schema propagation options (dataikuapi `DSSSchemaPropagationRunBuilder` settings). */
 export interface SchemaPropagationOptions {
@@ -18,7 +18,7 @@ export interface SchemaPropagationOptions {
 	/** Partitioned flows: partition per computable, keyed `PROJECTKEY.id`. */
 	partitionsByComputable?: Record<string, string>;
 	/** Per-recipe-type and per-recipe update options, as dataikuapi sends them. */
-	recipeUpdateOptions?: { byType?: Record<string, unknown>; byName?: Record<string, unknown>; };
+	recipeUpdateOptions?: { byType?: Record<string, unknown>; byName?: Record<string, unknown> };
 }
 
 /**
@@ -27,8 +27,8 @@ export interface SchemaPropagationOptions {
  * `flowZones`; per-recipe schema updates on `recipes.updateSchema`.
  */
 export class FlowResource extends BaseResource {
-	private flowPath(projectKey?: string,): string {
-		return `/public/api/projects/${this.enc(projectKey,)}/flow`;
+	private flowPath(projectKey?: string): string {
+		return `/public/api/projects/${this.enc(projectKey)}/flow`;
 	}
 
 	/**
@@ -47,19 +47,19 @@ export class FlowResource extends BaseResource {
 				"validation_failed",
 			);
 		}
-		const pk = this.resolveProjectKey(opts.projectKey,);
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const raw = await this.client.post(
-			`${this.flowPath(pk,)}/tools/propagate-schema/`,
-			schemaPropagationBody(pk, name, opts,),
+			`${this.flowPath(pk)}/tools/propagate-schema/`,
+			schemaPropagationBody(pk, name, opts),
 		);
-		return dssTask(raw, "Schema propagation",);
+		return dssTask(raw, "Schema propagation");
 	}
 
 	async propagateSchemaAndWait(
 		datasetName: string,
 		opts: SchemaPropagationOptions & FutureWaitOptions = {},
 	): Promise<FutureWaitResult | DssTask> {
-		return this.client.futures.waitTask(await this.propagateSchema(datasetName, opts,), opts,);
+		return this.client.futures.waitTask(await this.propagateSchema(datasetName, opts), opts);
 	}
 
 	/**
@@ -68,10 +68,10 @@ export class FlowResource extends BaseResource {
 	 * The finished future's result carries the `exportId` to download.
 	 */
 	async generateDocumentation(
-		template: DocumentationTemplate = { kind: "default", },
+		template: DocumentationTemplate = { kind: "default" },
 		projectKey?: string,
 	): Promise<DssTask> {
-		const base = `${this.flowPath(projectKey,)}/documentation`;
+		const base = `${this.flowPath(projectKey)}/documentation`;
 		return startDocumentation(
 			this.client,
 			{
@@ -85,9 +85,9 @@ export class FlowResource extends BaseResource {
 	}
 
 	/** GET a generated flow documentation (docx) as a binary stream. */
-	async downloadDocumentation(exportId: string, projectKey?: string,): Promise<Response> {
+	async downloadDocumentation(exportId: string, projectKey?: string): Promise<Response> {
 		return this.client.stream(
-			`${this.flowPath(projectKey,)}/documentation/generated/${encodeURIComponent(exportId,)}`,
+			`${this.flowPath(projectKey)}/documentation/generated/${encodeURIComponent(exportId)}`,
 		);
 	}
 }
@@ -110,6 +110,6 @@ export function schemaPropagationBody(
 			markAsOkRecipes: opts.markAsOkRecipes ?? [],
 			autoRebuild: opts.autoRebuild ?? true,
 		},
-		sources: [{ projectKey, id: datasetName, },],
+		sources: [{ projectKey, id: datasetName }],
 	};
 }

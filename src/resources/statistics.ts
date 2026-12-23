@@ -1,12 +1,12 @@
-import { UsageError, } from "../cli/usage.js";
+import { UsageError } from "../cli/usage.js";
 import {
 	ClientValidationError,
 	DataikuError,
 	definiteDssFailure,
 	dssErrorType,
 } from "../errors.js";
-import { isRecord, } from "../utils/records.js";
-import { BaseResource, } from "./base.js";
+import { isRecord } from "../utils/records.js";
+import { BaseResource } from "./base.js";
 
 export type StatisticsCardSettings = Record<string, unknown>;
 export type StatisticsComputationSettings = Record<string, unknown>;
@@ -69,55 +69,50 @@ const INCOMPLETE_WORKSHEET_HINT =
  * card of another type, is wrapped as the root's `cards`. Every other field,
  * and a root card object without a type, passes through unchanged.
  */
-export function statisticsWorksheetBody<T extends StatisticsWorksheetCreateRequest,>(body: T,): T {
-	if (!isRecord(body,) || body.rootCard === undefined || body.rootCard === null) return body;
+export function statisticsWorksheetBody<T extends StatisticsWorksheetCreateRequest>(body: T): T {
+	if (!isRecord(body) || body.rootCard === undefined || body.rootCard === null) return body;
 	const rootCard: unknown = body.rootCard;
-	if (Array.isArray(rootCard,)) {
-		return { ...body, rootCard: { type: WORKSHEET_ROOT_CARD_TYPE, cards: rootCard, }, };
+	if (Array.isArray(rootCard)) {
+		return { ...body, rootCard: { type: WORKSHEET_ROOT_CARD_TYPE, cards: rootCard } };
 	}
-	if (isRecord(rootCard,)) {
+	if (isRecord(rootCard)) {
 		return typeof rootCard.type !== "string" || rootCard.type === WORKSHEET_ROOT_CARD_TYPE
 			? body
-			: { ...body, rootCard: { type: WORKSHEET_ROOT_CARD_TYPE, cards: [rootCard,], }, };
+			: { ...body, rootCard: { type: WORKSHEET_ROOT_CARD_TYPE, cards: [rootCard] } };
 	}
 	throw new UsageError(
 		"statistics worksheet rootCard must be a card object with a type, or an array of cards.",
 		"validation_failed",
 		'Use "rootCard":{"type":"worksheet_root","cards":[CARD,...]}, or pass a card or card array to wrap; omit rootCard for an empty worksheet.',
-		{ field: "rootCard", },
+		{ field: "rootCard" },
 	);
 }
 
 /** A DSS null-checker rejection of a worksheet save, reclassified as a definite failure. */
-function worksheetSaveError(error: unknown,): unknown {
-	if (
-		error instanceof DataikuError
-		&& NULL_CHECKER_ERROR_TYPE.test(dssErrorType(error,) ?? "",)
-	) {
-		return definiteDssFailure(error, INCOMPLETE_WORKSHEET_HINT,);
+function worksheetSaveError(error: unknown): unknown {
+	if (error instanceof DataikuError && NULL_CHECKER_ERROR_TYPE.test(dssErrorType(error) ?? "")) {
+		return definiteDssFailure(error, INCOMPLETE_WORKSHEET_HINT);
 	}
 	return error;
 }
 
-function validateWorksheetCreateRequest(body: StatisticsWorksheetCreateRequest,): void {
-	const bodyRecord = isRecord(body,) ? body : undefined;
+function validateWorksheetCreateRequest(body: StatisticsWorksheetCreateRequest): void {
+	const bodyRecord = isRecord(body) ? body : undefined;
 	const dataSpec = bodyRecord?.dataSpec;
-	if (!isRecord(dataSpec,) || !isRecord(dataSpec.datasetSelection,)) {
+	if (!isRecord(dataSpec) || !isRecord(dataSpec.datasetSelection)) {
 		throw new UsageError(
 			"statistics.createWorksheet requires body.dataSpec.datasetSelection.",
 			"validation_failed",
 			"Include dataSpec.datasetSelection in the worksheet definition.",
-			{ requiredField: "dataSpec.datasetSelection", },
+			{ requiredField: "dataSpec.datasetSelection" },
 		);
 	}
 }
 
 export class StatisticsResource extends BaseResource {
 	/** List statistics worksheets associated with a dataset. */
-	async listWorksheets(datasetName: string, projectKey?: string,): Promise<StatisticsWorksheet[]> {
-		return this.client.get<StatisticsWorksheet[]>(
-			this.worksheetsPath(datasetName, projectKey,),
-		);
+	async listWorksheets(datasetName: string, projectKey?: string): Promise<StatisticsWorksheet[]> {
+		return this.client.get<StatisticsWorksheet[]>(this.worksheetsPath(datasetName, projectKey));
 	}
 
 	/** Get one statistics worksheet definition. */
@@ -127,7 +122,7 @@ export class StatisticsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<StatisticsWorksheet> {
 		return this.client.get<StatisticsWorksheet>(
-			this.worksheetPath(datasetName, worksheetId, projectKey,),
+			this.worksheetPath(datasetName, worksheetId, projectKey),
 		);
 	}
 
@@ -137,15 +132,15 @@ export class StatisticsResource extends BaseResource {
 		body: StatisticsWorksheetCreateRequest,
 		projectKey?: string,
 	): Promise<StatisticsWorksheet> {
-		validateWorksheetCreateRequest(body,);
-		const worksheet = statisticsWorksheetBody(body,);
+		validateWorksheetCreateRequest(body);
+		const worksheet = statisticsWorksheetBody(body);
 		try {
 			return await this.client.post<StatisticsWorksheet>(
-				this.worksheetsPath(datasetName, projectKey,),
+				this.worksheetsPath(datasetName, projectKey),
 				worksheet,
 			);
 		} catch (error) {
-			throw worksheetSaveError(error,);
+			throw worksheetSaveError(error);
 		}
 	}
 
@@ -156,14 +151,14 @@ export class StatisticsResource extends BaseResource {
 		body: StatisticsWorksheetUpdateRequest,
 		projectKey?: string,
 	): Promise<StatisticsWorksheet> {
-		const worksheet = statisticsWorksheetBody(body,);
+		const worksheet = statisticsWorksheetBody(body);
 		try {
 			return await this.client.put<StatisticsWorksheet>(
-				this.worksheetPath(datasetName, worksheetId, projectKey,),
+				this.worksheetPath(datasetName, worksheetId, projectKey),
 				worksheet,
 			);
 		} catch (error) {
-			throw worksheetSaveError(error,);
+			throw worksheetSaveError(error);
 		}
 	}
 
@@ -173,9 +168,7 @@ export class StatisticsResource extends BaseResource {
 		worksheetId: string,
 		projectKey?: string,
 	): Promise<void> {
-		await this.client.del(
-			this.worksheetPath(datasetName, worksheetId, projectKey,),
-		);
+		await this.client.del(this.worksheetPath(datasetName, worksheetId, projectKey));
 	}
 
 	/** Run the root card of a worksheet, returning the DSS future response. */
@@ -184,14 +177,14 @@ export class StatisticsResource extends BaseResource {
 		worksheetId: string,
 		projectKey?: string,
 	): Promise<StatisticsFutureResponse> {
-		const worksheet = await this.getWorksheet(datasetName, worksheetId, projectKey,);
-		if (!isRecord(worksheet.rootCard,)) {
+		const worksheet = await this.getWorksheet(datasetName, worksheetId, projectKey);
+		if (!isRecord(worksheet.rootCard)) {
 			throw new ClientValidationError(
 				"statistics.runWorksheet requires worksheet.rootCard",
 				"validation_failed",
 			);
 		}
-		return this.runCard(datasetName, worksheetId, worksheet.rootCard, projectKey,);
+		return this.runCard(datasetName, worksheetId, worksheet.rootCard, projectKey);
 	}
 
 	/** Run a card in the context of a worksheet, returning the DSS future response. */
@@ -202,7 +195,7 @@ export class StatisticsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<StatisticsFutureResponse> {
 		return this.client.post<StatisticsFutureResponse>(
-			`${this.worksheetPath(datasetName, worksheetId, projectKey,)}/actions/run-card`,
+			`${this.worksheetPath(datasetName, worksheetId, projectKey)}/actions/run-card`,
 			card,
 		);
 	}
@@ -215,19 +208,19 @@ export class StatisticsResource extends BaseResource {
 		projectKey?: string,
 	): Promise<StatisticsFutureResponse> {
 		return this.client.post<StatisticsFutureResponse>(
-			`${this.worksheetPath(datasetName, worksheetId, projectKey,)}/actions/run-computation`,
+			`${this.worksheetPath(datasetName, worksheetId, projectKey)}/actions/run-computation`,
 			computation,
 		);
 	}
 
-	private worksheetsPath(datasetName: string, projectKey?: string,): string {
-		const project = this.enc(projectKey,);
-		const dataset = encodeURIComponent(datasetName,);
+	private worksheetsPath(datasetName: string, projectKey?: string): string {
+		const project = this.enc(projectKey);
+		const dataset = encodeURIComponent(datasetName);
 		return `/public/api/projects/${project}/datasets/${dataset}/statistics/worksheets/`;
 	}
 
-	private worksheetPath(datasetName: string, worksheetId: string, projectKey?: string,): string {
-		const worksheet = encodeURIComponent(worksheetId,);
-		return `${this.worksheetsPath(datasetName, projectKey,)}${worksheet}`;
+	private worksheetPath(datasetName: string, worksheetId: string, projectKey?: string): string {
+		const worksheet = encodeURIComponent(worksheetId);
+		return `${this.worksheetsPath(datasetName, projectKey)}${worksheet}`;
 	}
 }

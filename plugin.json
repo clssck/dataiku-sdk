@@ -6,10 +6,5 @@
 	"homepage": "https://github.com/clssck/dataiku-sdk",
 	"repository": "https://github.com/clssck/dataiku-sdk",
 	"license": "LicenseRef-Dataiku-SDK-Limited-Use-1.0",
-	"keywords": [
-		"dataiku",
-		"dss",
-		"cli",
-		"agent-skills"
-	]
+	"keywords": ["dataiku", "dss", "cli", "agent-skills"]
 }

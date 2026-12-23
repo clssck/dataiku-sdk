@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **Breaking:** Bun 1.5.0 is now the minimum supported version (`engines.bun >=1.5.0`); CI and release run 1.5.0. On an older Bun, `dss` exits 2 with a JSON error that tells you to run `bun upgrade`.
-- Contributors: linting runs on Bun's built-in `bun lint` with the same rules, and `dist/` is compiled by Bun instead of `tsc`. `oxlint` and `oxlint-tsgolint` are removed; `typescript` remains only for the editor language server.
+- Contributors: linting runs on Bun's built-in `bun lint` with the same rules, and `dist/` is compiled by Bun instead of `tsc`. Formatting uses `bun fmt`. `oxlint`, `oxlint-tsgolint` and `dprint` are removed; `typescript` remains only for the editor language server.
 - `--record-cleanup` on an object inside a project reads the project first and records its identity; `dss cleanup --apply` refuses the whole ledger if a project key now belongs to a different project. Ledgers with project objects recorded by an earlier version have no identity and are refused: delete those objects by hand.
 - Batch previews and results redact credentials in every echoed argument, including positional values and URLs. Unparseable JSON values are shown as `***`. `auth login --plan` rejects a URL with embedded credentials.
 - A `.env` over 64 KiB, or one that is not a regular file, is ignored instead of being read at startup. Symlinks to regular files still work.

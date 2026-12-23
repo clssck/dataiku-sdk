@@ -31,8 +31,8 @@
 		"version": "bun scripts/sync-plugin-version.mjs && bun scripts/cut-changelog.mjs && git add plugin.json CHANGELOG.md",
 		"lint": "bun lint --deny-warnings src/ tools/oxlint/ scripts/ tests/",
 		"lint:fix": "bun lint --fix src/ tools/oxlint/ scripts/ tests/",
-		"format": "dprint fmt",
-		"format:check": "dprint check",
+		"format": "bun fmt --ignore-pattern 'src/generated/**' '**/*.{ts,js,mjs,json}'",
+		"format:check": "bun fmt --check --ignore-pattern 'src/generated/**' '**/*.{ts,js,mjs,json}'",
 		"test": "bun --no-env-file test --parallel --timeout 30000",
 		"test:live": "bun --no-env-file scripts/live-suite.ts",
 		"eval:agents": "bun --no-env-file scripts/agent-eval.ts",
@@ -52,7 +52,6 @@
 	"devDependencies": {
 		"@oxlint/plugins": "1.97.0",
 		"@types/bun": "^1.5.0",
-		"dprint": "^0.67.1",
 		"hyparquet-writer": "^0.18.9",
 		"js-tiktoken": "1.0.21",
 		"typescript": "^7.0.2"

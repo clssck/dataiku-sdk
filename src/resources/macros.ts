@@ -1,4 +1,4 @@
-import { ClientValidationError, DataikuError, } from "../errors.js";
+import { ClientValidationError, DataikuError } from "../errors.js";
 import type {
 	MacroDefinition,
 	MacroRunStart,
@@ -20,8 +20,8 @@ import {
 	isRequestDeadlineError,
 	validateWaitBudgetMs,
 } from "../utils/polling.js";
-import { isRecord, } from "../utils/records.js";
-import { BaseResource, requireNonEmpty, } from "./base.js";
+import { isRecord } from "../utils/records.js";
+import { BaseResource, requireNonEmpty } from "./base.js";
 
 /** Hard floor for the result download cap; keeps a caller typo from hanging the read. */
 const MIN_RESULT_MAX_BYTES = 1;
@@ -71,14 +71,14 @@ export interface MacroResultOptions {
  * Normalize a byte cap coming from user input (CLI `--max-bytes`) into the
  * inclusive range [1, 2 GiB], rejecting non-integers before any DSS request.
  */
-export function macroResultMaxBytes(maxBytes: number | undefined,): number {
+export function macroResultMaxBytes(maxBytes: number | undefined): number {
 	const raw = maxBytes ?? 8 * 1024 * 1024;
-	if (!Number.isInteger(raw,) || raw < MIN_RESULT_MAX_BYTES) {
+	if (!Number.isInteger(raw) || raw < MIN_RESULT_MAX_BYTES) {
 		throw new ClientValidationError(
-			`maxBytes must be a positive integer >= ${String(MIN_RESULT_MAX_BYTES,)} (got ${String(raw,)},)`,
+			`maxBytes must be a positive integer >= ${String(MIN_RESULT_MAX_BYTES)} (got ${String(raw)},)`,
 		);
 	}
-	return Math.min(raw, MAX_RESULT_MAX_BYTES,);
+	return Math.min(raw, MAX_RESULT_MAX_BYTES);
 }
 
 /**
@@ -91,7 +91,7 @@ export type MacroRunHandle = MacroRunStart;
  * When `wait: true`, DSS blocks server-side until the run finishes and then
  * returns the run id plus the terminal poll state (resultType, errors, …).
  */
-export type MacroRunWaitedResult = MacroRunStart & { state?: MacroState; };
+export type MacroRunWaitedResult = MacroRunStart & { state?: MacroState };
 
 /**
  * Build the run POST body from params/adminParams. DSS macro runs accept
@@ -117,12 +117,12 @@ export interface MacroRunFailure {
 	details: unknown;
 }
 
-function macroRunFailure(state: Record<string, unknown>,): MacroRunFailure | undefined {
+function macroRunFailure(state: Record<string, unknown>): MacroRunFailure | undefined {
 	if (state["resultError"] !== undefined && state["resultError"] !== null) {
-		return { source: "resultError", details: state["resultError"], };
+		return { source: "resultError", details: state["resultError"] };
 	}
 	if (state["storedError"] !== undefined && state["storedError"] !== null) {
-		return { source: "storedError", details: state["storedError"], };
+		return { source: "storedError", details: state["storedError"] };
 	}
 	return undefined;
 }
@@ -142,23 +142,16 @@ export class MacrosResource extends BaseResource {
 	 * lists at `/runnables/` (trailing slash): the slashless path 404s on live
 	 * DSS 15, while get/run/state/result stay slashless.
 	 */
-	async list(projectKey?: string,): Promise<MacroSummary[]> {
-		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/runnables/`,
-		);
-		return this.client.safeParse(MacroSummaryArraySchema, raw, "macros.list",);
+	async list(projectKey?: string): Promise<MacroSummary[]> {
+		const raw = await this.client.get(`/public/api/projects/${this.enc(projectKey)}/runnables/`);
+		return this.client.safeParse(MacroSummaryArraySchema, raw, "macros.list");
 	}
 
 	/** Get the definition of a macro: params, result type, owning plugin. */
-	async definition(
-		runnableType: string,
-		opts?: { projectKey?: string; },
-	): Promise<MacroDefinition> {
-		requireNonEmpty(runnableType, "runnableType",);
-		const raw = await this.client.get(
-			`${this.base(runnableType, opts?.projectKey,)}`,
-		);
-		return this.client.safeParse(MacroDefinitionSchema, raw, "macros.definition",);
+	async definition(runnableType: string, opts?: { projectKey?: string }): Promise<MacroDefinition> {
+		requireNonEmpty(runnableType, "runnableType");
+		const raw = await this.client.get(`${this.base(runnableType, opts?.projectKey)}`);
+		return this.client.safeParse(MacroDefinitionSchema, raw, "macros.definition");
 	}
 
 	/**
@@ -170,14 +163,14 @@ export class MacrosResource extends BaseResource {
 		runnableType: string,
 		opts?: MacroRunOptions,
 	): Promise<MacroRunHandle | MacroRunWaitedResult> {
-		requireNonEmpty(runnableType, "runnableType",);
+		requireNonEmpty(runnableType, "runnableType");
 		const wait = opts?.wait === true;
 		const query = wait ? "?wait=true" : "?wait=false";
 		const raw = await this.client.post(
-			`${this.base(runnableType, opts?.projectKey,)}${query}`,
-			macroRunBody(opts?.params, opts?.adminParams,),
+			`${this.base(runnableType, opts?.projectKey)}${query}`,
+			macroRunBody(opts?.params, opts?.adminParams),
 		);
-		const run = this.client.safeParse(MacroRunStartSchema, raw, "macros.run",);
+		const run = this.client.safeParse(MacroRunStartSchema, raw, "macros.run");
 		if (typeof run?.runId !== "string" || run.runId.trim().length === 0) {
 			throw new DataikuError(
 				200,
@@ -189,8 +182,8 @@ export class MacrosResource extends BaseResource {
 		try {
 			const state = await this.state(runnableType, run.runId, {
 				projectKey: opts?.projectKey,
-			},);
-			return { ...run, state, };
+			});
+			return { ...run, state };
 		} catch {
 			// The run started; a failed post-wait state probe must not lose the runId.
 			return run;
@@ -198,11 +191,11 @@ export class MacrosResource extends BaseResource {
 	}
 
 	/** Request abort of a running macro run (204 response). */
-	async abort(runnableType: string, runId: string, projectKey?: string,): Promise<void> {
-		requireNonEmpty(runnableType, "runnableType",);
-		requireNonEmpty(runId, "runId",);
+	async abort(runnableType: string, runId: string, projectKey?: string): Promise<void> {
+		requireNonEmpty(runnableType, "runnableType");
+		requireNonEmpty(runId, "runId");
 		await this.client.post(
-			`${this.base(runnableType, projectKey,)}/abort/${encodeURIComponent(runId,)}`,
+			`${this.base(runnableType, projectKey)}/abort/${encodeURIComponent(runId)}`,
 			{},
 		);
 	}
@@ -222,14 +215,14 @@ export class MacrosResource extends BaseResource {
 			timeoutMs?: number;
 		},
 	): Promise<MacroState> {
-		requireNonEmpty(runnableType, "runnableType",);
-		requireNonEmpty(runId, "runId",);
+		requireNonEmpty(runnableType, "runnableType");
+		requireNonEmpty(runId, "runId");
 		const remainingMs = opts?.timeoutMs;
 		const raw = await this.client.get(
-			`${this.base(runnableType, opts?.projectKey,)}/state/${encodeURIComponent(runId,)}`,
-			...(remainingMs !== undefined ? [{ timeoutMs: remainingMs, },] : []),
+			`${this.base(runnableType, opts?.projectKey)}/state/${encodeURIComponent(runId)}`,
+			...(remainingMs !== undefined ? [{ timeoutMs: remainingMs }] : []),
 		);
-		return this.client.safeParse(MacroStateSchema, raw, "macros.state",);
+		return this.client.safeParse(MacroStateSchema, raw, "macros.state");
 	}
 
 	/**
@@ -238,32 +231,28 @@ export class MacrosResource extends BaseResource {
 	 * NOT JSON: the raw body is returned verbatim. JSON bodies are returned
 	 * as parsed values so programmatic callers can read fields directly.
 	 */
-	async result(
-		runnableType: string,
-		runId: string,
-		opts?: MacroResultOptions,
-	): Promise<unknown> {
-		requireNonEmpty(runnableType, "runnableType",);
-		requireNonEmpty(runId, "runId",);
-		const maxBytes = macroResultMaxBytes(opts?.maxBytes,);
+	async result(runnableType: string, runId: string, opts?: MacroResultOptions): Promise<unknown> {
+		requireNonEmpty(runnableType, "runnableType");
+		requireNonEmpty(runId, "runId");
+		const maxBytes = macroResultMaxBytes(opts?.maxBytes);
 		const raw = await this.client.getTextLimited(
-			`${this.base(runnableType, opts?.projectKey,)}/result/${encodeURIComponent(runId,)}`,
+			`${this.base(runnableType, opts?.projectKey)}/result/${encodeURIComponent(runId)}`,
 			maxBytes,
 		);
 		if (raw.truncated) {
 			throw new ClientValidationError(
-				`Macro result exceeded ${String(maxBytes,)} bytes; retry with a larger maxBytes.`,
+				`Macro result exceeded ${String(maxBytes)} bytes; retry with a larger maxBytes.`,
 				"validation_failed",
 			);
 		}
 		const text = raw.text;
 		const trimmed = text.trim();
 		if (
-			trimmed.startsWith("{",) && trimmed.endsWith("}",)
-			|| trimmed.startsWith("[",) && trimmed.endsWith("]",)
+			(trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+			(trimmed.startsWith("[") && trimmed.endsWith("]"))
 		) {
 			try {
-				return JSON.parse(text,) as unknown;
+				return JSON.parse(text) as unknown;
 			} catch {
 				// Not JSON after all — fall through and return the text.
 			}
@@ -276,24 +265,21 @@ export class MacrosResource extends BaseResource {
 	 * bounded client-side loop on the state endpoint. Returns
 	 * `{ success: false, timedOut: true }` on timeout rather than throwing.
 	 */
-	async runAndWait(
-		runnableType: string,
-		opts?: MacroWaitOptions,
-	): Promise<MacroWaitResult> {
-		requireNonEmpty(runnableType, "runnableType",);
+	async runAndWait(runnableType: string, opts?: MacroWaitOptions): Promise<MacroWaitResult> {
+		requireNonEmpty(runnableType, "runnableType");
 		// Validate the wait knobs BEFORE the run POST: an invalid budget must be
 		// a caller error, not a mutation whose wait behavior is undefined.
 		if (opts?.pollIntervalMs !== undefined) {
-			if (!Number.isFinite(opts.pollIntervalMs,) || opts.pollIntervalMs < 1) {
-				throw new ClientValidationError("pollIntervalMs must be a finite number >= 1.",);
+			if (!Number.isFinite(opts.pollIntervalMs) || opts.pollIntervalMs < 1) {
+				throw new ClientValidationError("pollIntervalMs must be a finite number >= 1.");
 			}
 		}
-		validateWaitBudgetMs(opts?.timeoutMs,);
-		const baseIntervalMs = Math.max(1, opts?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,);
+		validateWaitBudgetMs(opts?.timeoutMs);
+		const baseIntervalMs = Math.max(1, opts?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS);
 		const adaptivePolling = opts?.pollIntervalMs === undefined;
 		// One state observation always happens regardless of budget (poll
 		// precedes deadline check), but never round a budget up to a full poll.
-		const timeoutMs = Math.max(0, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS,);
+		const timeoutMs = Math.max(0, opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 		const startedAt = Date.now();
 
 		const run = await this.run(runnableType, {
@@ -301,76 +287,79 @@ export class MacrosResource extends BaseResource {
 			projectKey: opts?.projectKey,
 			params: opts?.params,
 			adminParams: opts?.adminParams,
-		},);
+		});
 		const runId = run.runId;
 
 		let pollCount = 0;
 		let lastState: MacroState | undefined;
-		const timedOutResult = (
-			elapsedMs: number,
-			state: MacroState | undefined,
-		): MacroWaitResult =>
-			this.client.safeParse(MacroWaitResultSchema, {
-				runnableType,
-				runId,
-				running: true,
-				success: false,
-				timedOut: true,
-				elapsedMs,
-				pollCount,
-				...(state ? { state, } : {}),
-			}, "macros.runAndWait",);
+		const timedOutResult = (elapsedMs: number, state: MacroState | undefined): MacroWaitResult =>
+			this.client.safeParse(
+				MacroWaitResultSchema,
+				{
+					runnableType,
+					runId,
+					running: true,
+					success: false,
+					timedOut: true,
+					elapsedMs,
+					pollCount,
+					...(state ? { state } : {}),
+				},
+				"macros.runAndWait",
+			);
 		while (true) {
 			pollCount += 1;
 			try {
 				lastState = await this.state(runnableType, runId, {
 					projectKey: opts?.projectKey,
-					timeoutMs: Math.max(1, Math.ceil(timeoutMs - (Date.now() - startedAt),),),
-				},);
+					timeoutMs: Math.max(1, Math.ceil(timeoutMs - (Date.now() - startedAt))),
+				});
 			} catch (error) {
-				if (!isRequestDeadlineError(error, startedAt + timeoutMs,)) throw error;
-				return timedOutResult(Date.now() - startedAt, lastState,);
+				if (!isRequestDeadlineError(error, startedAt + timeoutMs)) throw error;
+				return timedOutResult(Date.now() - startedAt, lastState);
 			}
 			const running = lastState.running === true;
 			if (running !== true) {
-				return this.client.safeParse(MacroWaitResultSchema, {
-					runnableType,
-					runId,
-					running: false,
-					success: macroRunFailure(lastState as Record<string, unknown>,) === undefined
-						&& lastState.exists !== false,
-					elapsedMs: Date.now() - startedAt,
-					pollCount,
-					...(macroRunFailure(lastState as Record<string, unknown>,)
-						? { failure: macroRunFailure(lastState as Record<string, unknown>,), }
-						: {}),
-					state: lastState,
-				}, "macros.runAndWait",);
+				return this.client.safeParse(
+					MacroWaitResultSchema,
+					{
+						runnableType,
+						runId,
+						running: false,
+						success:
+							macroRunFailure(lastState as Record<string, unknown>) === undefined &&
+							lastState.exists !== false,
+						elapsedMs: Date.now() - startedAt,
+						pollCount,
+						...(macroRunFailure(lastState as Record<string, unknown>)
+							? { failure: macroRunFailure(lastState as Record<string, unknown>) }
+							: {}),
+						state: lastState,
+					},
+					"macros.runAndWait",
+				);
 			}
 			const elapsedMs = Date.now() - startedAt;
 			if (elapsedMs >= timeoutMs) {
-				return timedOutResult(elapsedMs, lastState,);
+				return timedOutResult(elapsedMs, lastState);
 			}
 			const nextDelayMs = computeNextPollDelayMs({
 				pollCount,
 				baseIntervalMs,
 				adaptiveEnabled: adaptivePolling,
-			},);
-			const { promise, resolve, } = Promise.withResolvers<void>();
-			setTimeout(
-				resolve,
-				Math.min(nextDelayMs, Math.max(1, timeoutMs - (Date.now() - startedAt),),),
-			);
+			});
+			const { promise, resolve } = Promise.withResolvers<void>();
+			setTimeout(resolve, Math.min(nextDelayMs, Math.max(1, timeoutMs - (Date.now() - startedAt))));
 			await promise;
 		}
 	}
 
-	private base(runnableType: string, projectKey?: string,): string {
-		return `/public/api/projects/${this.enc(projectKey,)}/runnables/${
-			encodeURIComponent(runnableType,)
-		}`;
+	private base(runnableType: string, projectKey?: string): string {
+		return `/public/api/projects/${this.enc(projectKey)}/runnables/${encodeURIComponent(
+			runnableType,
+		)}`;
 	}
 }
 
 // Re-exported for CLI/plan use: failure extraction from a poll state record.
-export { isRecord as isMacroStateRecord, macroRunFailure, };
+export { isRecord as isMacroStateRecord, macroRunFailure };

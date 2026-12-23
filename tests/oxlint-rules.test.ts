@@ -1,11 +1,11 @@
-import { afterAll, expect, it, } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile, } from "node:fs/promises";
-import { tmpdir, } from "node:os";
-import { dirname, join, relative, resolve, sep, } from "node:path";
+import { afterAll, expect, it } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
 
-type Diagnostic = { filename: string; code: string; severity: string; };
-type Override = { files: string[]; rules: Record<string, unknown>; };
-type Fixture = { cases: Record<string, string>; overrides: Override[]; };
+type Diagnostic = { filename: string; code: string; severity: string };
+type Override = { files: string[]; rules: Record<string, unknown> };
+type Fixture = { cases: Record<string, string>; overrides: Override[] };
 
 const fixtures = new Map<string, Fixture>();
 const stopLint = new AbortController();
@@ -14,98 +14,103 @@ let lintRun: Promise<Diagnostic[]> | undefined;
 afterAll(async () => {
 	stopLint.abort();
 	// Tests report the run's failure; teardown only waits for the child and scratch files.
-	await lintRun?.catch(() => undefined,);
-},);
+	await lintRun?.catch(() => undefined);
+});
 
 async function lintFixtures(): Promise<Diagnostic[]> {
-	const directory = await mkdtemp(join(tmpdir(), "dss-lint-",),);
+	const directory = await mkdtemp(join(tmpdir(), "dss-lint-"));
 	try {
 		// Resolve overrides from the child's cwd, even when TMPDIR is a symlink (macOS /var).
 		const config = "config.json";
 		const overrides: Override[] = [];
 		const files = new Set<string>();
-		for (const [scope, fixture,] of fixtures) {
+		for (const [scope, fixture] of fixtures) {
 			for (const override of fixture.overrides) {
 				overrides.push({
-					files: override.files.map(pattern => `${scope}/${pattern}`,),
+					files: override.files.map((pattern) => `${scope}/${pattern}`),
 					rules: override.rules,
-				},);
+				});
 			}
-			for (const [name, code,] of Object.entries(fixture.cases,)) {
+			for (const [name, code] of Object.entries(fixture.cases)) {
 				const path = `${scope}/${name}.ts`;
-				const file = join(directory, path,);
-				await mkdir(dirname(file,), { recursive: true, },);
-				await writeFile(file, code,);
-				files.add(path,);
+				const file = join(directory, path);
+				await mkdir(dirname(file), { recursive: true });
+				await writeFile(file, code);
+				files.add(path);
 			}
 		}
 		await writeFile(
-			join(directory, config,),
+			join(directory, config),
 			JSON.stringify({
-				categories: { correctness: "off", },
-				jsPlugins: [{ name: "dss", specifier: resolve("tools/oxlint/index.ts",), },],
+				categories: { correctness: "off" },
+				jsPlugins: [{ name: "dss", specifier: resolve("tools/oxlint/index.ts") }],
 				overrides,
-			},),
+			}),
 		);
 		// One worker for these small fixtures; regular files avoid subprocess pipe backpressure.
-		const stdout = Bun.file(join(directory, "stdout.json",),);
-		const stderr = Bun.file(join(directory, "stderr.txt",),);
-		const child = Bun.spawn([
-			process.execPath,
-			"--no-env-file",
-			"lint",
-			"--no-script",
-			"--config",
-			config,
-			"--format",
-			"json",
-			"--no-ignore",
-			"--threads=1",
-			".",
-		], {
-			cwd: directory,
-			stdin: "ignore",
-			stdout,
-			stderr,
-			signal: stopLint.signal,
-			killSignal: "SIGKILL",
-		},);
+		const stdout = Bun.file(join(directory, "stdout.json"));
+		const stderr = Bun.file(join(directory, "stderr.txt"));
+		const child = Bun.spawn(
+			[
+				process.execPath,
+				"--no-env-file",
+				"lint",
+				"--no-script",
+				"--config",
+				config,
+				"--format",
+				"json",
+				"--no-ignore",
+				"--threads=1",
+				".",
+			],
+			{
+				cwd: directory,
+				stdin: "ignore",
+				stdout,
+				stderr,
+				signal: stopLint.signal,
+				killSignal: "SIGKILL",
+			},
+		);
 		const exit = await child.exited;
 		const output = await stdout.text();
 		const errors = await stderr.text();
 		const context = `bun lint exit ${exit} (signal ${
 			child.signalCode ?? "none"
 		}):\n${errors}${output}`;
-		expect(errors, context,).toBe("",);
-		expect(exit, context,).toBe(1,);
-		let report: { diagnostics: Diagnostic[]; number_of_files: number; };
+		expect(errors, context).toBe("");
+		expect(exit, context).toBe(1);
+		let report: { diagnostics: Diagnostic[]; number_of_files: number };
 		try {
-			report = JSON.parse(output,) as typeof report;
+			report = JSON.parse(output) as typeof report;
 		} catch (cause) {
-			throw new Error(context, { cause, },);
+			throw new Error(context, { cause });
 		}
-		expect(report.number_of_files, context,).toBe(files.size,);
-		return report.diagnostics.map(({ filename: reportedPath, code, severity, },) => {
-			const filename = relative(directory, resolve(directory, reportedPath,),).split(sep,).join("/",);
-			expect(files.has(filename,), context,).toBe(true,);
-			return { filename, code, severity, };
-		},);
+		expect(report.number_of_files, context).toBe(files.size);
+		return report.diagnostics.map(({ filename: reportedPath, code, severity }) => {
+			const filename = relative(directory, resolve(directory, reportedPath)).split(sep).join("/");
+			expect(files.has(filename), context).toBe(true);
+			return { filename, code, severity };
+		});
 	} finally {
-		await rm(directory, { recursive: true, force: true, },);
+		await rm(directory, { recursive: true, force: true });
 	}
 }
 
-function assertDiagnostics(scope: string, code: string, expected: string[],): Promise<void> {
+function assertDiagnostics(scope: string, code: string, expected: string[]): Promise<void> {
 	lintRun ??= lintFixtures();
-	return lintRun.then(diagnostics => {
-		const actual = diagnostics.filter(diagnostic => diagnostic.filename.startsWith(`${scope}/`,),);
-		actual.sort((a, b,) => a.filename.localeCompare(b.filename,),);
-		expect(actual,).toEqual(expected.map(name => ({
-			filename: `${scope}/${name}.ts`,
-			code,
-			severity: "error",
-		}),),);
-	},);
+	return lintRun.then((diagnostics) => {
+		const actual = diagnostics.filter((diagnostic) => diagnostic.filename.startsWith(`${scope}/`));
+		actual.sort((a, b) => a.filename.localeCompare(b.filename));
+		expect(actual).toEqual(
+			expected.map((name) => ({
+				filename: `${scope}/${name}.ts`,
+				code,
+				severity: "error",
+			})),
+		);
+	});
 }
 
 function lint(
@@ -116,9 +121,9 @@ function lint(
 ): void {
 	fixtures.set(rule, {
 		cases,
-		overrides: [{ files: ["**",], rules: { [`dss/${rule}`]: "error", }, },],
-	},);
-	it(title, () => assertDiagnostics(rule, `dss(${rule})`, expected,),);
+		overrides: [{ files: ["**"], rules: { [`dss/${rule}`]: "error" } }],
+	});
+	it(title, () => assertDiagnostics(rule, `dss(${rule})`, expected));
 }
 
 lint(
@@ -127,19 +132,17 @@ lint(
 	{
 		bad: "declare const value: string; export const result = (value as unknown) as number;",
 		angle: "declare const value: string; export const result = <number><unknown>value;",
-		good:
-			"declare const value: unknown; export const result = typeof value === 'string' ? value : undefined;",
+		good: "declare const value: unknown; export const result = typeof value === 'string' ? value : undefined;",
 		single: "declare const value: unknown; export const result = value as string;",
 	},
-	["angle", "bad",],
+	["angle", "bad"],
 );
 
 lint(
 	"no-widen-then-assert",
 	"tracks widened bindings without confusing shadowed or runtime-built values",
 	{
-		bad:
-			"export function f(input: string) { const widened: unknown = input; return widened as string; }",
+		bad: "export function f(input: string) { const widened: unknown = input; return widened as string; }",
 		shadow:
 			"export function f(input: string) { const widened: unknown = input; return function(widened: unknown) { return widened as string; }; }",
 		boundary:
@@ -147,7 +150,7 @@ lint(
 		built:
 			"export function f(input: object) { const out: Record<string, unknown> = {}; Object.assign(out, input); return out as typeof input; }",
 	},
-	["bad",],
+	["bad"],
 );
 
 lint(
@@ -163,7 +166,7 @@ lint(
 			"export const result = [1].reduce((acc, x) => { const copy = (acc) => acc.slice(); acc.push(copy([x])); return acc; }, []);",
 		mutate: "export const result = [1].reduce((acc, x) => Object.assign(acc, {x}), {});",
 	},
-	["assign", "concat", "from", "slice",],
+	["assign", "concat", "from", "slice"],
 );
 
 lint(
@@ -174,13 +177,14 @@ lint(
 		"src/typed": "export function f() { throw new TypeError('x'); }",
 		"src/rejected": "export const p = new Promise((_r, reject) => reject(new Error('x')));",
 		"src/coded": "class Coded extends Error {} export function f() { throw new Coded('x'); }",
-		"src/wrapped": "export const e = (x: unknown) => x instanceof Error ? x : new Error(String(x));",
+		"src/wrapped":
+			"export const e = (x: unknown) => x instanceof Error ? x : new Error(String(x));",
 		"src/promise": "export const p = Promise.reject(new RangeError('x'));",
 		"src/callback": "export function f(cb: (e: Error) => void) { cb(new Error('x')); }",
 		"src/check": "export const isErr = (x: unknown) => x instanceof Error;",
-		"outside": "export function f() { throw new Error('x'); }",
+		outside: "export function f() { throw new Error('x'); }",
 	},
-	["src/callback", "src/promise", "src/rejected", "src/thrown", "src/typed", "src/wrapped",],
+	["src/callback", "src/promise", "src/rejected", "src/thrown", "src/typed", "src/wrapped"],
 );
 
 lint(
@@ -196,7 +200,7 @@ lint(
 			"export function f() { try { return JSON.parse('1'); } finally { void 0; } }",
 		"src/cli/elsewhere": "export const v = JSON.parse('1');",
 	},
-	["src/resources/bare", "src/resources/finallyonly", "src/resources/incatch",],
+	["src/resources/bare", "src/resources/finallyonly", "src/resources/incatch"],
 );
 
 lint(
@@ -208,7 +212,7 @@ lint(
 		"src/cli/disabled":
 			"// oxlint-disable-next-line dss/no-direct-process-env -- reason\nexport const v = process.env.X;",
 	},
-	["src/cli/other",],
+	["src/cli/other"],
 );
 
 lint(
@@ -221,9 +225,9 @@ lint(
 			"export const check = (requireArgs: (...a: unknown[]) => void) => requireArgs([], 1, 'dss foo bar <id>');",
 		"src/binding": "export const FOO_USAGE = 'dss foo bar';",
 		"src/plain": "export const hint = 'dss foo bar';",
-		"outside": "export const m = 'Usage: dss foo bar';",
+		outside: "export const m = 'Usage: dss foo bar';",
 	},
-	["src/argument", "src/binding", "src/message", "src/template",],
+	["src/argument", "src/binding", "src/message", "src/template"],
 );
 
 lint(
@@ -246,7 +250,7 @@ lint(
 		"src/cli/coerce": "export function h(f: Record<string, string>) { return Number(f['x']); }",
 		"src/other/outside": "export function h(f: Record<string, string>) { return Number(f['x']); }",
 	},
-	["src/cli/direct", "src/cli/parse", "src/cli/parsefloat", "src/cli/unary", "src/cli/viaconst",],
+	["src/cli/direct", "src/cli/parse", "src/cli/parsefloat", "src/cli/unary", "src/cli/viaconst"],
 );
 
 lint(
@@ -266,7 +270,7 @@ lint(
 		"src/client": "export const f = (res: Response) => res.text();",
 		"src/utils/raw": "export const f = (res: Response) => res.text();",
 	},
-	["src/cli/blob", "src/resources/bytes", "src/resources/json", "src/resources/text",],
+	["src/cli/blob", "src/resources/bytes", "src/resources/json", "src/resources/text"],
 );
 
 const imports = "import { readStdinText, requireContentSource } from '../coerce.js';\n";
@@ -275,22 +279,15 @@ lint(
 	"reads stdin only behind an explicit stdin test or a content-source requirement",
 	{
 		"src/cli/commands/bare": `${imports}export const f = () => readStdinText();`,
-		"src/cli/commands/fallback":
-			`${imports}export function h(f: Record<string, unknown>) { return typeof f['file'] === 'string' ? 'file' : readStdinText(); }`,
-		"src/cli/commands/late":
-			`${imports}export function h(f: Record<string, unknown>) { const t = readStdinText(); requireContentSource(f, 'u'); return t; }`,
-		"src/cli/commands/otherfn":
-			`${imports}export function a(f: Record<string, unknown>) { requireContentSource(f, 'u'); }\nexport function b() { return readStdinText(); }`,
+		"src/cli/commands/fallback": `${imports}export function h(f: Record<string, unknown>) { return typeof f['file'] === 'string' ? 'file' : readStdinText(); }`,
+		"src/cli/commands/late": `${imports}export function h(f: Record<string, unknown>) { const t = readStdinText(); requireContentSource(f, 'u'); return t; }`,
+		"src/cli/commands/otherfn": `${imports}export function a(f: Record<string, unknown>) { requireContentSource(f, 'u'); }\nexport function b() { return readStdinText(); }`,
 		"src/cli/commands/reference": `${imports}export const sources = [{ read: readStdinText, }];`,
 		"src/cli/helpers/unguarded": `${imports}export const f = () => readStdinText();`,
-		"src/cli/commands/flag":
-			`${imports}export function h(f: Record<string, unknown>) { if (f['stdin'] === true) { return readStdinText(); } return ''; }`,
-		"src/cli/commands/marker":
-			`${imports}export function h(v: string) { return v === '-' ? readStdinText() : v; }`,
-		"src/cli/commands/required":
-			`${imports}export function h(f: Record<string, unknown>) { requireContentSource(f, 'u'); return typeof f['file'] === 'string' ? 'file' : readStdinText(); }`,
-		"src/cli/commands/refguard":
-			`${imports}export function h(f: Record<string, unknown>, sources: unknown[]) { if (f['stdin'] === true) sources.push({ read: readStdinText, }); }`,
+		"src/cli/commands/flag": `${imports}export function h(f: Record<string, unknown>) { if (f['stdin'] === true) { return readStdinText(); } return ''; }`,
+		"src/cli/commands/marker": `${imports}export function h(v: string) { return v === '-' ? readStdinText() : v; }`,
+		"src/cli/commands/required": `${imports}export function h(f: Record<string, unknown>) { requireContentSource(f, 'u'); return typeof f['file'] === 'string' ? 'file' : readStdinText(); }`,
+		"src/cli/commands/refguard": `${imports}export function h(f: Record<string, unknown>, sources: unknown[]) { if (f['stdin'] === true) sources.push({ read: readStdinText, }); }`,
 		"src/cli/commands/named": "export function readStdinText() { return ''; }",
 		"src/cli/coerce": `${imports}export const f = () => readStdinText();`,
 	},
@@ -327,15 +324,15 @@ lint(
 		"elsewhere/late":
 			"import { chmodSync, writeFileSync } from 'node:fs'; export function save(p: string, d: string) { writeFileSync(p, d); chmodSync(p, 0o600); }",
 	},
-	["src/bad", "src/bunwrite", "src/fd", "src/promises",],
+	["src/bad", "src/bunwrite", "src/fd", "src/promises"],
 );
 
-const repoConfig = await Bun.file(resolve(".oxlintrc.json",),).json() as { overrides: Override[]; };
+const repoConfig = (await Bun.file(resolve(".oxlintrc.json")).json()) as { overrides: Override[] };
 const networkScope = "no-restricted-globals";
-const networkOverrides = repoConfig.overrides.flatMap(override => {
+const networkOverrides = repoConfig.overrides.flatMap((override) => {
 	const rule = override.rules?.[networkScope];
-	return rule === undefined ? [] : [{ files: override.files, rules: { [networkScope]: rule, }, },];
-},);
+	return rule === undefined ? [] : [{ files: override.files, rules: { [networkScope]: rule } }];
+});
 fixtures.set(networkScope, {
 	overrides: networkOverrides,
 	cases: {
@@ -347,12 +344,12 @@ fixtures.set(networkScope, {
 		"src/shadow": "export const r = (fetch: () => void) => fetch();",
 		"tests/outside": "export const r = fetch('http://example.test');",
 	},
-},);
+});
 it("routes network access through DataikuClient using the repository's restricted-globals override", async () => {
-	expect(networkOverrides,).toHaveLength(2,);
+	expect(networkOverrides).toHaveLength(2);
 	await assertDiagnostics(networkScope, "eslint(no-restricted-globals)", [
 		"src/direct",
 		"src/socket",
 		"src/xhr",
-	],);
+	]);
 });

@@ -1,25 +1,25 @@
 import * as nodePath from "node:path";
-import { unexpectedResponseError, } from "../errors.js";
-import type { FolderCreateOptions, FolderDetails, FolderItem, FolderSummary, } from "../schemas.js";
+import { unexpectedResponseError } from "../errors.js";
+import type { FolderCreateOptions, FolderDetails, FolderItem, FolderSummary } from "../schemas.js";
 import {
 	FolderDetailsSchema,
 	FolderItemArraySchema,
 	FolderSummaryArraySchema,
 } from "../schemas.js";
-import { deepMerge, } from "../utils/deep-merge.js";
-import { writeResponseToFile, } from "../utils/response-file.js";
-import { sanitizeFileName, } from "../utils/sanitize.js";
-import { BaseResource, } from "./base.js";
-import { resolveAdminManagedStorageConnection, } from "./connections.js";
+import { deepMerge } from "../utils/deep-merge.js";
+import { writeResponseToFile } from "../utils/response-file.js";
+import { sanitizeFileName } from "../utils/sanitize.js";
+import { BaseResource } from "./base.js";
+import { resolveAdminManagedStorageConnection } from "./connections.js";
 
-function normalizeRemotePath(path: string,): string {
-	return path.replace(/\\/g, "/",);
+function normalizeRemotePath(path: string): string {
+	return path.replace(/\\/g, "/");
 }
 
-function inferDownloadFileName(remotePath: string,): string {
-	const segments = remotePath.split("/",).filter(Boolean,);
+function inferDownloadFileName(remotePath: string): string {
+	const segments = remotePath.split("/").filter(Boolean);
 	const last = segments[segments.length - 1] ?? "file";
-	return sanitizeFileName(last, "file",);
+	return sanitizeFileName(last, "file");
 }
 
 // ---------------------------------------------------------------------------
@@ -27,18 +27,19 @@ function inferDownloadFileName(remotePath: string,): string {
 // ---------------------------------------------------------------------------
 
 export class FoldersResource extends BaseResource {
-	async create(opts: FolderCreateOptions,): Promise<FolderDetails> {
-		const pk = this.resolveProjectKey(opts.projectKey,);
+	async create(opts: FolderCreateOptions): Promise<FolderDetails> {
+		const pk = this.resolveProjectKey(opts.projectKey);
 		const path = opts.path?.trim() || "/${projectKey}/${odbId}";
-		const connection = opts.connection
-			?? await resolveAdminManagedStorageConnection(
+		const connection =
+			opts.connection ??
+			(await resolveAdminManagedStorageConnection(
 				this.client,
 				"allowManagedFolders",
 				"filesystem_folders",
-			)
-			?? "filesystem_folders";
+			)) ??
+			"filesystem_folders";
 		const raw = await this.client.post(
-			`/public/api/projects/${encodeURIComponent(pk,)}/managedfolders/`,
+			`/public/api/projects/${encodeURIComponent(pk)}/managedfolders/`,
 			{
 				name: opts.name,
 				projectKey: pk,
@@ -50,31 +51,31 @@ export class FoldersResource extends BaseResource {
 				},
 			},
 		);
-		return this.client.safeParse(FolderDetailsSchema, raw, "folders.create",);
+		return this.client.safeParse(FolderDetailsSchema, raw, "folders.create");
 	}
 
-	async list(projectKey?: string,): Promise<FolderSummary[]> {
+	async list(projectKey?: string): Promise<FolderSummary[]> {
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/managedfolders/`,
+			`/public/api/projects/${this.enc(projectKey)}/managedfolders/`,
 		);
-		return this.client.safeParse(FolderSummaryArraySchema, raw, "folders.list",);
+		return this.client.safeParse(FolderSummaryArraySchema, raw, "folders.list");
 	}
 
-	async resolveId(nameOrId: string, projectKey?: string,): Promise<string> {
-		const folders = await this.list(projectKey,);
-		if (folders.some((folder,) => folder.id === nameOrId,)) {
+	async resolveId(nameOrId: string, projectKey?: string): Promise<string> {
+		const folders = await this.list(projectKey);
+		if (folders.some((folder) => folder.id === nameOrId)) {
 			return nameOrId;
 		}
-		const match = folders.find((folder,) => folder.name === nameOrId,);
+		const match = folders.find((folder) => folder.name === nameOrId);
 		return match?.id ?? nameOrId;
 	}
 
-	async get(folderId: string, projectKey?: string,): Promise<FolderDetails> {
-		const fEnc = encodeURIComponent(folderId,);
+	async get(folderId: string, projectKey?: string): Promise<FolderDetails> {
+		const fEnc = encodeURIComponent(folderId);
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/managedfolders/${fEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/managedfolders/${fEnc}`,
 		);
-		return this.client.safeParse(FolderDetailsSchema, raw, "folders.get",);
+		return this.client.safeParse(FolderDetailsSchema, raw, "folders.get");
 	}
 
 	async update(
@@ -82,70 +83,68 @@ export class FoldersResource extends BaseResource {
 		data: Record<string, unknown>,
 		projectKey?: string,
 	): Promise<void> {
-		const fEnc = encodeURIComponent(folderId,);
-		const pkEnc = this.enc(projectKey,);
+		const fEnc = encodeURIComponent(folderId);
+		const pkEnc = this.enc(projectKey);
 		const current = await this.client.get<Record<string, unknown>>(
 			`/public/api/projects/${pkEnc}/managedfolders/${fEnc}`,
 		);
-		const merged = deepMerge(current, data,);
+		const merged = deepMerge(current, data);
 		await this.client.put<Record<string, unknown>>(
 			`/public/api/projects/${pkEnc}/managedfolders/${fEnc}`,
 			merged,
 		);
 	}
 
-	async contents(folderId: string, opts?: { projectKey?: string; },): Promise<FolderItem[]> {
-		const fEnc = encodeURIComponent(folderId,);
+	async contents(folderId: string, opts?: { projectKey?: string }): Promise<FolderItem[]> {
+		const fEnc = encodeURIComponent(folderId);
 		const response = await this.client.get(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/managedfolders/${fEnc}/contents/`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/managedfolders/${fEnc}/contents/`,
 		);
 		const items = (response as Record<string, unknown>).items ?? [];
-		return this.client.safeParse(FolderItemArraySchema, items, "folders.contents",);
+		return this.client.safeParse(FolderItemArraySchema, items, "folders.contents");
 	}
 
 	async download(
 		folderId: string,
 		path: string,
-		opts?: { localPath?: string; projectKey?: string; },
+		opts?: { localPath?: string; projectKey?: string },
 	): Promise<string> {
-		const fEnc = encodeURIComponent(folderId,);
-		const normalizedPath = normalizeRemotePath(path,);
-		const pEnc = encodeURIComponent(normalizedPath,);
+		const fEnc = encodeURIComponent(folderId);
+		const normalizedPath = normalizeRemotePath(path);
+		const pEnc = encodeURIComponent(normalizedPath);
 		const res = await this.client.stream(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/managedfolders/${fEnc}/contents/${pEnc}`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/managedfolders/${fEnc}/contents/${pEnc}`,
 		);
 		if (!res.body) {
-			throw unexpectedResponseError("folders.download response did not include a body",);
+			throw unexpectedResponseError("folders.download response did not include a body");
 		}
-		const dest = opts?.localPath
-			?? nodePath.resolve(process.cwd(), inferDownloadFileName(normalizedPath,),);
-		await writeResponseToFile(dest, res,);
+		const dest =
+			opts?.localPath ?? nodePath.resolve(process.cwd(), inferDownloadFileName(normalizedPath));
+		await writeResponseToFile(dest, res);
 		return dest;
 	}
 
-	upload(folderId: string, path: string, localPath: string, projectKey?: string,): Promise<void> {
-		const fEnc = encodeURIComponent(folderId,);
-		const normalizedPath = normalizeRemotePath(path,);
-		const pEnc = encodeURIComponent(normalizedPath,);
+	upload(folderId: string, path: string, localPath: string, projectKey?: string): Promise<void> {
+		const fEnc = encodeURIComponent(folderId);
+		const normalizedPath = normalizeRemotePath(path);
+		const pEnc = encodeURIComponent(normalizedPath);
 		return this.client.upload(
-			`/public/api/projects/${this.enc(projectKey,)}/managedfolders/${fEnc}/contents/${pEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/managedfolders/${fEnc}/contents/${pEnc}`,
 			localPath,
 		);
 	}
 
-	deleteFile(folderId: string, path: string, projectKey?: string,): Promise<void> {
-		const fEnc = encodeURIComponent(folderId,);
-		const normalizedPath = normalizeRemotePath(path,);
-		const pEnc = encodeURIComponent(normalizedPath,);
+	deleteFile(folderId: string, path: string, projectKey?: string): Promise<void> {
+		const fEnc = encodeURIComponent(folderId);
+		const normalizedPath = normalizeRemotePath(path);
+		const pEnc = encodeURIComponent(normalizedPath);
 		return this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/managedfolders/${fEnc}/contents/${pEnc}`,
+			`/public/api/projects/${this.enc(projectKey)}/managedfolders/${fEnc}/contents/${pEnc}`,
 		);
 	}
 
-	delete(folderId: string, projectKey?: string,): Promise<void> {
-		const fEnc = encodeURIComponent(folderId,);
-		return this.client.del(
-			`/public/api/projects/${this.enc(projectKey,)}/managedfolders/${fEnc}`,
-		);
+	delete(folderId: string, projectKey?: string): Promise<void> {
+		const fEnc = encodeURIComponent(folderId);
+		return this.client.del(`/public/api/projects/${this.enc(projectKey)}/managedfolders/${fEnc}`);
 	}
 }

@@ -1,4 +1,4 @@
-import { ClientValidationError, DataikuError, unexpectedResponseError, } from "../errors.js";
+import { ClientValidationError, DataikuError, unexpectedResponseError } from "../errors.js";
 import type {
 	ScenarioDetails,
 	ScenarioStatus,
@@ -11,7 +11,7 @@ import {
 	ScenarioStatusSchema,
 	ScenarioSummaryArraySchema,
 } from "../schemas.js";
-import { deepMerge, } from "../utils/deep-merge.js";
+import { deepMerge } from "../utils/deep-merge.js";
 import {
 	computeNextPollDelayMs,
 	DEFAULT_POLL_INTERVAL_MS,
@@ -19,13 +19,8 @@ import {
 	isRequestDeadlineError,
 	validateWaitBudgetMs,
 } from "../utils/polling.js";
-import { isRecord, } from "../utils/records.js";
-import {
-	BaseResource,
-	requireArrayResponse,
-	requireNonEmpty,
-	requirePathSegment,
-} from "./base.js";
+import { isRecord } from "../utils/records.js";
+import { BaseResource, requireArrayResponse, requireNonEmpty, requirePathSegment } from "./base.js";
 import {
 	type ScenarioListSelector,
 	selectScenarioListIndex,
@@ -117,7 +112,7 @@ export interface ScenarioRunReport {
 export type ScenarioListKind = "trigger" | "reporter";
 
 /** Where each list lives on the scenario object (top level, as dataikuapi). */
-const SCENARIO_LIST_FIELDS = { trigger: "triggers", reporter: "reporters", } as const;
+const SCENARIO_LIST_FIELDS = { trigger: "triggers", reporter: "reporters" } as const;
 
 /** Outcome of adding or removing one trigger/reporter. */
 export interface ScenarioListEdit {
@@ -153,13 +148,14 @@ interface ScenarioWaitTiming {
 	timeout: number;
 }
 
-function scenarioWaitTiming(
-	opts?: { pollIntervalMs?: number; timeoutMs?: number; },
-): ScenarioWaitTiming {
-	validateWaitBudgetMs(opts?.timeoutMs,);
+function scenarioWaitTiming(opts?: {
+	pollIntervalMs?: number;
+	timeoutMs?: number;
+}): ScenarioWaitTiming {
+	validateWaitBudgetMs(opts?.timeoutMs);
 	const baseIntervalMs = opts?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-	if (!Number.isFinite(baseIntervalMs,) || baseIntervalMs < 1) {
-		throw new ClientValidationError("pollIntervalMs must be a finite number >= 1.",);
+	if (!Number.isFinite(baseIntervalMs) || baseIntervalMs < 1) {
+		throw new ClientValidationError("pollIntervalMs must be a finite number >= 1.");
 	}
 	return {
 		startedAt: Date.now(),
@@ -225,7 +221,7 @@ export class ScenarioScriptRunWithCleanupFailureError extends Error {
 		public readonly cause: unknown,
 		public readonly cleanupFailure: ScenarioScriptRunCleanupFailure,
 	) {
-		super("Code run failed and its throwaway scenario cleanup also failed.",);
+		super("Code run failed and its throwaway scenario cleanup also failed.");
 		this.name = "ScenarioScriptRunWithCleanupFailureError";
 	}
 }
@@ -257,7 +253,7 @@ const CODE_RUN_OUTPUT_TRUNCATED_RE = /^<<<DSS_CODE_RUN_OUTPUT_TRUNCATED_b7e3a1:(
 const CODE_RUN_OUTPUT_BUDGET_DIVISOR = 4;
 
 /** Prefer the current runId field, with the legacy id field as fallback. */
-function triggerRunIdOf(trigger: Record<string, unknown>, scenarioId?: string,): string {
+function triggerRunIdOf(trigger: Record<string, unknown>, scenarioId?: string): string {
 	const runId = trigger?.runId ?? trigger?.id;
 	if (typeof runId !== "string" || runId.trim().length === 0) {
 		throw unexpectedResponseError(
@@ -270,14 +266,12 @@ function triggerRunIdOf(trigger: Record<string, unknown>, scenarioId?: string,):
 }
 
 /** Trigger id (`manual` for API runs), trigger run id and cancellation flag of a POST /run response. */
-function triggerFireOf(
-	trigger: Record<string, unknown>,
-	scenarioId?: string,
-): ScenarioTriggerFire {
-	const triggerRunId = triggerRunIdOf(trigger, scenarioId,);
-	const triggerId = isRecord(trigger.trigger,) && typeof trigger.trigger.id === "string"
-		? trigger.trigger.id
-		: "manual";
+function triggerFireOf(trigger: Record<string, unknown>, scenarioId?: string): ScenarioTriggerFire {
+	const triggerRunId = triggerRunIdOf(trigger, scenarioId);
+	const triggerId =
+		isRecord(trigger.trigger) && typeof trigger.trigger.id === "string"
+			? trigger.trigger.id
+			: "manual";
 	return {
 		triggerId,
 		triggerRunId,
@@ -286,9 +280,9 @@ function triggerFireOf(
 }
 
 /** The `triggers`/`reporters` array of a scenario object; absent means empty, any other shape is an error. */
-function scenarioListField(scenario: Record<string, unknown>, kind: ScenarioListKind,): unknown[] {
+function scenarioListField(scenario: Record<string, unknown>, kind: ScenarioListKind): unknown[] {
 	const items = scenario[SCENARIO_LIST_FIELDS[kind]];
-	return items === undefined ? [] : requireArrayResponse<unknown>(items, `scenario ${kind}s`,);
+	return items === undefined ? [] : requireArrayResponse<unknown>(items, `scenario ${kind}s`);
 }
 
 /**
@@ -297,33 +291,35 @@ function scenarioListField(scenario: Record<string, unknown>, kind: ScenarioList
  * verification after a trigger edit would report every trigger as unpersisted).
  * Omitting it lets DSS stamp afresh, as it does for the other saved triggers.
  */
-function withoutServerStamp(item: unknown,): unknown {
-	if (!isRecord(item,) || !isRecord(item.params,) || !("lastUpdate" in item.params)) return item;
+function withoutServerStamp(item: unknown): unknown {
+	if (!isRecord(item) || !isRecord(item.params) || !("lastUpdate" in item.params)) return item;
 	const { lastUpdate: _stamp, ...params } = item.params;
-	return { ...item, params, };
+	return { ...item, params };
 }
 
 /** `YYYY-MM-DD` day of a date or ISO date-time (the day DSS filters runs by); anything else is a usage error. */
-function scenarioDay(value: string, name: string,): string {
-	const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(value,);
+function scenarioDay(value: string, name: string): string {
+	const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(value);
 	if (match) {
-		const day = new Date(Date.UTC(Number(match[1],), Number(match[2],) - 1, Number(match[3],),),);
-		if (day.getUTCMonth() === Number(match[2],) - 1 && day.getUTCDate() === Number(match[3],)) {
+		const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+		if (day.getUTCMonth() === Number(match[2]) - 1 && day.getUTCDate() === Number(match[3])) {
 			return `${match[1]}-${match[2]}-${match[3]}`;
 		}
 	}
 	throw new ClientValidationError(
-		`${name} must be a YYYY-MM-DD date or ISO date-time, got ${JSON.stringify(value,)}.`,
+		`${name} must be a YYYY-MM-DD date or ISO date-time, got ${JSON.stringify(value)}.`,
 		"invalid_flag_value",
 	);
 }
 
 /** Who a scenario really runs as: its `runAsUser`, else the last editor (dataikuapi `effective_run_as`). */
-export function effectiveRunAs(scenario: Record<string, unknown>,): string | undefined {
+export function effectiveRunAs(scenario: Record<string, unknown>): string | undefined {
 	if (typeof scenario.runAsUser === "string") return scenario.runAsUser;
-	for (const tag of [scenario.versionTag, scenario.creationTag,]) {
+	for (const tag of [scenario.versionTag, scenario.creationTag]) {
 		if (
-			isRecord(tag,) && isRecord(tag.lastModifiedBy,) && typeof tag.lastModifiedBy.login === "string"
+			isRecord(tag) &&
+			isRecord(tag.lastModifiedBy) &&
+			typeof tag.lastModifiedBy.login === "string"
 		) {
 			return tag.lastModifiedBy.login;
 		}
@@ -332,47 +328,47 @@ export function effectiveRunAs(scenario: Record<string, unknown>,): string | und
 }
 
 /** A finite number, or undefined for anything else (absent/malformed JSON fields). */
-function optionalNumber(value: unknown,): number | undefined {
-	return typeof value === "number" && Number.isFinite(value,) ? value : undefined;
+function optionalNumber(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 /** An empty scenarioRun (even with result: {}) is not evidence that a fire started a run. */
-function scenarioRunProgress(value: unknown,) {
-	if (!isRecord(value,)) return undefined;
+function scenarioRunProgress(value: unknown) {
+	if (!isRecord(value)) return undefined;
 	const runId = typeof value.runId === "string" && value.runId.trim() ? value.runId : undefined;
-	const result = isRecord(value.result,) ? value.result.outcome : undefined;
+	const result = isRecord(value.result) ? value.result.outcome : undefined;
 	const outcome = typeof result === "string" && result.trim() ? result : undefined;
-	const start = optionalNumber(value.start,);
+	const start = optionalNumber(value.start);
 	if (!runId && !outcome && (start ?? 0) <= 0) return undefined;
 	return {
-		...(runId ? { runId, } : {}),
-		...(outcome ? { outcome, } : {}),
-		...(start !== undefined ? { start, } : {}),
+		...(runId ? { runId } : {}),
+		...(outcome ? { outcome } : {}),
+		...(start !== undefined ? { start } : {}),
 	};
 }
 
 /** Map one get-last-runs entry to a ScenarioRunSummary, tolerating missing fields. */
-function scenarioRunSummaryFromRaw(entry: unknown,): ScenarioRunSummary {
-	if (!isRecord(entry,)) return { runId: "unknown", };
+function scenarioRunSummaryFromRaw(entry: unknown): ScenarioRunSummary {
+	if (!isRecord(entry)) return { runId: "unknown" };
 	const runId = typeof entry.runId === "string" ? entry.runId : "unknown";
-	const start = optionalNumber(entry.start,);
-	const end = optionalNumber(entry.end,);
+	const start = optionalNumber(entry.start);
+	const end = optionalNumber(entry.end);
 	return {
 		runId,
-		...(start !== undefined ? { start, } : {}),
-		...(end !== undefined ? { end, } : {}),
-		...(isRecord(entry.scenario,) ? { scenario: entry.scenario, } : {}),
-		...(isRecord(entry.variables,) ? { variables: entry.variables, } : {}),
-		...(isRecord(entry.result,) ? { result: entry.result, } : {}),
+		...(start !== undefined ? { start } : {}),
+		...(end !== undefined ? { end } : {}),
+		...(isRecord(entry.scenario) ? { scenario: entry.scenario } : {}),
+		...(isRecord(entry.variables) ? { variables: entry.variables } : {}),
+		...(isRecord(entry.result) ? { result: entry.result } : {}),
 	};
 }
 
 /** Map a light-endpoint response to the documented ScenarioWithStatus shape. */
-function scenarioLightStatusFromRaw(raw: Record<string, unknown>,): ScenarioLightStatus {
+function scenarioLightStatusFromRaw(raw: Record<string, unknown>): ScenarioLightStatus {
 	return {
-		...(typeof raw.id === "string" ? { id: raw.id, } : {}),
-		...(typeof raw.running === "boolean" ? { running: raw.running, } : {}),
-		...(typeof raw.active === "boolean" ? { active: raw.active, } : {}),
+		...(typeof raw.id === "string" ? { id: raw.id } : {}),
+		...(typeof raw.running === "boolean" ? { running: raw.running } : {}),
+		...(typeof raw.active === "boolean" ? { active: raw.active } : {}),
 	};
 }
 
@@ -385,8 +381,8 @@ function scenarioLightStatusFromRaw(raw: Record<string, unknown>,): ScenarioLigh
  * Only the last `maxOutputBytes` UTF-8 bytes of output are re-emitted; when output
  * was cut, a truncation marker with the omitted byte count follows the END marker.
  */
-function buildCodeRunScript(script: string, maxOutputBytes: number,): string {
-	const encoded = Buffer.from(script, "utf-8",).toString("base64",);
+function buildCodeRunScript(script: string, maxOutputBytes: number): string {
+	const encoded = Buffer.from(script, "utf-8").toString("base64");
 	return [
 		"import base64 as _dku_b64, sys as _dku_sys, io as _dku_io, traceback as _dku_tb",
 		`_dku_src = _dku_b64.b64decode("${encoded}").decode("utf-8")`,
@@ -415,7 +411,7 @@ function buildCodeRunScript(script: string, maxOutputBytes: number,): string {
 		"if _dku_code:",
 		"\traise SystemExit(_dku_code)",
 		"",
-	].join("\n",);
+	].join("\n");
 }
 
 /**
@@ -429,17 +425,17 @@ function buildCodeRunScript(script: string, maxOutputBytes: number,): string {
 function extractCodeRunOutput(
 	log: string,
 	logTruncated: boolean,
-): { output: string; truncated: boolean; omittedBytes?: number; } | undefined {
+): { output: string; truncated: boolean; omittedBytes?: number } | undefined {
 	// `[\s\S]` (not `.`): CR, U+2028 and U+2029 inside a printed line must not drop it.
 	const messageRe = /^\[[^\]]*\] \[[^\]]*\] \[[^\]]*\] \[process\]  - ([\s\S]*)$/;
 	const contents: string[] = [];
-	for (const rawLine of log.split("\n",)) {
-		const line = rawLine.endsWith("\r",) ? rawLine.slice(0, -1,) : rawLine;
-		const match = messageRe.exec(line,);
-		if (match) contents.push(match[1] ?? "",);
+	for (const rawLine of log.split("\n")) {
+		const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+		const match = messageRe.exec(line);
+		if (match) contents.push(match[1] ?? "");
 	}
 	// First start + last end, so a script that prints a marker string stays body content.
-	const start = contents.indexOf(CODE_RUN_OUTPUT_START,);
+	const start = contents.indexOf(CODE_RUN_OUTPUT_START);
 	if (start < 0 && !logTruncated) return undefined;
 	let end = -1;
 	for (let i = contents.length - 1; i > start; i--) {
@@ -449,99 +445,101 @@ function extractCodeRunOutput(
 		}
 	}
 	if (end < 0) return undefined;
-	const body = contents.slice(start + 1, end,);
+	const body = contents.slice(start + 1, end);
 	// Drop only the single trailing separator the harness writes before the end marker.
 	if (body.length > 0 && body[body.length - 1] === "") body.pop();
-	const omitted = CODE_RUN_OUTPUT_TRUNCATED_RE.exec(contents[end + 1] ?? "",);
-	const omittedBytes = omitted ? Number(omitted[1],) : undefined;
+	const omitted = CODE_RUN_OUTPUT_TRUNCATED_RE.exec(contents[end + 1] ?? "");
+	const omittedBytes = omitted ? Number(omitted[1]) : undefined;
 	return {
-		output: body.join("\n",),
+		output: body.join("\n"),
 		truncated: omitted !== null || start < 0,
-		...(omittedBytes !== undefined ? { omittedBytes, } : {}),
+		...(omittedBytes !== undefined ? { omittedBytes } : {}),
 	};
 }
 
-function scenarioStepWarningSummary(stepResult: Record<string, unknown> | undefined,): {
+function scenarioStepWarningSummary(stepResult: Record<string, unknown> | undefined): {
 	warningCount?: number;
-	warnings?: Array<{ type: string; count?: number; }>;
+	warnings?: Array<{ type: string; count?: number }>;
 } {
 	const container = stepResult?.warnings;
-	if (!isRecord(container,)) return {};
+	if (!isRecord(container)) return {};
 	const rawWarnings = container.warnings;
-	const warnings = isRecord(rawWarnings,)
-		? Object.entries(rawWarnings,).flatMap(([key, value,],) => {
-			if (!isRecord(value,)) return [];
-			const rawType = value.type;
-			const type = typeof rawType === "string" && rawType.length > 0 ? rawType : key;
-			const rawCount = value.count;
-			return [{
-				type,
-				...(typeof rawCount === "number" && Number.isFinite(rawCount,)
-					? { count: rawCount, }
-					: {}),
-			},];
-		},)
+	const warnings = isRecord(rawWarnings)
+		? Object.entries(rawWarnings).flatMap(([key, value]) => {
+				if (!isRecord(value)) return [];
+				const rawType = value.type;
+				const type = typeof rawType === "string" && rawType.length > 0 ? rawType : key;
+				const rawCount = value.count;
+				return [
+					{
+						type,
+						...(typeof rawCount === "number" && Number.isFinite(rawCount)
+							? { count: rawCount }
+							: {}),
+					},
+				];
+			})
 		: [];
 	const rawTotal = container.totalCount;
 	return {
-		...(typeof rawTotal === "number" && Number.isFinite(rawTotal,)
-			? { warningCount: rawTotal, }
+		...(typeof rawTotal === "number" && Number.isFinite(rawTotal)
+			? { warningCount: rawTotal }
 			: {}),
-		...(warnings.length > 0 ? { warnings, } : {}),
+		...(warnings.length > 0 ? { warnings } : {}),
 	};
 }
 
-function jsonValueEqual(left: unknown, right: unknown,): boolean {
-	if (Object.is(left, right,)) return true;
-	if (Array.isArray(left,) || Array.isArray(right,)) {
-		if (!Array.isArray(left,) || !Array.isArray(right,) || left.length !== right.length) return false;
-		return left.every((value, index,) => jsonValueEqual(value, right[index],),);
+function jsonValueEqual(left: unknown, right: unknown): boolean {
+	if (Object.is(left, right)) return true;
+	if (Array.isArray(left) || Array.isArray(right)) {
+		if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+		return left.every((value, index) => jsonValueEqual(value, right[index]));
 	}
-	if (!isRecord(left,) || !isRecord(right,)) return false;
-	const leftKeys = Object.keys(left,);
-	const rightKeys = Object.keys(right,);
+	if (!isRecord(left) || !isRecord(right)) return false;
+	const leftKeys = Object.keys(left);
+	const rightKeys = Object.keys(right);
 	if (leftKeys.length !== rightKeys.length) return false;
-	return leftKeys.every((key,) =>
-		Object.hasOwn(right, key,) && jsonValueEqual(left[key], right[key],),
+	return leftKeys.every(
+		(key) => Object.hasOwn(right, key) && jsonValueEqual(left[key], right[key]),
 	);
 }
 
-function jsonValueContains(actual: unknown, expected: unknown,): boolean {
-	if (jsonValueEqual(actual, expected,)) return true;
-	if (Array.isArray(actual,) || Array.isArray(expected,)) {
-		if (!Array.isArray(actual,) || !Array.isArray(expected,) || actual.length !== expected.length) {
+function jsonValueContains(actual: unknown, expected: unknown): boolean {
+	if (jsonValueEqual(actual, expected)) return true;
+	if (Array.isArray(actual) || Array.isArray(expected)) {
+		if (!Array.isArray(actual) || !Array.isArray(expected) || actual.length !== expected.length) {
 			return false;
 		}
-		return expected.every((value, index,) => jsonValueContains(actual[index], value,),);
+		return expected.every((value, index) => jsonValueContains(actual[index], value));
 	}
-	if (!isRecord(actual,) || !isRecord(expected,)) return false;
-	return Object.entries(expected,).every(([key, value,],) =>
-		Object.hasOwn(actual, key,) && jsonValueContains(actual[key], value,),
+	if (!isRecord(actual) || !isRecord(expected)) return false;
+	return Object.entries(expected).every(
+		([key, value]) => Object.hasOwn(actual, key) && jsonValueContains(actual[key], value),
 	);
 }
 
-function collectPatchPaths(value: unknown, prefix = "", paths: string[] = [],): string[] {
-	if (!isRecord(value,)) {
-		if (prefix) paths.push(prefix,);
+function collectPatchPaths(value: unknown, prefix = "", paths: string[] = []): string[] {
+	if (!isRecord(value)) {
+		if (prefix) paths.push(prefix);
 		return paths;
 	}
 
-	const entries = Object.entries(value,);
+	const entries = Object.entries(value);
 	if (entries.length === 0) {
-		if (prefix) paths.push(prefix,);
+		if (prefix) paths.push(prefix);
 		return paths;
 	}
 
-	for (const [key, child,] of entries) {
-		collectPatchPaths(child, prefix ? `${prefix}.${key}` : key, paths,);
+	for (const [key, child] of entries) {
+		collectPatchPaths(child, prefix ? `${prefix}.${key}` : key, paths);
 	}
 	return paths;
 }
 
-function valueAtPath(value: unknown, path: string,): unknown {
+function valueAtPath(value: unknown, path: string): unknown {
 	let current = value;
-	for (const part of path.split(".",)) {
-		if (!isRecord(current,)) return undefined;
+	for (const part of path.split(".")) {
+		if (!isRecord(current)) return undefined;
 		current = current[part];
 	}
 	return current;
@@ -551,19 +549,19 @@ function scenarioFieldChanges(
 	before: Record<string, unknown>,
 	after: Record<string, unknown>,
 	patch: Record<string, unknown>,
-): { changes: ScenarioFieldChange[]; unchangedPaths: string[]; } {
+): { changes: ScenarioFieldChange[]; unchangedPaths: string[] } {
 	const changes: ScenarioFieldChange[] = [];
 	const unchangedPaths: string[] = [];
-	for (const path of collectPatchPaths(patch,)) {
-		const beforeValue = valueAtPath(before, path,);
-		const afterValue = valueAtPath(after, path,);
-		if (jsonValueEqual(beforeValue, afterValue,)) {
-			unchangedPaths.push(path,);
+	for (const path of collectPatchPaths(patch)) {
+		const beforeValue = valueAtPath(before, path);
+		const afterValue = valueAtPath(after, path);
+		if (jsonValueEqual(beforeValue, afterValue)) {
+			unchangedPaths.push(path);
 			continue;
 		}
-		changes.push({ path, before: beforeValue, after: afterValue, },);
+		changes.push({ path, before: beforeValue, after: afterValue });
 	}
-	return { changes, unchangedPaths, };
+	return { changes, unchangedPaths };
 }
 
 function scenarioFieldMismatches(
@@ -572,36 +570,36 @@ function scenarioFieldMismatches(
 	patch: Record<string, unknown>,
 ): ScenarioFieldMismatch[] {
 	const mismatches: ScenarioFieldMismatch[] = [];
-	for (const path of collectPatchPaths(patch,)) {
-		const actualValue = valueAtPath(actual, path,);
-		const expectedValue = valueAtPath(expected, path,);
-		if (!jsonValueContains(actualValue, expectedValue,)) {
-			mismatches.push({ path, expected: expectedValue, actual: actualValue, },);
+	for (const path of collectPatchPaths(patch)) {
+		const actualValue = valueAtPath(actual, path);
+		const expectedValue = valueAtPath(expected, path);
+		if (!jsonValueContains(actualValue, expectedValue)) {
+			mismatches.push({ path, expected: expectedValue, actual: actualValue });
 		}
 	}
 	return mismatches;
 }
 
-export function normalizeScenarioUpdateData(
-	data: Record<string, unknown>,
-): { normalizedData: Record<string, unknown>; normalization: ScenarioUpdateNormalization[]; } {
-	const normalizedData: Record<string, unknown> = { ...data, };
+export function normalizeScenarioUpdateData(data: Record<string, unknown>): {
+	normalizedData: Record<string, unknown>;
+	normalization: ScenarioUpdateNormalization[];
+} {
+	const normalizedData: Record<string, unknown> = { ...data };
 	const normalization: ScenarioUpdateNormalization[] = [];
 	const rawParams = data.rawParams;
-	if (!isRecord(rawParams,) || !isRecord(rawParams.params,)) {
-		return { normalizedData, normalization, };
+	if (!isRecord(rawParams) || !isRecord(rawParams.params)) {
+		return { normalizedData, normalization };
 	}
 
-	const canonicalParams = isRecord(data.params,) ? data.params : undefined;
-	const mergedParams = canonicalParams === undefined
-		? rawParams.params
-		: deepMerge(rawParams.params, canonicalParams,);
-	const promoted = canonicalParams === undefined || !jsonValueEqual(mergedParams, canonicalParams,);
+	const canonicalParams = isRecord(data.params) ? data.params : undefined;
+	const mergedParams =
+		canonicalParams === undefined ? rawParams.params : deepMerge(rawParams.params, canonicalParams);
+	const promoted = canonicalParams === undefined || !jsonValueEqual(mergedParams, canonicalParams);
 	if (promoted) normalizedData.params = mergedParams;
 
-	const rawParamsWithoutParams = { ...rawParams, };
+	const rawParamsWithoutParams = { ...rawParams };
 	delete rawParamsWithoutParams.params;
-	if (Object.keys(rawParamsWithoutParams,).length === 0) delete normalizedData.rawParams;
+	if (Object.keys(rawParamsWithoutParams).length === 0) delete normalizedData.rawParams;
 	else normalizedData.rawParams = rawParamsWithoutParams;
 
 	normalization.push({
@@ -611,17 +609,17 @@ export function normalizeScenarioUpdateData(
 		message: promoted
 			? "rawParams.params is a DSS echo; the editable scenario definition uses params."
 			: "rawParams.params was ignored because canonical params already supplied the same editable fields.",
-	},);
-	return { normalizedData, normalization, };
+	});
+	return { normalizedData, normalization };
 }
 
 export function scenarioUpdatePreview(
 	current: Record<string, unknown>,
 	data: Record<string, unknown>,
 ): ScenarioUpdatePreview {
-	const { normalizedData, normalization, } = normalizeScenarioUpdateData(data,);
-	const next = deepMerge(current, normalizedData,);
-	const { changes, unchangedPaths, } = scenarioFieldChanges(current, next, normalizedData,);
+	const { normalizedData, normalization } = normalizeScenarioUpdateData(data);
+	const next = deepMerge(current, normalizedData);
+	const { changes, unchangedPaths } = scenarioFieldChanges(current, next, normalizedData);
 	return {
 		canonicalEditableFields: SCENARIO_CANONICAL_EDITABLE_FIELDS,
 		normalization,
@@ -637,59 +635,57 @@ function scenarioUpdateVerificationError(
 	mismatches: ScenarioFieldMismatch[],
 	normalization: ScenarioUpdateNormalization[],
 ): DataikuError {
-	const mismatchPaths = mismatches.map((mismatch,) => mismatch.path,).join(", ",);
+	const mismatchPaths = mismatches.map((mismatch) => mismatch.path).join(", ");
 	const body = {
 		message: `Scenario update did not persist requested fields after refetch: ${mismatchPaths}`,
 		mismatches,
 		canonicalEditableFields: SCENARIO_CANONICAL_EDITABLE_FIELDS,
-		...(normalization.length > 0 ? { normalization, } : {}),
+		...(normalization.length > 0 ? { normalization } : {}),
 	};
-	const error = new DataikuError(400, "Scenario Update Verification Failed", JSON.stringify(body,),);
+	const error = new DataikuError(400, "Scenario Update Verification Failed", JSON.stringify(body));
 	// CLI envelopes show `details`, never the body. Only paths go there: reporter and step
 	// values can hold webhook URLs, tokens, or credentials.
 	error.details = {
-		mismatches: mismatches.map((mismatch,) => ({
+		mismatches: mismatches.map((mismatch) => ({
 			path: mismatch.path,
-			differingPaths: differingLeafPaths(mismatch.expected, mismatch.actual, mismatch.path,),
-		}),),
+			differingPaths: differingLeafPaths(mismatch.expected, mismatch.actual, mismatch.path),
+		})),
 		canonicalEditableFields: SCENARIO_CANONICAL_EDITABLE_FIELDS,
 	};
 	return error;
 }
 
 /** Paths under `path` where the sent value is missing or different in what DSS stored (e.g. `reporters.0.messaging.channelId`). */
-function differingLeafPaths(expected: unknown, actual: unknown, path: string,): string[] {
-	if (Array.isArray(expected,)) {
-		if (!Array.isArray(actual,)) return [path,];
-		return expected.flatMap((item, index,) =>
-			differingLeafPaths(item, actual[index], `${path}.${index}`,),
+function differingLeafPaths(expected: unknown, actual: unknown, path: string): string[] {
+	if (Array.isArray(expected)) {
+		if (!Array.isArray(actual)) return [path];
+		return expected.flatMap((item, index) =>
+			differingLeafPaths(item, actual[index], `${path}.${index}`),
 		);
 	}
-	if (isRecord(expected,)) {
-		if (!isRecord(actual,)) return [path,];
-		return Object.entries(expected,).flatMap(([key, value,],) =>
-			differingLeafPaths(value, actual[key], `${path}.${key}`,),
+	if (isRecord(expected)) {
+		if (!isRecord(actual)) return [path];
+		return Object.entries(expected).flatMap(([key, value]) =>
+			differingLeafPaths(value, actual[key], `${path}.${key}`),
 		);
 	}
-	return jsonValueEqual(expected, actual,) ? [] : [path,];
+	return jsonValueEqual(expected, actual) ? [] : [path];
 }
 
 export class ScenariosResource extends BaseResource {
 	/** List all scenarios in a project. */
-	async list(projectKey?: string,): Promise<ScenarioSummary[]> {
-		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/scenarios/`,
-		);
-		return this.client.safeParse(ScenarioSummaryArraySchema, raw, "scenarios.list",);
+	async list(projectKey?: string): Promise<ScenarioSummary[]> {
+		const raw = await this.client.get(`/public/api/projects/${this.enc(projectKey)}/scenarios/`);
+		return this.client.safeParse(ScenarioSummaryArraySchema, raw, "scenarios.list");
 	}
 
 	/** Get full scenario details. */
-	async get(scenarioId: string, opts?: { projectKey?: string; },): Promise<ScenarioDetails> {
-		const scEnc = encodeURIComponent(scenarioId,);
+	async get(scenarioId: string, opts?: { projectKey?: string }): Promise<ScenarioDetails> {
+		const scEnc = encodeURIComponent(scenarioId);
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${scEnc}/`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${scEnc}/`,
 		);
-		return this.client.safeParse(ScenarioDetailsSchema, raw, "scenarios.get",);
+		return this.client.safeParse(ScenarioDetailsSchema, raw, "scenarios.get");
 	}
 
 	/** Create a new scenario. */
@@ -702,7 +698,7 @@ export class ScenariosResource extends BaseResource {
 			projectKey?: string;
 		},
 	): Promise<void> {
-		const pk = this.resolveProjectKey(opts?.projectKey,);
+		const pk = this.resolveProjectKey(opts?.projectKey);
 		const scenarioType = opts?.scenarioType ?? "step_based";
 		const body: Record<string, unknown> = {
 			id: scenarioId,
@@ -710,12 +706,12 @@ export class ScenariosResource extends BaseResource {
 			projectKey: pk,
 			type: scenarioType,
 			...(scenarioType === "step_based"
-				? { params: { steps: [], }, triggers: [], reporters: [], }
-				: { params: {}, }),
+				? { params: { steps: [] }, triggers: [], reporters: [] }
+				: { params: {} }),
 			...opts?.data,
 		};
 		await this.client.post<void>(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/`,
 			body,
 		);
 	}
@@ -729,24 +725,24 @@ export class ScenariosResource extends BaseResource {
 	 */
 	async run(
 		scenarioId: string,
-		opts?: { params?: Record<string, unknown>; projectKey?: string; },
+		opts?: { params?: Record<string, unknown>; projectKey?: string },
 	): Promise<ScenarioTriggerFire> {
-		validateScenarioRunParams(opts?.params,);
-		const scEnc = encodeURIComponent(requireNonEmpty(scenarioId, "scenarioId",),);
+		validateScenarioRunParams(opts?.params);
+		const scEnc = encodeURIComponent(requireNonEmpty(scenarioId, "scenarioId"));
 		const result = await this.client.post<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${scEnc}/run/`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${scEnc}/run/`,
 			opts?.params ?? {},
 		);
-		return triggerFireOf(result, scenarioId,);
+		return triggerFireOf(result, scenarioId);
 	}
 
 	/** Get the light/status view of a scenario. */
-	async status(scenarioId: string, projectKey?: string,): Promise<ScenarioStatus> {
-		const scEnc = encodeURIComponent(scenarioId,);
+	async status(scenarioId: string, projectKey?: string): Promise<ScenarioStatus> {
+		const scEnc = encodeURIComponent(scenarioId);
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(projectKey,)}/scenarios/${scEnc}/light/`,
+			`/public/api/projects/${this.enc(projectKey)}/scenarios/${scEnc}/light/`,
 		);
-		return this.client.safeParse(ScenarioStatusSchema, raw, "scenarios.status",);
+		return this.client.safeParse(ScenarioStatusSchema, raw, "scenarios.status");
 	}
 
 	/** Merge-update a scenario's definition, then refetch and verify requested fields persisted. */
@@ -756,9 +752,9 @@ export class ScenariosResource extends BaseResource {
 		projectKey?: string,
 	): Promise<ScenarioUpdateResult> {
 		const current = await this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/scenarios/${encodeURIComponent(scenarioId,)}/`,
+			`/public/api/projects/${this.enc(projectKey)}/scenarios/${encodeURIComponent(scenarioId)}/`,
 		);
-		return this.applyUpdate(scenarioId, current, data, projectKey,);
+		return this.applyUpdate(scenarioId, current, data, projectKey);
 	}
 
 	/** PUT the merge of `data` into an already-read scenario, refetch, and verify it persisted. */
@@ -768,18 +764,18 @@ export class ScenariosResource extends BaseResource {
 		data: Record<string, unknown>,
 		projectKey: string | undefined,
 	): Promise<ScenarioUpdateResult> {
-		const path = `/public/api/projects/${this.enc(projectKey,)}/scenarios/${
-			encodeURIComponent(scenarioId,)
-		}/`;
-		const preview = scenarioUpdatePreview(current, data,);
-		await this.client.put<Record<string, unknown>>(path, preview.next,);
-		const after = await this.client.get<Record<string, unknown>>(path,);
-		const mismatches = scenarioFieldMismatches(after, preview.next, preview.normalizedData,);
+		const path = `/public/api/projects/${this.enc(projectKey)}/scenarios/${encodeURIComponent(
+			scenarioId,
+		)}/`;
+		const preview = scenarioUpdatePreview(current, data);
+		await this.client.put<Record<string, unknown>>(path, preview.next);
+		const after = await this.client.get<Record<string, unknown>>(path);
+		const mismatches = scenarioFieldMismatches(after, preview.next, preview.normalizedData);
 		if (mismatches.length > 0) {
-			throw scenarioUpdateVerificationError(mismatches, preview.normalization,);
+			throw scenarioUpdateVerificationError(mismatches, preview.normalization);
 		}
 
-		const verified = scenarioFieldChanges(current, after, preview.normalizedData,);
+		const verified = scenarioFieldChanges(current, after, preview.normalizedData);
 		return {
 			...preview,
 			after,
@@ -791,9 +787,9 @@ export class ScenariosResource extends BaseResource {
 	}
 
 	/** Delete a scenario. */
-	async delete(scenarioId: string, projectKey?: string,): Promise<void> {
-		const scEnc = encodeURIComponent(requirePathSegment(scenarioId, "scenarioId",),);
-		await this.client.del(`/public/api/projects/${this.enc(projectKey,)}/scenarios/${scEnc}/`,);
+	async delete(scenarioId: string, projectKey?: string): Promise<void> {
+		const scEnc = encodeURIComponent(requirePathSegment(scenarioId, "scenarioId"));
+		await this.client.del(`/public/api/projects/${this.enc(projectKey)}/scenarios/${scEnc}/`);
 	}
 
 	/**
@@ -809,16 +805,16 @@ export class ScenariosResource extends BaseResource {
 			projectKey?: string;
 		},
 	): Promise<ScenarioWaitResult> {
-		const timing = scenarioWaitTiming(opts,);
-		const fire = await this.run(scenarioId, opts,);
-		const tracked = await this.trackTriggerRun(scenarioId, opts?.projectKey, fire, timing,);
+		const timing = scenarioWaitTiming(opts);
+		const fire = await this.run(scenarioId, opts);
+		const tracked = await this.trackTriggerRun(scenarioId, opts?.projectKey, fire, timing);
 		if (!tracked.runId || tracked.timedOut) return tracked;
 		const remaining = timing.timeout - tracked.elapsedMs;
 		if (remaining > 0) {
-			const base = `/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${
-				encodeURIComponent(scenarioId,)
-			}`;
-			const steps = await this.runStepSummaries(base, tracked.runId, Math.ceil(remaining,),);
+			const base = `/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${encodeURIComponent(
+				scenarioId,
+			)}`;
+			const steps = await this.runStepSummaries(base, tracked.runId, Math.ceil(remaining));
 			if (steps) tracked.steps = steps;
 		}
 		return tracked;
@@ -841,17 +837,17 @@ export class ScenariosResource extends BaseResource {
 			maxLogBytes?: number;
 		},
 	): Promise<ScenarioScriptRunResult> {
-		const pk = this.resolveProjectKey(opts?.projectKey,);
-		const pkEnc = this.enc(opts?.projectKey,);
-		const scenarioId = `dss_cli_code_run_${Date.now()}_${crypto.randomUUID().replace(/-/g, "",)}`;
-		const base = `/public/api/projects/${pkEnc}/scenarios/${encodeURIComponent(scenarioId,)}`;
+		const pk = this.resolveProjectKey(opts?.projectKey);
+		const pkEnc = this.enc(opts?.projectKey);
+		const scenarioId = `dss_cli_code_run_${Date.now()}_${crypto.randomUUID().replace(/-/g, "")}`;
+		const base = `/public/api/projects/${pkEnc}/scenarios/${encodeURIComponent(scenarioId)}`;
 		const envSelection = opts?.envName
-			? { envMode: "EXPLICIT_ENV", envName: opts.envName, }
-			: { envMode: "INHERIT", };
-		const timing = scenarioWaitTiming(opts,);
+			? { envMode: "EXPLICIT_ENV", envName: opts.envName }
+			: { envMode: "INHERIT" };
+		const timing = scenarioWaitTiming(opts);
 		const maxLogBytes = Math.max(
 			0,
-			Math.floor(opts?.maxLogBytes ?? DEFAULT_CODE_RUN_MAX_LOG_BYTES,),
+			Math.floor(opts?.maxLogBytes ?? DEFAULT_CODE_RUN_MAX_LOG_BYTES),
 		);
 		let fire: ScenarioTriggerFire | undefined;
 		let tracked: ScenarioWaitResult | undefined;
@@ -865,23 +861,20 @@ export class ScenariosResource extends BaseResource {
 				name: `dss code run (${scenarioId})`,
 				projectKey: pk,
 				type: "custom_python",
-				params: { envSelection, },
-			},);
+				params: { envSelection },
+			});
 			stage = "uploading";
-			await this.client.putVoid(
-				`${base}/payload`,
-				{
-					script: buildCodeRunScript(
-						script,
-						Math.floor(maxLogBytes / CODE_RUN_OUTPUT_BUDGET_DIVISOR,),
-					),
-					extension: "py",
-				},
-			);
+			await this.client.putVoid(`${base}/payload`, {
+				script: buildCodeRunScript(
+					script,
+					Math.floor(maxLogBytes / CODE_RUN_OUTPUT_BUDGET_DIVISOR),
+				),
+				extension: "py",
+			});
 
 			stage = "submitting";
-			fire = await this.run(scenarioId, { projectKey: pk, },);
-			tracked = await this.trackTriggerRun(scenarioId, pk, fire, timing,);
+			fire = await this.run(scenarioId, { projectKey: pk });
+			tracked = await this.trackTriggerRun(scenarioId, pk, fire, timing);
 			if (tracked.runId && !tracked.timedOut) {
 				// Tail read: the markers are printed last, so a log over the cap loses
 				// DSS start-up noise instead of the END marker.
@@ -889,7 +882,7 @@ export class ScenariosResource extends BaseResource {
 					projectKey: opts?.projectKey,
 					maxLogBytes,
 					tail: true,
-				},);
+				});
 				log = limitedLog.text;
 				logTruncated = limitedLog.truncated;
 			}
@@ -899,15 +892,17 @@ export class ScenariosResource extends BaseResource {
 		if (stage === "creating") {
 			// A refused or unconfirmed create never gives us ownership to delete.
 			if (primaryError instanceof DataikuError) {
-				primaryError.details = { ...primaryError.details, scenarioId, };
+				primaryError.details = { ...primaryError.details, scenarioId };
 			}
 			throw primaryError;
 		}
 		// Once a fire is possible, only a terminal result or an explicit refusal
 		// permits deletion. A gateway error or unusable 2xx receipt can hide a run.
-		const refused = !fire && primaryError instanceof DataikuError
-			&& (primaryError.definiteFailure
-				|| (primaryError.status >= 300 && primaryError.status < 500 && primaryError.status !== 408));
+		const refused =
+			!fire &&
+			primaryError instanceof DataikuError &&
+			(primaryError.definiteFailure ||
+				(primaryError.status >= 300 && primaryError.status < 500 && primaryError.status !== 408));
 		const unresolved = tracked ? tracked.timedOut === true : stage === "submitting" && !refused;
 		const cleanup = await this.removeThrowawayScenario(
 			base,
@@ -915,30 +910,30 @@ export class ScenariosResource extends BaseResource {
 		);
 		if (primaryError !== undefined || !tracked) {
 			if (primaryError instanceof DataikuError && cleanup.status === "kept") {
-				primaryError.details = { ...primaryError.details, scenarioId, ...fire, cleanup, };
+				primaryError.details = { ...primaryError.details, scenarioId, ...fire, cleanup };
 			}
 			if (cleanup.status === "failed") {
 				throw new ScenarioScriptRunWithCleanupFailureError(primaryError, {
 					scenarioId,
 					error: cleanup.error ?? "unknown cleanup error",
-				},);
+				});
 			}
 			throw primaryError;
 		}
-		const extracted = extractCodeRunOutput(log, logTruncated,);
+		const extracted = extractCodeRunOutput(log, logTruncated);
 		const outputTruncated = extracted?.truncated ?? logTruncated;
 		return {
 			...tracked,
 			elapsedMs: Date.now() - timing.startedAt,
 			output: extracted?.output,
-			...(outputTruncated ? { outputTruncated: true, } : {}),
+			...(outputTruncated ? { outputTruncated: true } : {}),
 			...(extracted?.omittedBytes !== undefined
-				? { outputOmittedBytes: extracted.omittedBytes, }
+				? { outputOmittedBytes: extracted.omittedBytes }
 				: {}),
 			log,
 			logTruncated,
 			maxLogBytes,
-			...(opts?.envName ? { envName: opts.envName, } : {}),
+			...(opts?.envName ? { envName: opts.envName } : {}),
 			cleanup,
 		};
 	}
@@ -948,11 +943,9 @@ export class ScenariosResource extends BaseResource {
 	 * soon as DSS accepts the abort request; the scenario may take some time to
 	 * actually stop, so this does not wait for termination.
 	 */
-	async abort(scenarioId: string, projectKey?: string,): Promise<void> {
-		const scEnc = encodeURIComponent(scenarioId,);
-		await this.client.post(
-			`/public/api/projects/${this.enc(projectKey,)}/scenarios/${scEnc}/abort`,
-		);
+	async abort(scenarioId: string, projectKey?: string): Promise<void> {
+		const scEnc = encodeURIComponent(scenarioId);
+		await this.client.post(`/public/api/projects/${this.enc(projectKey)}/scenarios/${scEnc}/abort`);
 	}
 
 	/**
@@ -968,18 +961,18 @@ export class ScenariosResource extends BaseResource {
 			projectKey?: string;
 		},
 	): Promise<ScenarioRunSummary[]> {
-		if (opts?.limit !== undefined && (!Number.isInteger(opts.limit,) || opts.limit < 1)) {
-			throw new ClientValidationError(`limit must be a positive integer, got ${opts.limit}.`,);
+		if (opts?.limit !== undefined && (!Number.isInteger(opts.limit) || opts.limit < 1)) {
+			throw new ClientValidationError(`limit must be a positive integer, got ${opts.limit}.`);
 		}
-		const scEnc = encodeURIComponent(scenarioId,);
+		const scEnc = encodeURIComponent(scenarioId);
 		const query = new URLSearchParams();
-		if (opts?.limit !== undefined) query.set("limit", String(opts.limit,),);
-		if (opts?.onlyFinished === true) query.set("onlyFinishedRuns", "true",);
+		if (opts?.limit !== undefined) query.set("limit", String(opts.limit));
+		if (opts?.onlyFinished === true) query.set("onlyFinishedRuns", "true");
 		const suffix = query.size > 0 ? `?${query}` : "";
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${scEnc}/get-last-runs/${suffix}`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${scEnc}/get-last-runs/${suffix}`,
 		);
-		return requireArrayResponse<unknown>(raw, "scenarios.getLastRuns",).map(
+		return requireArrayResponse<unknown>(raw, "scenarios.getLastRuns").map(
 			scenarioRunSummaryFromRaw,
 		);
 	}
@@ -993,21 +986,21 @@ export class ScenariosResource extends BaseResource {
 	 */
 	async getRunsByDate(
 		scenarioId: string,
-		opts: { from: string; to?: string; projectKey?: string; },
+		opts: { from: string; to?: string; projectKey?: string },
 	): Promise<ScenarioRunSummary[]> {
 		const query = new URLSearchParams({
-			fromDate: scenarioDay(opts.from, "from",),
+			fromDate: scenarioDay(opts.from, "from"),
 			toDate: scenarioDay(
-				opts.to ?? new Date(Date.now() + 86_400_000,).toLocaleDateString("en-CA",),
+				opts.to ?? new Date(Date.now() + 86_400_000).toLocaleDateString("en-CA"),
 				"to",
 			),
-		},);
+		});
 		const raw = await this.client.get(
-			`/public/api/projects/${this.enc(opts.projectKey,)}/scenarios/${
-				encodeURIComponent(requireNonEmpty(scenarioId, "scenarioId",),)
-			}/get-runs-by-date?${query}`,
+			`/public/api/projects/${this.enc(opts.projectKey)}/scenarios/${encodeURIComponent(
+				requireNonEmpty(scenarioId, "scenarioId"),
+			)}/get-runs-by-date?${query}`,
 		);
-		return requireArrayResponse<unknown>(raw, "scenarios.getRunsByDate",).map(
+		return requireArrayResponse<unknown>(raw, "scenarios.getRunsByDate").map(
 			scenarioRunSummaryFromRaw,
 		);
 	}
@@ -1020,20 +1013,20 @@ export class ScenariosResource extends BaseResource {
 	async getRunReport(
 		scenarioId: string,
 		runId: string,
-		opts?: { stepId?: string; maxBytes?: number; projectKey?: string; },
+		opts?: { stepId?: string; maxBytes?: number; projectKey?: string },
 	): Promise<ScenarioRunReport> {
-		if (opts?.stepId !== undefined) requireNonEmpty(opts.stepId, "stepId",);
-		const maxBytes = Math.max(0, Math.floor(opts?.maxBytes ?? DEFAULT_SCENARIO_MAX_LOG_BYTES,),);
-		const runPath = `/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${
-			encodeURIComponent(requireNonEmpty(scenarioId, "scenarioId",),)
-		}/${encodeURIComponent(requireNonEmpty(runId, "runId",),)}`;
-		const { text, truncated, } = await this.client.getTextLimited(
+		if (opts?.stepId !== undefined) requireNonEmpty(opts.stepId, "stepId");
+		const maxBytes = Math.max(0, Math.floor(opts?.maxBytes ?? DEFAULT_SCENARIO_MAX_LOG_BYTES));
+		const runPath = `/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${encodeURIComponent(
+			requireNonEmpty(scenarioId, "scenarioId"),
+		)}/${encodeURIComponent(requireNonEmpty(runId, "runId"))}`;
+		const { text, truncated } = await this.client.getTextLimited(
 			opts?.stepId === undefined
 				? `${runPath}/scenario-run-report`
-				: `${runPath}/step-run-report?stepId=${encodeURIComponent(opts.stepId,)}`,
+				: `${runPath}/step-run-report?stepId=${encodeURIComponent(opts.stepId)}`,
 			maxBytes,
 		);
-		return { text, truncated, maxBytes, };
+		return { text, truncated, maxBytes };
 	}
 
 	/**
@@ -1044,19 +1037,19 @@ export class ScenariosResource extends BaseResource {
 	async getRunForTrigger(
 		scenarioId: string,
 		triggerRunId: string,
-		opts?: { triggerId?: string; projectKey?: string; },
+		opts?: { triggerId?: string; projectKey?: string },
 	): Promise<ScenarioTriggerRunState> {
-		const pkEnc = this.enc(opts?.projectKey,);
-		const triggerId = requireNonEmpty(opts?.triggerId ?? "manual", "triggerId",);
-		const fire = { triggerId, triggerRunId: requireNonEmpty(triggerRunId, "triggerRunId",), };
+		const pkEnc = this.enc(opts?.projectKey);
+		const triggerId = requireNonEmpty(opts?.triggerId ?? "manual", "triggerId");
+		const fire = { triggerId, triggerRunId: requireNonEmpty(triggerRunId, "triggerRunId") };
 		const run = await this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${pkEnc}/scenarios/${
-				encodeURIComponent(requireNonEmpty(scenarioId, "scenarioId",),)
-			}/get-run-for-trigger?triggerId=${encodeURIComponent(triggerId,)}&triggerRunId=${
-				encodeURIComponent(fire.triggerRunId,)
-			}`,
+			`/public/api/projects/${pkEnc}/scenarios/${encodeURIComponent(
+				requireNonEmpty(scenarioId, "scenarioId"),
+			)}/get-run-for-trigger?triggerId=${encodeURIComponent(triggerId)}&triggerRunId=${encodeURIComponent(
+				fire.triggerRunId,
+			)}`,
 		);
-		const progress = scenarioRunProgress(run?.scenarioRun,);
+		const progress = scenarioRunProgress(run?.scenarioRun);
 		if (progress) {
 			return {
 				...fire,
@@ -1065,26 +1058,26 @@ export class ScenariosResource extends BaseResource {
 				...progress,
 			};
 		}
-		const cancelled = await this.isTriggerFireCancelled(pkEnc, scenarioId, fire,);
-		return { ...fire, cancelled, state: cancelled ? "CANCELLED" : "PENDING", };
+		const cancelled = await this.isTriggerFireCancelled(pkEnc, scenarioId, fire);
+		return { ...fire, cancelled, state: cancelled ? "CANCELLED" : "PENDING" };
 	}
 
 	/** Get the details of a specific run (GET /scenarios/{id}/{runId}). */
 	async getRunDetails(
 		scenarioId: string,
 		runId: string,
-		opts?: { projectKey?: string; },
+		opts?: { projectKey?: string },
 	): Promise<ScenarioRunDetails> {
 		const details = await this.client.get<ScenarioRunDetails>(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${
-				encodeURIComponent(scenarioId,)
-			}/${encodeURIComponent(runId,)}/`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${encodeURIComponent(
+				scenarioId,
+			)}/${encodeURIComponent(runId)}/`,
 		);
 		// DSS can return HTTP 200 for a missing run. Older reports may contain only steps.
-		const progress = scenarioRunProgress(details?.scenarioRun,);
+		const progress = scenarioRunProgress(details?.scenarioRun);
 		if (
-			(progress?.runId !== undefined && progress.runId !== runId)
-			|| (!progress && !details?.stepRuns?.length)
+			(progress?.runId !== undefined && progress.runId !== runId) ||
+			(!progress && !details?.stepRuns?.length)
 		) {
 			throw new DataikuError(
 				404,
@@ -1113,35 +1106,34 @@ export class ScenariosResource extends BaseResource {
 			tail?: boolean;
 		},
 	): Promise<ScenarioRunLog> {
-		if (opts?.stepId !== undefined) requireNonEmpty(opts.stepId, "stepId",);
+		if (opts?.stepId !== undefined) requireNonEmpty(opts.stepId, "stepId");
 		const maxLogBytes = Math.max(
 			0,
-			Math.floor(opts?.maxLogBytes ?? DEFAULT_SCENARIO_MAX_LOG_BYTES,),
+			Math.floor(opts?.maxLogBytes ?? DEFAULT_SCENARIO_MAX_LOG_BYTES),
 		);
-		const scEnc = encodeURIComponent(scenarioId,);
-		const query = opts?.stepId !== undefined
-			? `?stepId=${encodeURIComponent(opts.stepId,)}`
-			: "";
-		const readText = opts?.tail === true
-			? this.client.getTextTailLimited.bind(this.client,)
-			: this.client.getTextLimited.bind(this.client,);
-		const { text, truncated, } = await readText(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${scEnc}/${
-				encodeURIComponent(runId,)
-			}/log${query}`,
+		const scEnc = encodeURIComponent(scenarioId);
+		const query = opts?.stepId !== undefined ? `?stepId=${encodeURIComponent(opts.stepId)}` : "";
+		const readText =
+			opts?.tail === true
+				? this.client.getTextTailLimited.bind(this.client)
+				: this.client.getTextLimited.bind(this.client);
+		const { text, truncated } = await readText(
+			`/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${scEnc}/${encodeURIComponent(
+				runId,
+			)}/log${query}`,
 			maxLogBytes,
 		);
-		return { text, truncated, maxLogBytes, };
+		return { text, truncated, maxLogBytes };
 	}
 
 	/** Get the payload of a (custom) scenario (GET /scenarios/{id}/payload). */
 	async getPayload(
 		scenarioId: string,
-		opts?: { projectKey?: string; },
+		opts?: { projectKey?: string },
 	): Promise<Record<string, unknown>> {
-		const scEnc = encodeURIComponent(scenarioId,);
+		const scEnc = encodeURIComponent(scenarioId);
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${scEnc}/payload`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${scEnc}/payload`,
 		);
 	}
 
@@ -1149,11 +1141,11 @@ export class ScenariosResource extends BaseResource {
 	async setPayload(
 		scenarioId: string,
 		payload: Record<string, unknown>,
-		opts?: { projectKey?: string; },
+		opts?: { projectKey?: string },
 	): Promise<void> {
-		const scEnc = encodeURIComponent(scenarioId,);
+		const scEnc = encodeURIComponent(scenarioId);
 		await this.client.putVoid(
-			`/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${scEnc}/payload`,
+			`/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${scEnc}/payload`,
 			payload,
 		);
 	}
@@ -1166,23 +1158,23 @@ export class ScenariosResource extends BaseResource {
 	async setActive(
 		scenarioId: string,
 		active: boolean,
-		opts?: { projectKey?: string; },
+		opts?: { projectKey?: string },
 	): Promise<ScenarioActiveUpdateResult> {
-		const scEnc = encodeURIComponent(scenarioId,);
-		const base = `/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${scEnc}/light`;
-		const beforeRaw = await this.client.get<Record<string, unknown>>(base,);
+		const scEnc = encodeURIComponent(scenarioId);
+		const base = `/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${scEnc}/light`;
+		const beforeRaw = await this.client.get<Record<string, unknown>>(base);
 		const before = typeof beforeRaw.active === "boolean" ? beforeRaw.active : undefined;
 		// DSS parses the light PUT as a full Scenario object: a minimal {id, active} body 400s with
 		// "Could not parse a Scenario from request body" (missing name). Echo the complete GET body
 		// with active overridden — the same contract as the python client's set_definition(with_status).
-		const nextLight = { ...beforeRaw, active, };
-		await this.client.putVoid(base, nextLight,);
-		const after = await this.client.get<Record<string, unknown>>(base,);
+		const nextLight = { ...beforeRaw, active };
+		await this.client.putVoid(base, nextLight);
+		const after = await this.client.get<Record<string, unknown>>(base);
 		return {
 			scenarioId,
 			active: typeof after.active === "boolean" ? after.active : active,
-			...(before !== undefined ? { before, } : {}),
-			status: scenarioLightStatusFromRaw(after,),
+			...(before !== undefined ? { before } : {}),
+			status: scenarioLightStatusFromRaw(after),
 		};
 	}
 
@@ -1190,9 +1182,9 @@ export class ScenariosResource extends BaseResource {
 	async listItems(
 		kind: ScenarioListKind,
 		scenarioId: string,
-		opts?: { projectKey?: string; },
+		opts?: { projectKey?: string },
 	): Promise<unknown[]> {
-		return scenarioListField(await this.getSettings(scenarioId, opts?.projectKey,), kind,);
+		return scenarioListField(await this.getSettings(scenarioId, opts?.projectKey), kind);
 	}
 
 	private async getSettings(
@@ -1200,9 +1192,9 @@ export class ScenariosResource extends BaseResource {
 		projectKey: string | undefined,
 	): Promise<Record<string, unknown>> {
 		return this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${this.enc(projectKey,)}/scenarios/${
-				encodeURIComponent(requireNonEmpty(scenarioId, "scenarioId",),)
-			}/`,
+			`/public/api/projects/${this.enc(projectKey)}/scenarios/${encodeURIComponent(
+				requireNonEmpty(scenarioId, "scenarioId"),
+			)}/`,
 		);
 	}
 
@@ -1215,20 +1207,20 @@ export class ScenariosResource extends BaseResource {
 		kind: ScenarioListKind,
 		scenarioId: string,
 		item: Record<string, unknown>,
-		opts?: { projectKey?: string; },
+		opts?: { projectKey?: string },
 	): Promise<ScenarioListEdit> {
-		const current = await this.getSettings(scenarioId, opts?.projectKey,);
-		const items = scenarioListField(current, kind,);
+		const current = await this.getSettings(scenarioId, opts?.projectKey);
+		const items = scenarioListField(current, kind);
 		const result = await this.applyUpdate(
 			scenarioId,
 			current,
 			{
-				[SCENARIO_LIST_FIELDS[kind]]: [...items.map(withoutServerStamp,), item,],
+				[SCENARIO_LIST_FIELDS[kind]]: [...items.map(withoutServerStamp), item],
 			},
 			opts?.projectKey,
 		);
-		const stored = scenarioListField(result.after, kind,);
-		return { kind, index: items.length, item: stored[items.length], count: stored.length, };
+		const stored = scenarioListField(result.after, kind);
+		return { kind, index: items.length, item: stored[items.length], count: stored.length };
 	}
 
 	/** Remove the trigger or reporter selected by `--index`/`--name`, keeping every other element. */
@@ -1236,17 +1228,17 @@ export class ScenariosResource extends BaseResource {
 		kind: ScenarioListKind,
 		scenarioId: string,
 		selector: ScenarioListSelector,
-		opts?: { projectKey?: string; },
+		opts?: { projectKey?: string },
 	): Promise<ScenarioListEdit> {
-		const current = await this.getSettings(scenarioId, opts?.projectKey,);
-		const items = scenarioListField(current, kind,);
-		const index = selectScenarioListIndex(items, selector, kind,);
+		const current = await this.getSettings(scenarioId, opts?.projectKey);
+		const items = scenarioListField(current, kind);
+		const index = selectScenarioListIndex(items, selector, kind);
 		const result = await this.applyUpdate(
 			scenarioId,
 			current,
 			{
-				[SCENARIO_LIST_FIELDS[kind]]: items.flatMap((existing, position,) =>
-					position === index ? [] : [withoutServerStamp(existing,),],
+				[SCENARIO_LIST_FIELDS[kind]]: items.flatMap((existing, position) =>
+					position === index ? [] : [withoutServerStamp(existing)],
 				),
 			},
 			opts?.projectKey,
@@ -1255,7 +1247,7 @@ export class ScenariosResource extends BaseResource {
 			kind,
 			index,
 			item: items[index],
-			count: scenarioListField(result.after, kind,).length,
+			count: scenarioListField(result.after, kind).length,
 		};
 	}
 
@@ -1266,18 +1258,18 @@ export class ScenariosResource extends BaseResource {
 	async setRunAs(
 		scenarioId: string,
 		user: string | null,
-		opts?: { projectKey?: string; },
+		opts?: { projectKey?: string },
 	): Promise<ScenarioRunAsResult> {
-		const path = `/public/api/projects/${this.enc(opts?.projectKey,)}/scenarios/${
-			encodeURIComponent(requireNonEmpty(scenarioId, "scenarioId",),)
-		}/`;
-		const current = await this.client.get<Record<string, unknown>>(path,);
+		const path = `/public/api/projects/${this.enc(opts?.projectKey)}/scenarios/${encodeURIComponent(
+			requireNonEmpty(scenarioId, "scenarioId"),
+		)}/`;
+		const current = await this.client.get<Record<string, unknown>>(path);
 		const { runAsUser: previous, ...withoutRunAs } = current;
 		await this.client.put(
 			path,
-			user === null ? withoutRunAs : { ...withoutRunAs, runAsUser: user, },
+			user === null ? withoutRunAs : { ...withoutRunAs, runAsUser: user },
 		);
-		const after = await this.client.get<Record<string, unknown>>(path,);
+		const after = await this.client.get<Record<string, unknown>>(path);
 		const stored = typeof after.runAsUser === "string" ? after.runAsUser : null;
 		if (stored !== user) {
 			const error = new DataikuError(
@@ -1287,14 +1279,14 @@ export class ScenariosResource extends BaseResource {
 					user === null ? "no runAsUser" : "the requested user"
 				}.`,
 			);
-			error.details = { mismatches: [{ path: "runAsUser", },], };
+			error.details = { mismatches: [{ path: "runAsUser" }] };
 			throw error;
 		}
 		return {
 			scenarioId,
 			runAsUser: stored,
-			effectiveRunAs: effectiveRunAs(after,),
-			...(typeof previous === "string" ? { previousRunAsUser: previous, } : {}),
+			effectiveRunAs: effectiveRunAs(after),
+			...(typeof previous === "string" ? { previousRunAsUser: previous } : {}),
 		};
 	}
 
@@ -1316,31 +1308,31 @@ export class ScenariosResource extends BaseResource {
 	): Promise<ScenarioWaitResult> {
 		let runId: string | undefined;
 		let pollCount = 0;
-		const result = (outcome: string,): ScenarioWaitResult => ({
+		const result = (outcome: string): ScenarioWaitResult => ({
 			scenarioId,
 			triggerId: fire.triggerId,
 			triggerRunId: fire.triggerRunId,
-			...(runId ? { runId, } : {}),
+			...(runId ? { runId } : {}),
 			outcome,
 			success: outcome === "SUCCESS",
 			elapsedMs: Date.now() - timing.startedAt,
 			pollCount,
 		});
 		const timeout = (): ScenarioWaitResult => ({
-			...result("TIMEOUT",),
+			...result("TIMEOUT"),
 			timedOut: true,
 			timeoutMs: timing.timeout,
 		});
 		if (fire.cancelled) {
-			return { ...result("CANCELLED",), cancelled: true, };
+			return { ...result("CANCELLED"), cancelled: true };
 		}
-		const pkEnc = this.enc(projectKey,);
-		const base = `/public/api/projects/${pkEnc}/scenarios/${encodeURIComponent(scenarioId,)}`;
-		const trigQuery = `triggerId=${encodeURIComponent(fire.triggerId,)}&triggerRunId=${
-			encodeURIComponent(fire.triggerRunId,)
-		}`;
+		const pkEnc = this.enc(projectKey);
+		const base = `/public/api/projects/${pkEnc}/scenarios/${encodeURIComponent(scenarioId)}`;
+		const trigQuery = `triggerId=${encodeURIComponent(fire.triggerId)}&triggerRunId=${encodeURIComponent(
+			fire.triggerRunId,
+		)}`;
 		const deadlineAt = timing.startedAt + timing.timeout;
-		let remaining = Math.ceil(deadlineAt - Date.now(),);
+		let remaining = Math.ceil(deadlineAt - Date.now());
 		while (remaining > 0) {
 			pollCount += 1;
 			// Budget the per-poll GETs by the remaining wait so a stalling
@@ -1349,38 +1341,38 @@ export class ScenariosResource extends BaseResource {
 			try {
 				const run = await this.client.get<Record<string, unknown>>(
 					`${base}/get-run-for-trigger?${trigQuery}`,
-					{ timeoutMs: remaining, },
+					{ timeoutMs: remaining },
 				);
-				const progress = scenarioRunProgress(run?.scenarioRun,);
+				const progress = scenarioRunProgress(run?.scenarioRun);
 				if (progress) {
 					runId = progress.runId ?? runId;
-					if (progress.outcome) return result(progress.outcome,);
+					if (progress.outcome) return result(progress.outcome);
 				} else if (!runId) {
-					remaining = Math.ceil(deadlineAt - Date.now(),);
+					remaining = Math.ceil(deadlineAt - Date.now());
 					if (remaining <= 0) return timeout();
-					cancelled = await this.isTriggerFireCancelled(pkEnc, scenarioId, fire, remaining,);
+					cancelled = await this.isTriggerFireCancelled(pkEnc, scenarioId, fire, remaining);
 				}
 			} catch (error) {
-				if (isRequestDeadlineError(error, deadlineAt,)) return timeout();
+				if (isRequestDeadlineError(error, deadlineAt)) return timeout();
 				if (error instanceof DataikuError) {
-					error.details = { ...error.details, scenarioId, ...fire, ...(runId ? { runId, } : {}), };
+					error.details = { ...error.details, scenarioId, ...fire, ...(runId ? { runId } : {}) };
 				}
 				throw error;
 			}
 			if (cancelled) {
-				return { ...result("CANCELLED",), cancelled: true, };
+				return { ...result("CANCELLED"), cancelled: true };
 			}
-			remaining = Math.ceil(deadlineAt - Date.now(),);
+			remaining = Math.ceil(deadlineAt - Date.now());
 			if (remaining <= 0) break;
 			const nextDelayMs = computeNextPollDelayMs({
 				pollCount,
 				baseIntervalMs: timing.baseIntervalMs,
 				adaptiveEnabled: timing.adaptivePolling,
-			},);
-			const { promise, resolve, } = Promise.withResolvers<void>();
-			setTimeout(resolve, Math.min(nextDelayMs, remaining,),);
+			});
+			const { promise, resolve } = Promise.withResolvers<void>();
+			setTimeout(resolve, Math.min(nextDelayMs, remaining));
 			await promise;
-			remaining = Math.ceil(deadlineAt - Date.now(),);
+			remaining = Math.ceil(deadlineAt - Date.now());
 		}
 		return timeout();
 	}
@@ -1389,14 +1381,14 @@ export class ScenariosResource extends BaseResource {
 	private async isTriggerFireCancelled(
 		pkEnc: string,
 		scenarioId: string,
-		fire: { triggerId: string; triggerRunId: string; },
+		fire: { triggerId: string; triggerRunId: string },
 		timeoutMs?: number,
 	): Promise<boolean> {
 		const raw = await this.client.get<Record<string, unknown>>(
-			`/public/api/projects/${pkEnc}/scenarios/trigger/${encodeURIComponent(scenarioId,)}/${
-				encodeURIComponent(fire.triggerId,)
-			}?triggerRunId=${encodeURIComponent(fire.triggerRunId,)}`,
-			timeoutMs === undefined ? undefined : { timeoutMs, },
+			`/public/api/projects/${pkEnc}/scenarios/trigger/${encodeURIComponent(scenarioId)}/${encodeURIComponent(
+				fire.triggerId,
+			)}?triggerRunId=${encodeURIComponent(fire.triggerRunId)}`,
+			timeoutMs === undefined ? undefined : { timeoutMs },
 		);
 		return raw.cancelled === true;
 	}
@@ -1413,22 +1405,22 @@ export class ScenariosResource extends BaseResource {
 	): Promise<ScenarioStepRun[] | undefined> {
 		try {
 			const details = await this.client.get<Record<string, unknown>>(
-				`${base}/${encodeURIComponent(runId,)}/`,
-				{ timeoutMs, },
+				`${base}/${encodeURIComponent(runId)}/`,
+				{ timeoutMs },
 			);
-			const reportedId = scenarioRunProgress(details?.scenarioRun,)?.runId;
+			const reportedId = scenarioRunProgress(details?.scenarioRun)?.runId;
 			if (reportedId !== undefined && reportedId !== runId) return undefined;
 			const stepRuns = (details.stepRuns as Array<Record<string, unknown>> | undefined) ?? [];
-			const mapped = stepRuns.map((entry,) => {
+			const mapped = stepRuns.map((entry) => {
 				const stepDef = entry.step as Record<string, unknown> | undefined;
 				const stepResult = entry.result as Record<string, unknown> | undefined;
 				return {
 					name: stepDef?.name as string | undefined,
 					type: stepDef?.type as string | undefined,
 					outcome: (stepResult?.outcome as string | undefined) ?? "UNKNOWN",
-					...scenarioStepWarningSummary(stepResult,),
+					...scenarioStepWarningSummary(stepResult),
 				};
-			},);
+			});
 			return mapped.length > 0 ? mapped : undefined;
 		} catch {
 			// Best-effort diagnostics: never fail the wait because the run report is unavailable.
@@ -1446,17 +1438,17 @@ export class ScenariosResource extends BaseResource {
 		base: string,
 		keep: boolean,
 	): Promise<ScenarioScriptRunCleanup> {
-		if (keep) return { status: "kept", };
+		if (keep) return { status: "kept" };
 		try {
-			await this.client.del(base,);
-			return { status: "deleted", };
+			await this.client.del(base);
+			return { status: "deleted" };
 		} catch (error) {
 			if (error instanceof DataikuError && error.category === "not_found") {
-				return { status: "deleted", };
+				return { status: "deleted" };
 			}
 			return {
 				status: "failed",
-				error: error instanceof Error ? error.message : String(error,),
+				error: error instanceof Error ? error.message : String(error),
 			};
 		}
 	}

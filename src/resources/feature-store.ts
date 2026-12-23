@@ -1,6 +1,6 @@
-import type { FeatureGroup, } from "../schemas.js";
-import { FeatureGroupArraySchema, } from "../schemas.js";
-import { BaseResource, requireArrayResponse, } from "./base.js";
+import type { FeatureGroup } from "../schemas.js";
+import { FeatureGroupArraySchema } from "../schemas.js";
+import { BaseResource, requireArrayResponse } from "./base.js";
 
 /**
  * The Feature Store. DSS serves it at `/public/api/feature-store/...`, like
@@ -15,10 +15,10 @@ export class FeatureStoreResource extends BaseResource {
 	 * dataset), across all projects. Instance-wide read: no project key.
 	 */
 	async listFeatureGroups(): Promise<FeatureGroup[]> {
-		const raw = await this.client.get("/public/api/feature-store/feature-groups",);
+		const raw = await this.client.get("/public/api/feature-store/feature-groups");
 		return this.client.safeParse(
 			FeatureGroupArraySchema,
-			requireArrayResponse(raw, "featureStore.listFeatureGroups",),
+			requireArrayResponse(raw, "featureStore.listFeatureGroups"),
 			"featureStore.listFeatureGroups",
 		);
 	}

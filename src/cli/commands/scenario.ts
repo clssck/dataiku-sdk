@@ -1,5 +1,5 @@
-import { resolve, } from "node:path";
-import type { DataikuClient, } from "../../client.js";
+import { resolve } from "node:path";
+import type { DataikuClient } from "../../client.js";
 import {
 	mailReporter,
 	SCENARIO_TRIGGER_FREQUENCIES,
@@ -12,13 +12,13 @@ import type {
 	ScenarioTriggerFire,
 	ScenarioTriggerRunState,
 } from "../../resources/scenarios.js";
-import type { ScenarioWaitResult, } from "../../schemas.js";
+import type { ScenarioWaitResult } from "../../schemas.js";
 import {
 	messagingChannelSecretsFromBody,
 	sanitizeMessagingChannelError,
 	sanitizeMessagingChannelSecrets,
 } from "../../utils/messaging-channel-secrets.js";
-import { asRecord, } from "../../utils/records.js";
+import { asRecord } from "../../utils/records.js";
 import {
 	json,
 	jsonInput,
@@ -28,15 +28,15 @@ import {
 	readInputText,
 	splitCsvFlag,
 } from "../coerce.js";
-import { executionMode, } from "../flags.js";
-import { reviewedDiagnosis, } from "../helpers/diagnosis-output.js";
-import { locateRunFailure, } from "../helpers/scenario-failure.js";
-import { scenarioTrackingReads, } from "../helpers/scenario-tracking.js";
-import { encodedProjectEndpoint, enqueueCliWarning, readIfExists, skipResult, } from "../output.js";
-import { shapeCommandResult, } from "../result-shapes.js";
-import { commandUsage, withUsage, } from "../syntax.js";
-import type { CommandMeta, } from "../types.js";
-import { requireArgs, UsageError, } from "../usage.js";
+import { executionMode } from "../flags.js";
+import { reviewedDiagnosis } from "../helpers/diagnosis-output.js";
+import { locateRunFailure } from "../helpers/scenario-failure.js";
+import { scenarioTrackingReads } from "../helpers/scenario-tracking.js";
+import { encodedProjectEndpoint, enqueueCliWarning, readIfExists, skipResult } from "../output.js";
+import { shapeCommandResult } from "../result-shapes.js";
+import { commandUsage, withUsage } from "../syntax.js";
+import type { CommandMeta } from "../types.js";
+import { requireArgs, UsageError } from "../usage.js";
 
 /** The most recent run of a scenario, for `get-run` without a run id. */
 async function latestRunId(
@@ -44,7 +44,7 @@ async function latestRunId(
 	scenarioId: string,
 	projectKey: string | undefined,
 ): Promise<string> {
-	const runs = await c.scenarios.getLastRuns(scenarioId, { limit: 1, projectKey, },);
+	const runs = await c.scenarios.getLastRuns(scenarioId, { limit: 1, projectKey });
 	if (runs.length === 0) {
 		throw new UsageError(
 			`Scenario ${scenarioId} has no runs.`,
@@ -72,40 +72,39 @@ async function runAndWaitWithFailure(
 	},
 	secrets: readonly string[],
 ) {
-	const result: ScenarioWaitResult = await c.scenarios.runAndWait(scenarioId, options,);
+	const result: ScenarioWaitResult = await c.scenarios.runAndWait(scenarioId, options);
 	if (result.cancelled === true) {
 		return {
 			...result,
 			failure: {
-				message:
-					`DSS cancelled this run before it started (trigger run ${result.triggerRunId}): the scenario was already running, or another trigger fire replaced this one. No scenario run exists; wait for or abort the current run (scenario status, scenario abort), then run again.`,
+				message: `DSS cancelled this run before it started (trigger run ${result.triggerRunId}): the scenario was already running, or another trigger fire replaced this one. No scenario run exists; wait for or abort the current run (scenario status, scenario abort), then run again.`,
 			},
-			next: scenarioTrackingReads(scenarioId, result, options.projectKey,),
+			next: scenarioTrackingReads(scenarioId, result, options.projectKey),
 		};
 	}
 	if (result.timedOut) {
-		return { ...result, next: scenarioTrackingReads(scenarioId, result, options.projectKey,), };
+		return { ...result, next: scenarioTrackingReads(scenarioId, result, options.projectKey) };
 	}
-	const summary = reviewedDiagnosis(result, secrets,);
+	const summary = reviewedDiagnosis(result, secrets);
 	if (result.success || !result.runId) return summary;
 	try {
 		const details = await c.scenarios.getRunDetails(scenarioId, result.runId, {
 			projectKey: options.projectKey,
-		},);
-		const { diagnosis, } = await locateRunFailure(c, details, {
+		});
+		const { diagnosis } = await locateRunFailure(c, details, {
 			projectKey: options.projectKey,
 			scenarioId,
 			runId: result.runId,
 			secrets,
-		},);
-		return { ...summary, ...reviewedDiagnosis(diagnosis, secrets,), };
+		});
+		return { ...summary, ...reviewedDiagnosis(diagnosis, secrets) };
 	} catch {
 		return summary;
 	}
 }
 
-function projectKeyArgs(projectKey: string | undefined,): string[] {
-	return projectKey === undefined ? [] : ["--project-key", projectKey,];
+function projectKeyArgs(projectKey: string | undefined): string[] {
+	return projectKey === undefined ? [] : ["--project-key", projectKey];
 }
 
 /** `scenario run` result: the trigger fire, with the explicit pointer to the scenario run it will start. */
@@ -119,7 +118,7 @@ function triggerRunResult(
 		hint: fire.cancelled
 			? "DSS cancelled this trigger fire: the scenario was already running (or another fire replaced it), so no scenario run exists for this triggerRunId."
 			: "triggerRunId identifies this trigger firing, not a scenario run: get-run and log need the scenario run id that get-run-for-trigger returns (or use --wait).",
-		next: scenarioTrackingReads(scenarioId, fire, projectKey,),
+		next: scenarioTrackingReads(scenarioId, fire, projectKey),
 	};
 }
 
@@ -133,45 +132,42 @@ function triggerRunStateResult(
 		...state,
 		...(state.cancelled
 			? {
-				hint:
-					"DSS cancelled this trigger fire (the scenario was already running, or another fire replaced it); no scenario run will exist.",
-			}
+					hint: "DSS cancelled this trigger fire (the scenario was already running, or another fire replaced it); no scenario run will exist.",
+				}
 			: {}),
-		next: scenarioTrackingReads(scenarioId, state, projectKey,),
+		next: scenarioTrackingReads(scenarioId, state, projectKey),
 	};
 }
 
 /** Share input validation across the two run commands, their plans and their dry runs. */
-export function scenarioRunOptions(
-	flags: Record<string, string | boolean>,
-	preview: boolean,
-) {
+export function scenarioRunOptions(flags: Record<string, string | boolean>, preview: boolean) {
 	const file = flags["params-file"];
 	if (flags["params"] !== undefined && file !== undefined) {
-		throw new UsageError("Pass --params or --params-file, not both.",);
+		throw new UsageError("Pass --params or --params-file, not both.");
 	}
-	const params = typeof file === "string"
-		? parseJsonObject(readInputText(file, "--params-file",), "--params-file",)
-		: json(flags["params"], "--params",);
+	const params =
+		typeof file === "string"
+			? parseJsonObject(readInputText(file, "--params-file"), "--params-file")
+			: json(flags["params"], "--params");
 	// Live calls validate at the SDK boundary, before the POST.
-	if (preview) validateScenarioRunParams(params,);
-	const timeoutMs = num(flags["timeout"], "--timeout",);
-	const pollIntervalMs = num(flags["poll-interval"], "--poll-interval",);
+	if (preview) validateScenarioRunParams(params);
+	const timeoutMs = num(flags["timeout"], "--timeout");
+	const pollIntervalMs = num(flags["poll-interval"], "--poll-interval");
 	if (timeoutMs !== undefined && timeoutMs < 0) {
-		throw new UsageError("--timeout must be non-negative.", "invalid_flag_value",);
+		throw new UsageError("--timeout must be non-negative.", "invalid_flag_value");
 	}
 	if (pollIntervalMs !== undefined && pollIntervalMs < 1) {
-		throw new UsageError("--poll-interval must be at least 1 ms.", "invalid_flag_value",);
+		throw new UsageError("--poll-interval must be at least 1 ms.", "invalid_flag_value");
 	}
-	return { params, timeoutMs, pollIntervalMs, };
+	return { params, timeoutMs, pollIntervalMs };
 }
 
 /** The trigger `trigger-add` appends: a raw `--data` object, or a schedule built from the --frequency flags. */
 export function scenarioTriggerFromFlags(
 	flags: Record<string, string | boolean>,
 ): Record<string, unknown> {
-	const usage = commandUsage("scenario", "trigger-add",);
-	const raw = jsonInput(flags,);
+	const usage = commandUsage("scenario", "trigger-add");
+	const raw = jsonInput(flags);
 	if (raw !== undefined) {
 		if (flags["frequency"] !== undefined) {
 			throw new UsageError(
@@ -180,41 +176,41 @@ export function scenarioTriggerFromFlags(
 		}
 		return raw;
 	}
-	const frequency = SCENARIO_TRIGGER_FREQUENCIES.find((candidate,) =>
-		candidate === flags["frequency"],
+	const frequency = SCENARIO_TRIGGER_FREQUENCIES.find(
+		(candidate) => candidate === flags["frequency"],
 	);
 	if (frequency === undefined) {
 		throw new UsageError(
-			`--frequency ${
-				SCENARIO_TRIGGER_FREQUENCIES.join("|",)
-			} (or a raw trigger via --data) is required. Usage: ${usage}`,
+			`--frequency ${SCENARIO_TRIGGER_FREQUENCIES.join(
+				"|",
+			)} (or a raw trigger via --data) is required. Usage: ${usage}`,
 		);
 	}
-	const text = (name: string,) => typeof flags[name] === "string" ? flags[name] : undefined;
+	const text = (name: string) => (typeof flags[name] === "string" ? flags[name] : undefined);
 	return temporalTrigger({
 		frequency,
-		every: num(flags["every"], "--every",),
-		hour: num(flags["hour"], "--hour",),
-		minute: num(flags["minute"], "--minute",),
-		days: flags["days"] === undefined ? undefined : splitCsvFlag(flags["days"],),
-		dayOfMonth: num(flags["day-of-month"], "--day-of-month",),
-		runOn: text("run-on",),
-		startDate: text("start-date",),
-		timezone: text("timezone",),
-		name: text("name",),
-		active: parseBooleanOption(flags["active"], "--active",),
-	},);
+		every: num(flags["every"], "--every"),
+		hour: num(flags["hour"], "--hour"),
+		minute: num(flags["minute"], "--minute"),
+		days: flags["days"] === undefined ? undefined : splitCsvFlag(flags["days"]),
+		dayOfMonth: num(flags["day-of-month"], "--day-of-month"),
+		runOn: text("run-on"),
+		startDate: text("start-date"),
+		timezone: text("timezone"),
+		name: text("name"),
+		active: parseBooleanOption(flags["active"], "--active"),
+	});
 }
 
 /** The reporter `reporter-add` appends: a raw `--data` object, or a mail reporter built from the --channel flags. */
 export function scenarioReporterFromFlags(
 	flags: Record<string, string | boolean>,
 ): Record<string, unknown> {
-	const usage = commandUsage("scenario", "reporter-add",);
-	const raw = jsonInput(flags,);
-	const mailFlags = ["channel", "recipient", "subject", "message", "condition", "phase",];
+	const usage = commandUsage("scenario", "reporter-add");
+	const raw = jsonInput(flags);
+	const mailFlags = ["channel", "recipient", "subject", "message", "condition", "phase"];
 	if (raw !== undefined) {
-		const clash = mailFlags.find((name,) => flags[name] !== undefined,);
+		const clash = mailFlags.find((name) => flags[name] !== undefined);
 		if (clash !== undefined) {
 			throw new UsageError(
 				`--${clash} builds a mail reporter; pass it or --data/--data-file/--stdin, not both. Usage: ${usage}`,
@@ -222,34 +218,35 @@ export function scenarioReporterFromFlags(
 		}
 		return raw;
 	}
-	const text = (name: string,) => typeof flags[name] === "string" ? flags[name] : undefined;
-	const [channel, recipient, subject, message,] = ["channel", "recipient", "subject", "message",]
-		.map((name,) => {
-			const value = text(name,);
+	const text = (name: string) => (typeof flags[name] === "string" ? flags[name] : undefined);
+	const [channel, recipient, subject, message] = ["channel", "recipient", "subject", "message"].map(
+		(name) => {
+			const value = text(name);
 			if (value === undefined) {
 				throw new UsageError(
 					`--${name} is required (or pass a raw reporter via --data). Usage: ${usage}`,
 				);
 			}
 			return value;
-		},);
+		},
+	);
 	return mailReporter({
 		channel,
 		recipient,
 		subject,
 		message,
-		condition: text("condition",),
-		phase: text("phase",),
-		name: text("name",),
-		active: parseBooleanOption(flags["active"], "--active",),
-	},);
+		condition: text("condition"),
+		phase: text("phase"),
+		name: text("name"),
+		active: parseBooleanOption(flags["active"], "--active"),
+	});
 }
 
 /** Reporter reduced to what a list needs: identity, phase, condition, channel, recipient, subject. */
-function compactReporter(reporter: unknown, index: number,) {
-	const fields = asRecord(reporter,);
-	const messaging = asRecord(fields?.["messaging"],);
-	const configuration = asRecord(messaging?.["configuration"],);
+function compactReporter(reporter: unknown, index: number) {
+	const fields = asRecord(reporter);
+	const messaging = asRecord(fields?.["messaging"]);
+	const configuration = asRecord(messaging?.["configuration"]);
 	return {
 		index,
 		id: fields?.["id"],
@@ -274,33 +271,33 @@ async function addScenarioItem(
 ) {
 	const projectKey = flags["project-key"] as string | undefined;
 	const listAction = `${kind}-list`;
-	if (executionMode(flags,).dryRun) {
-		const items = await c.scenarios.listItems(kind, scenarioId, { projectKey, },);
+	if (executionMode(flags).dryRun) {
+		const items = await c.scenarios.listItems(kind, scenarioId, { projectKey });
 		return {
 			dryRun: true,
 			action: `${kind}-add`,
 			resource: "scenario",
 			id: scenarioId,
-			[kind]: sanitizeMessagingChannelSecrets(item,),
+			[kind]: sanitizeMessagingChannelSecrets(item),
 			index: items.length,
 			count: items.length + 1,
 		};
 	}
 	// A raw reporter can carry a webhook URL or token that DSS may echo back in an error.
-	const secrets = messagingChannelSecretsFromBody(item,);
-	const result = await c.scenarios.addItem(kind, scenarioId, item, { projectKey, },).catch(
-		(error: unknown,) => {
-			throw sanitizeMessagingChannelError(error, secrets,);
-		},
-	);
+	const secrets = messagingChannelSecretsFromBody(item);
+	const result = await c.scenarios
+		.addItem(kind, scenarioId, item, { projectKey })
+		.catch((error: unknown) => {
+			throw sanitizeMessagingChannelError(error, secrets);
+		});
 	return {
 		added: kind,
 		resource: "scenario",
 		id: scenarioId,
 		index: result.index,
-		[kind]: sanitizeMessagingChannelSecrets(result.item,),
+		[kind]: sanitizeMessagingChannelSecrets(result.item),
 		count: result.count,
-		next: [["dss", "scenario", listAction, scenarioId, ...projectKeyArgs(projectKey,),],],
+		next: [["dss", "scenario", listAction, scenarioId, ...projectKeyArgs(projectKey)]],
 	};
 }
 
@@ -313,54 +310,54 @@ async function removeScenarioItem(
 ) {
 	const projectKey = flags["project-key"] as string | undefined;
 	const selector = {
-		index: num(flags["index"], "--index",),
+		index: num(flags["index"], "--index"),
 		name: flags["name"] as string | undefined,
 	};
-	if (executionMode(flags,).dryRun) {
-		const items = await c.scenarios.listItems(kind, scenarioId, { projectKey, },);
-		const index = selectScenarioListIndex(items, selector, kind,);
+	if (executionMode(flags).dryRun) {
+		const items = await c.scenarios.listItems(kind, scenarioId, { projectKey });
+		const index = selectScenarioListIndex(items, selector, kind);
 		return {
 			dryRun: true,
 			action: `${kind}-remove`,
 			resource: "scenario",
 			id: scenarioId,
 			index,
-			[kind]: sanitizeMessagingChannelSecrets(items[index],),
+			[kind]: sanitizeMessagingChannelSecrets(items[index]),
 			count: items.length - 1,
 		};
 	}
-	const result = await c.scenarios.removeItem(kind, scenarioId, selector, { projectKey, },);
+	const result = await c.scenarios.removeItem(kind, scenarioId, selector, { projectKey });
 	return {
 		removed: kind,
 		resource: "scenario",
 		id: scenarioId,
 		index: result.index,
-		[kind]: sanitizeMessagingChannelSecrets(result.item,),
+		[kind]: sanitizeMessagingChannelSecrets(result.item),
 		count: result.count,
 	};
 }
 
 export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario", {
 	list: {
-		handler: (c, _a, f,) => c.scenarios.list(f["project-key"] as string | undefined,),
+		handler: (c, _a, f) => c.scenarios.list(f["project-key"] as string | undefined),
 		description: "List all scenarios in a project.",
-		examples: ["dss scenario list",],
+		examples: ["dss scenario list"],
 	},
 	get: {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "get",),);
-			return c.scenarios.get(a[0], { projectKey: f["project-key"] as string | undefined, },);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "get"));
+			return c.scenarios.get(a[0], { projectKey: f["project-key"] as string | undefined });
 		},
 		description:
 			"Get raw scenario definition. For step-based scenario edits, patch params.steps; rawParams.params is DSS echo data.",
-		examples: ["dss scenario get my_scenario",],
+		examples: ["dss scenario get my_scenario"],
 	},
 	run: {
-		handler: async (c, a, f, secrets = [],) => {
-			requireArgs(a, 1, commandUsage("scenario", "run",),);
+		handler: async (c, a, f, secrets = []) => {
+			requireArgs(a, 1, commandUsage("scenario", "run"));
 			const pk = f["project-key"] as string | undefined;
-			const { dryRun, } = executionMode(f,);
-			const { params, ...options } = scenarioRunOptions(f, dryRun,);
+			const { dryRun } = executionMode(f);
+			const { params, ...options } = scenarioRunOptions(f, dryRun);
 			if (dryRun) {
 				return {
 					dryRun: true,
@@ -368,19 +365,15 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 					resource: "scenario",
 					id: a[0],
 					...options,
-					...(params === undefined ? {} : { params, }),
-					endpoint: encodedProjectEndpoint(
-						c,
-						pk,
-						`/scenarios/${encodeURIComponent(a[0],)}/run/`,
-					),
+					...(params === undefined ? {} : { params }),
+					endpoint: encodedProjectEndpoint(c, pk, `/scenarios/${encodeURIComponent(a[0])}/run/`),
 					method: "POST",
 				};
 			}
 			if (f["wait"] === true) {
-				return runAndWaitWithFailure(c, a[0], { ...options, params, projectKey: pk, }, secrets,);
+				return runAndWaitWithFailure(c, a[0], { ...options, params, projectKey: pk }, secrets);
 			}
-			return triggerRunResult(await c.scenarios.run(a[0], { params, projectKey: pk, },), a[0], pk,);
+			return triggerRunResult(await c.scenarios.run(a[0], { params, projectKey: pk }), a[0], pk);
 		},
 		description:
 			"Trigger a scenario; --wait waits for it. --params JSON/--params-file PATH reject null object fields DSS would drop. Without --wait, resolve triggerRunId via get-run-for-trigger (see `next`); it is NOT a scenario run id. A cancelled fire starts no run.",
@@ -391,11 +384,11 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"run-and-wait": {
-		handler: async (c, a, f, secrets = [],) => {
-			requireArgs(a, 1, commandUsage("scenario", "run-and-wait",),);
+		handler: async (c, a, f, secrets = []) => {
+			requireArgs(a, 1, commandUsage("scenario", "run-and-wait"));
 			const pk = f["project-key"] as string | undefined;
-			const { dryRun, } = executionMode(f,);
-			const { params, ...options } = scenarioRunOptions(f, dryRun,);
+			const { dryRun } = executionMode(f);
+			const { params, ...options } = scenarioRunOptions(f, dryRun);
 			if (dryRun) {
 				return {
 					dryRun: true,
@@ -403,16 +396,12 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 					resource: "scenario",
 					id: a[0],
 					...options,
-					...(params === undefined ? {} : { params, }),
-					endpoint: encodedProjectEndpoint(
-						c,
-						pk,
-						`/scenarios/${encodeURIComponent(a[0],)}/run/`,
-					),
+					...(params === undefined ? {} : { params }),
+					endpoint: encodedProjectEndpoint(c, pk, `/scenarios/${encodeURIComponent(a[0])}/run/`),
 					method: "POST",
 				};
 			}
-			return runAndWaitWithFailure(c, a[0], { ...options, params, projectKey: pk, }, secrets,);
+			return runAndWaitWithFailure(c, a[0], { ...options, params, projectKey: pk }, secrets);
 		},
 		description:
 			"Run a scenario and wait (--params JSON / --params-file PATH; DSS drops null object fields, so omit them). CANCELLED (exit 4) means no run started. TIMEOUT stops waiting, not the execution. Follow `next` before retrying.",
@@ -423,56 +412,56 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	status: {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "status",),);
-			return c.scenarios.status(a[0], f["project-key"] as string | undefined,);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "status"));
+			return c.scenarios.status(a[0], f["project-key"] as string | undefined);
 		},
 		description: "Get the current run status of a scenario.",
-		examples: ["dss scenario status my_scenario",],
+		examples: ["dss scenario status my_scenario"],
 	},
 	delete: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "delete",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "delete"));
 			const pk = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun || f["if-exists"] === true) {
-				const current = await readIfExists(() => c.scenarios.get(a[0], { projectKey: pk, },),);
-				if (!current) return skipResult("scenario", a[0], "missing",);
-				if (executionMode(f,).dryRun) {
-					return { dryRun: true, action: "delete", resource: "scenario", id: a[0], current, };
+			if (executionMode(f).dryRun || f["if-exists"] === true) {
+				const current = await readIfExists(() => c.scenarios.get(a[0], { projectKey: pk }));
+				if (!current) return skipResult("scenario", a[0], "missing");
+				if (executionMode(f).dryRun) {
+					return { dryRun: true, action: "delete", resource: "scenario", id: a[0], current };
 				}
 			}
-			await c.scenarios.delete(a[0], pk,);
-			return { deleted: a[0], resource: "scenario", };
+			await c.scenarios.delete(a[0], pk);
+			return { deleted: a[0], resource: "scenario" };
 		},
 		description: "Delete a scenario.",
-		examples: ["dss scenario delete my_scenario", "dss scenario delete my_scenario --if-exists",],
+		examples: ["dss scenario delete my_scenario", "dss scenario delete my_scenario --if-exists"],
 	},
 	create: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 2, commandUsage("scenario", "create",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 2, commandUsage("scenario", "create"));
 			const pk = f["project-key"] as string | undefined;
-			const data = jsonInput(f,);
+			const data = jsonInput(f);
 			const payload = {
 				scenarioId: a[0],
 				name: a[1],
 				scenarioType: f["type"] as "step_based" | "custom_python" | undefined,
 				projectKey: pk,
-				...(data === undefined ? {} : { data, }),
+				...(data === undefined ? {} : { data }),
 			};
-			if (f["if-not-exists"] === true || executionMode(f,).dryRun) {
-				const list = await c.scenarios.list(pk,);
-				const existing = list.find((s,) => s.id === a[0],);
-				if (existing && f["if-not-exists"] === true && !executionMode(f,).dryRun) {
-					return skipResult("scenario", a[0], "exists", { current: existing, },);
+			if (f["if-not-exists"] === true || executionMode(f).dryRun) {
+				const list = await c.scenarios.list(pk);
+				const existing = list.find((s) => s.id === a[0]);
+				if (existing && f["if-not-exists"] === true && !executionMode(f).dryRun) {
+					return skipResult("scenario", a[0], "exists", { current: existing });
 				}
-				if (executionMode(f,).dryRun) {
+				if (executionMode(f).dryRun) {
 					return {
 						dryRun: true,
 						action: "create",
 						resource: "scenario",
 						id: a[0],
 						payload,
-						...(existing ? { current: existing, } : {}),
+						...(existing ? { current: existing } : {}),
 					};
 				}
 			}
@@ -480,8 +469,8 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 				scenarioType: payload.scenarioType,
 				data,
 				projectKey: pk,
-			},);
-			return { created: a[0], name: a[1], resource: "scenario", };
+			});
+			return { created: a[0], name: a[1], resource: "scenario" };
 		},
 		description:
 			"Create a new scenario. --data/--data-file/--stdin merge extra top-level fields into the create body (e.g. triggers, reporters, params.steps, runAsUser).",
@@ -492,19 +481,19 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	update: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "update",),);
-			const data = jsonInput(f,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "update"));
+			const data = jsonInput(f);
 			if (data === undefined) {
 				throw new UsageError(
-					`--data, --data-file, or --stdin is required. Usage: ${commandUsage("scenario", "update",)}`,
+					`--data, --data-file, or --stdin is required. Usage: ${commandUsage("scenario", "update")}`,
 				);
 			}
 			const pk = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
-				const current = await c.scenarios.get(a[0], { projectKey: pk, },);
-				const { scenarioUpdatePreview, } = await import("../../resources/scenarios.js");
-				const preview = scenarioUpdatePreview(current, data,);
+			if (executionMode(f).dryRun) {
+				const current = await c.scenarios.get(a[0], { projectKey: pk });
+				const { scenarioUpdatePreview } = await import("../../resources/scenarios.js");
+				const preview = scenarioUpdatePreview(current, data);
 				return {
 					dryRun: true,
 					action: "update",
@@ -519,7 +508,7 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 					next: preview.next,
 				};
 			}
-			const result = await c.scenarios.update(a[0], data, pk,);
+			const result = await c.scenarios.update(a[0], data, pk);
 			return {
 				updated: a[0],
 				resource: "scenario",
@@ -527,7 +516,7 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 				changed: result.changes.length > 0,
 				canonicalEditableFields: result.canonicalEditableFields,
 				normalization: result.normalization,
-				...(result.normalization.length > 0 ? { normalizedData: result.normalizedData, } : {}),
+				...(result.normalization.length > 0 ? { normalizedData: result.normalizedData } : {}),
 				changes: result.changes,
 				unchangedPaths: result.unchangedPaths,
 			};
@@ -540,38 +529,34 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	abort: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "abort",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "abort"));
 			const pk = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "abort",
 					resource: "scenario",
 					id: a[0],
-					endpoint: encodedProjectEndpoint(
-						c,
-						pk,
-						`/scenarios/${encodeURIComponent(a[0],)}/abort`,
-					),
+					endpoint: encodedProjectEndpoint(c, pk, `/scenarios/${encodeURIComponent(a[0])}/abort`),
 					method: "POST",
 				};
 			}
-			await c.scenarios.abort(a[0], pk,);
-			return { aborted: a[0], resource: "scenario", };
+			await c.scenarios.abort(a[0], pk);
+			return { aborted: a[0], resource: "scenario" };
 		},
 		description:
 			"Abort a running scenario. Returns when DSS accepts the abort; the scenario may take time to stop.",
-		examples: ["dss scenario abort my_scenario",],
+		examples: ["dss scenario abort my_scenario"],
 	},
 	"last-runs": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "last-runs",),);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "last-runs"));
 			return c.scenarios.getLastRuns(a[0], {
-				limit: num(f["limit"], "--limit",),
+				limit: num(f["limit"], "--limit"),
 				onlyFinished: f["only-finished"] === true,
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 		},
 		description:
 			"List recent runs newest first (id, outcome, timing, trigger, failure; --full for DSS objects). --only-finished uses the DSS filter, which can hide FAILED and ABORTED runs. Omit it when diagnosing failures.",
@@ -581,24 +566,24 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"get-run": {
-		handler: async (c, a, f, secrets = [],) => {
-			requireArgs(a, 1, commandUsage("scenario", "get-run",),);
+		handler: async (c, a, f, secrets = []) => {
+			requireArgs(a, 1, commandUsage("scenario", "get-run"));
 			const projectKey = f["project-key"] as string | undefined;
-			const runId = a.length > 1 ? a[1] : await latestRunId(c, a[0], projectKey,);
-			const details = await c.scenarios.getRunDetails(a[0], runId, { projectKey, },);
+			const runId = a.length > 1 ? a[1] : await latestRunId(c, a[0], projectKey);
+			const details = await c.scenarios.getRunDetails(a[0], runId, { projectKey });
 			if (f["full"] === true || typeof f["fields"] === "string") return details;
 			// Only read related jobs, recipes or nested runs for a failed run.
 			// The shaped object has no `scenarioRun`, so the dispatcher's shaping passes it through.
-			const shaped = asRecord(shapeCommandResult("scenario", "get-run", details, f,),);
-			if (!shaped?.["failure"]) return reviewedDiagnosis(shaped ?? details, secrets,);
-			const { diagnosis, } = await locateRunFailure(c, details, {
+			const shaped = asRecord(shapeCommandResult("scenario", "get-run", details, f));
+			if (!shaped?.["failure"]) return reviewedDiagnosis(shaped ?? details, secrets);
+			const { diagnosis } = await locateRunFailure(c, details, {
 				projectKey,
 				scenarioId: a[0],
 				runId,
 				secrets,
-			},);
+			});
 			const { next: _plainNext, ...run } = shaped;
-			return reviewedDiagnosis({ ...run, ...diagnosis, }, secrets,);
+			return reviewedDiagnosis({ ...run, ...diagnosis }, secrets);
 		},
 		description:
 			"Get a run (latest by default): outcome, timing, trigger, steps and jobs. On failure, identify the recipe, child run or notebook and its cause when available. `next` fills evidence gaps, `optionalNext` digs deeper. --full: raw DSS report. Missing runs return not_found.",
@@ -608,19 +593,19 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	log: {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 2, commandUsage("scenario", "log",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 2, commandUsage("scenario", "log"));
 			const result = await c.scenarios.getRunLog(a[0], a[1], {
 				stepId: f["step-id"] as string | undefined,
-				maxLogBytes: num(f["max-log-bytes"], "--max-log-bytes",),
+				maxLogBytes: num(f["max-log-bytes"], "--max-log-bytes"),
 				projectKey: f["project-key"] as string | undefined,
-			},);
-			const outputFile = (f["output"] as string | undefined)
-				?? (f["output-file"] as string | undefined);
+			});
+			const outputFile =
+				(f["output"] as string | undefined) ?? (f["output-file"] as string | undefined);
 			if (outputFile) {
-				const outputPath = resolve(outputFile,);
-				await Bun.write(outputPath, result.text,);
-				return { path: outputPath, truncated: result.truncated, };
+				const outputPath = resolve(outputFile);
+				await Bun.write(outputPath, result.text);
+				return { path: outputPath, truncated: result.truncated };
 			}
 			return result.text;
 		},
@@ -632,46 +617,39 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"payload-get": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "payload-get",),);
-			return c.scenarios.getPayload(a[0], { projectKey: f["project-key"] as string | undefined, },);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "payload-get"));
+			return c.scenarios.getPayload(a[0], { projectKey: f["project-key"] as string | undefined });
 		},
 		description: "Get the payload of a custom scenario (e.g. its Python script).",
-		examples: ["dss scenario payload-get my_custom_scenario",],
+		examples: ["dss scenario payload-get my_custom_scenario"],
 	},
 	"payload-set": {
-		handler: async (c, a, f,) => {
-			requireArgs(
-				a,
-				1,
-				commandUsage("scenario", "payload-set",),
-			);
-			const payload = jsonInput(f,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "payload-set"));
+			const payload = jsonInput(f);
 			if (payload === undefined) {
 				throw new UsageError(
-					`--data, --data-file, or --stdin is required. Usage: ${
-						commandUsage("scenario", "payload-set",)
-					}`,
+					`--data, --data-file, or --stdin is required. Usage: ${commandUsage(
+						"scenario",
+						"payload-set",
+					)}`,
 				);
 			}
 			const pk = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "payload-set",
 					resource: "scenario",
 					id: a[0],
 					payload,
-					endpoint: encodedProjectEndpoint(
-						c,
-						pk,
-						`/scenarios/${encodeURIComponent(a[0],)}/payload`,
-					),
+					endpoint: encodedProjectEndpoint(c, pk, `/scenarios/${encodeURIComponent(a[0])}/payload`),
 					method: "PUT",
 				};
 			}
-			await c.scenarios.setPayload(a[0], payload, { projectKey: pk, },);
-			return { updated: a[0], resource: "scenario", part: "payload", };
+			await c.scenarios.setPayload(a[0], payload, { projectKey: pk });
+			return { updated: a[0], resource: "scenario", part: "payload" };
 		},
 		description: "Update the payload of a custom scenario (e.g. replace its Python script).",
 		examples: [
@@ -680,27 +658,27 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"active-set": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 2, commandUsage("scenario", "active-set",),);
-			const active = parseBooleanOption(a[1], "active",);
+		handler: async (c, a, f) => {
+			requireArgs(a, 2, commandUsage("scenario", "active-set"));
+			const active = parseBooleanOption(a[1], "active");
 			if (active === undefined) {
 				throw new UsageError(
-					`active must be 'true' or 'false'. Usage: ${commandUsage("scenario", "active-set",)}`,
+					`active must be 'true' or 'false'. Usage: ${commandUsage("scenario", "active-set")}`,
 				);
 			}
 			const pk = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
+			if (executionMode(f).dryRun) {
 				return {
 					dryRun: true,
 					action: "active-set",
 					resource: "scenario",
 					id: a[0],
 					active,
-					endpoint: encodedProjectEndpoint(c, pk, `/scenarios/${encodeURIComponent(a[0],)}/light`,),
+					endpoint: encodedProjectEndpoint(c, pk, `/scenarios/${encodeURIComponent(a[0])}/light`),
 					method: "PUT",
 				};
 			}
-			return c.scenarios.setActive(a[0], active, { projectKey: pk, },);
+			return c.scenarios.setActive(a[0], active, { projectKey: pk });
 		},
 		description:
 			"Activate or deactivate a scenario (light update; deactivated scenarios ignore triggers).",
@@ -710,52 +688,52 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"get-run-for-trigger": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 2, commandUsage("scenario", "get-run-for-trigger",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 2, commandUsage("scenario", "get-run-for-trigger"));
 			const pk = f["project-key"] as string | undefined;
 			const state = await c.scenarios.getRunForTrigger(a[0], a[1], {
 				triggerId: f["trigger-id"] as string | undefined,
 				projectKey: pk,
-			},);
-			return triggerRunStateResult(state, a[0], pk,);
+			});
+			return triggerRunStateResult(state, a[0], pk);
 		},
 		description:
 			"Resolve a trigger run (the triggerRunId `scenario run` returns) to its scenario run: state PENDING (no run yet; repeat), RUNNING, FINISHED (outcome), or CANCELLED (DSS cancelled the fire because the scenario was already running; no run will exist). `runId` is what get-run and log take.",
-		examples: ["dss scenario get-run-for-trigger my_scenario 2024-09-01-01-02-03-123",],
+		examples: ["dss scenario get-run-for-trigger my_scenario 2024-09-01-01-02-03-123"],
 	},
 	"runs-by-date": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "runs-by-date",),);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "runs-by-date"));
 			const from = f["from"];
 			if (typeof from !== "string") {
 				throw new UsageError(
-					`--from is required. Usage: ${commandUsage("scenario", "runs-by-date",)}`,
+					`--from is required. Usage: ${commandUsage("scenario", "runs-by-date")}`,
 				);
 			}
 			return c.scenarios.getRunsByDate(a[0], {
 				from,
 				to: f["to"] as string | undefined,
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 		},
 		description:
 			"List the runs of a scenario that started from --from (inclusive) to --to (exclusive: DSS compares the start of that day, so --from D --to D is empty), each YYYY-MM-DD or an ISO date-time (time dropped). --to defaults to tomorrow, i.e. up to now. Compact like last-runs; --full returns the DSS run objects.",
-		examples: ["dss scenario runs-by-date my_scenario --from 2026-10-01 --to 2026-10-31",],
+		examples: ["dss scenario runs-by-date my_scenario --from 2026-10-01 --to 2026-10-31"],
 	},
 	"run-report": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 2, commandUsage("scenario", "run-report",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 2, commandUsage("scenario", "run-report"));
 			const result = await c.scenarios.getRunReport(a[0], a[1], {
 				stepId: f["step-id"] as string | undefined,
-				maxBytes: num(f["max-bytes"], "--max-bytes",),
+				maxBytes: num(f["max-bytes"], "--max-bytes"),
 				projectKey: f["project-key"] as string | undefined,
-			},);
-			const outputFile = (f["output"] as string | undefined)
-				?? (f["output-file"] as string | undefined);
+			});
+			const outputFile =
+				(f["output"] as string | undefined) ?? (f["output-file"] as string | undefined);
 			if (outputFile) {
-				const outputPath = resolve(outputFile,);
-				await Bun.write(outputPath, result.text,);
-				return { path: outputPath, truncated: result.truncated, };
+				const outputPath = resolve(outputFile);
+				await Bun.write(outputPath, result.text);
+				return { path: outputPath, truncated: result.truncated };
 			}
 			return result.text;
 		},
@@ -767,21 +745,21 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"trigger-list": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "trigger-list",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "trigger-list"));
 			const triggers = await c.scenarios.listItems("trigger", a[0], {
 				projectKey: f["project-key"] as string | undefined,
-			},);
-			return triggers.map((trigger, index,) => ({ index, ...asRecord(trigger,), }),);
+			});
+			return triggers.map((trigger, index) => ({ index, ...asRecord(trigger) }));
 		},
 		description:
 			"List the automatic triggers of a scenario with their 0-based index (the --index of trigger-remove). Triggers only fire while the scenario is active (scenario active-set).",
-		examples: ["dss scenario trigger-list my_scenario",],
+		examples: ["dss scenario trigger-list my_scenario"],
 	},
 	"trigger-add": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "trigger-add",),);
-			return addScenarioItem(c, "trigger", a[0], scenarioTriggerFromFlags(f,), f,);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "trigger-add"));
+			return addScenarioItem(c, "trigger", a[0], scenarioTriggerFromFlags(f), f);
 		},
 		description:
 			"Append a trigger, keeping the others. Schedule: --frequency (dataikuapi builders) with --every, --hour, --minute, --days (weekly), --day-of-month/--run-on (monthly), --start-date, --timezone (default SERVER), --name, --active. Other trigger types: JSON via --data.",
@@ -793,9 +771,9 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"trigger-remove": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "trigger-remove",),);
-			return removeScenarioItem(c, "trigger", a[0], f,);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "trigger-remove"));
+			return removeScenarioItem(c, "trigger", a[0], f);
 		},
 		description:
 			"Remove one trigger, selected by --index (from trigger-list) or --name, keeping the others.",
@@ -805,42 +783,41 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"reporter-list": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "reporter-list",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "reporter-list"));
 			const reporters = await c.scenarios.listItems("reporter", a[0], {
 				projectKey: f["project-key"] as string | undefined,
-			},);
+			});
 			// Channel credentials live on the channel, but reporters of other types may carry their own.
-			return reporters.map((reporter, index,) =>
+			return reporters.map((reporter, index) =>
 				f["full"] === true
-					? { index, ...asRecord(sanitizeMessagingChannelSecrets(reporter,),), }
-					: compactReporter(reporter, index,),
+					? { index, ...asRecord(sanitizeMessagingChannelSecrets(reporter)) }
+					: compactReporter(reporter, index),
 			);
 		},
 		description:
 			"List the reporters (notifications) of a scenario with their 0-based index: id, phase, active, channel, recipient, subject (compact by default; --full returns the DSS objects with credential-looking values redacted).",
-		examples: ["dss scenario reporter-list my_scenario",],
+		examples: ["dss scenario reporter-list my_scenario"],
 	},
 	"reporter-add": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "reporter-add",),);
-			const reporter = scenarioReporterFromFlags(f,);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "reporter-add"));
+			const reporter = scenarioReporterFromFlags(f);
 			// DSS saves a reporter with any channel id; an unknown one never sends. Warn, don't fail:
 			// a channel may be hidden from this key yet usable by the scenario's run-as user.
 			const channel = f["channel"];
 			if (typeof channel === "string") {
-				const known = (await c.messagingChannels.list()).map((entry,) => entry.id,);
-				if (!known.includes(channel,)) {
+				const known = (await c.messagingChannels.list()).map((entry) => entry.id);
+				if (!known.includes(channel)) {
 					enqueueCliWarning({
 						code: "reporter_channel_unknown",
 						channel,
 						knownChannels: known,
-						hint:
-							"No messaging channel with this id is visible: the reporter will not send. Check `dss messaging-channel list`.",
-					},);
+						hint: "No messaging channel with this id is visible: the reporter will not send. Check `dss messaging-channel list`.",
+					});
 				}
 			}
-			return addScenarioItem(c, "reporter", a[0], reporter, f,);
+			return addScenarioItem(c, "reporter", a[0], reporter, f);
 		},
 		description:
 			"Append a reporter, keeping the others. Mail: --channel ID (messaging-channel list), --recipient, --subject, --message (required), --condition EXPR, --phase START|END (default END). Slack, Teams and other channel types: pass the reporter JSON with --data.",
@@ -850,30 +827,31 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 		],
 	},
 	"reporter-remove": {
-		handler: (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "reporter-remove",),);
-			return removeScenarioItem(c, "reporter", a[0], f,);
+		handler: (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "reporter-remove"));
+			return removeScenarioItem(c, "reporter", a[0], f);
 		},
 		description:
 			"Remove one reporter, selected by --index (from reporter-list) or --name, keeping the others.",
-		examples: ["dss scenario reporter-remove my_scenario --index 0",],
+		examples: ["dss scenario reporter-remove my_scenario --index 0"],
 	},
 	"run-as-set": {
-		handler: async (c, a, f,) => {
-			requireArgs(a, 1, commandUsage("scenario", "run-as-set",),);
+		handler: async (c, a, f) => {
+			requireArgs(a, 1, commandUsage("scenario", "run-as-set"));
 			const user = f["user"];
 			const clear = f["clear"] === true;
 			if ((typeof user === "string") === clear) {
 				throw new UsageError(
-					`Pass exactly one of --user LOGIN or --clear. Usage: ${
-						commandUsage("scenario", "run-as-set",)
-					}`,
+					`Pass exactly one of --user LOGIN or --clear. Usage: ${commandUsage(
+						"scenario",
+						"run-as-set",
+					)}`,
 				);
 			}
 			const runAsUser = typeof user === "string" ? user : null;
 			const pk = f["project-key"] as string | undefined;
-			if (executionMode(f,).dryRun) {
-				const current = asRecord(await c.scenarios.get(a[0], { projectKey: pk, },),);
+			if (executionMode(f).dryRun) {
+				const current = asRecord(await c.scenarios.get(a[0], { projectKey: pk }));
 				return {
 					dryRun: true,
 					action: "run-as-set",
@@ -881,11 +859,11 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 					id: a[0],
 					runAsUser,
 					currentRunAsUser: current?.["runAsUser"] ?? null,
-					endpoint: encodedProjectEndpoint(c, pk, `/scenarios/${encodeURIComponent(a[0],)}/`,),
+					endpoint: encodedProjectEndpoint(c, pk, `/scenarios/${encodeURIComponent(a[0])}/`),
 					method: "PUT",
 				};
 			}
-			const result = await c.scenarios.setRunAs(a[0], runAsUser, { projectKey: pk, },);
+			const result = await c.scenarios.setRunAs(a[0], runAsUser, { projectKey: pk });
 			return {
 				updated: a[0],
 				resource: "scenario",
@@ -894,7 +872,7 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 				effectiveRunAs: result.effectiveRunAs,
 				...(result.previousRunAsUser === undefined
 					? {}
-					: { previousRunAsUser: result.previousRunAsUser, }),
+					: { previousRunAsUser: result.previousRunAsUser }),
 			};
 		},
 		description:
@@ -904,4 +882,4 @@ export const scenarioCommands: Record<string, CommandMeta> = withUsage("scenario
 			"dss scenario run-as-set my_scenario --clear --dry-run",
 		],
 	},
-},);
+});
