@@ -28,7 +28,7 @@
 		"prepack": "bun scripts/sync-plugin-version.mjs --check && bun scripts/generate-action-output-schemas.mjs --check && bun scripts/build-dist.mjs && bun scripts/generate-build-metadata.mjs",
 		"prepublishOnly": "bun run prepack",
 		"verify": "bun check -p tsconfig.json && bun check -p tools/oxlint/tsconfig.json && bun run check:tests && bun scripts/generate-action-output-schemas.mjs --check && bun scripts/sync-plugin-version.mjs --check && bun scripts/cut-changelog.mjs --check",
-		"version": "bun scripts/sync-plugin-version.mjs && bun scripts/cut-changelog.mjs && git add plugin.json CHANGELOG.md",
+		"version": "bun scripts/sync-plugin-version.mjs && bun fmt plugin.json && bun scripts/cut-changelog.mjs && git add plugin.json CHANGELOG.md",
 		"lint": "bun lint --deny-warnings src/ tools/oxlint/ scripts/ tests/",
 		"lint:fix": "bun lint --fix src/ tools/oxlint/ scripts/ tests/",
 		"format": "bun fmt --ignore-pattern 'src/generated/**' '**/*.{ts,js,mjs,json}'",
